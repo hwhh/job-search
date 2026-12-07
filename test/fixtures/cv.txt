@@ -1,0 +1,3 @@
+Jane Doe
+New York, NY | +1 646 555 0100 | jane@example.com
+Senior Software Engineer, developer infrastructure.
