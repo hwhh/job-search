@@ -8,6 +8,7 @@ import { keep } from "./fit.mjs"
 import { config } from "./llm.mjs"
 import { sameCompany, titleKey } from "./keys.mjs"
 import { matchSuggestions } from "./match.mjs"
+import { tagCompanies } from "./tags.mjs"
 
 const { companies } = config
 const EXCERPT = 2500
@@ -38,5 +39,7 @@ db.transaction(() => {
   }
 })
 const match = await matchSuggestions(texts)
-db.set("meta", "scan", { scannedAt: new Date(now).toISOString(), count: jobs.length, errors, match })
-console.log(`scan: ${jobs.length} roles on ${companies.length - failed.size}/${companies.length} boards, ${added} new, ${removed} closed removed; ${match.scored} scored in ${match.calls} model calls${match.failed ? `, ${match.failed} left for next run` : ""}${errors.length ? `; skipped: ${errors.join("; ")}` : ""}`)
+// Also companies that only the mail parser suggested (LinkedIn emails), so the sector and stage chips cover them.
+const tags = await tagCompanies([...companies.map((c) => c.name), ...db.all("suggestions").map((s) => s.company)])
+db.set("meta", "scan", { scannedAt: new Date(now).toISOString(), count: jobs.length, errors, match, tags })
+console.log(`scan: ${jobs.length} roles on ${companies.length - failed.size}/${companies.length} boards, ${added} new, ${removed} closed removed; ${match.scored} scored in ${match.calls} model calls${match.failed ? `, ${match.failed} left for next run` : ""}; ${tags.tagged} companies tagged in ${tags.calls} model calls${tags.failed ? `, ${tags.failed} left for next run` : ""}${errors.length ? `; skipped: ${errors.join("; ")}` : ""}`)
