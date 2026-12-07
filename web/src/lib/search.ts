@@ -13,10 +13,10 @@ export const matches = (text: string, q: string) => {
 }
 
 // A query of tag words ("ai startup", "fintech"): every word starts a word in the company's "sector stage" text.
-// Substring matching can't do this, "ai" is inside half the words in every role's text.
+// Substring matching can't do this, "ai" is inside half the words in every role's text. A one-letter word is still being typed, so it isn't a tag query.
 export const tagMatches = (t: CompanyTag, q: string) => {
   const words = q.trim().split(/\s+/).filter(Boolean)
-  return words.length > 0 && words.every((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(`${t.sector} ${t.stage}`))
+  return words.length > 0 && words.every((w) => w.length >= 2 && new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(`${t.sector} ${t.stage}`))
 }
 
 // Where a result opens: a card's window, or a tab with that view pointed at the item.

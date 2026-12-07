@@ -35,10 +35,13 @@ export async function tagCompanies(names) {
     }
     const list = Array.isArray(answers) ? answers : []
     const byKey = new Map(list.map((a) => [companyKey(a?.name), a]))
-    // The model may reword a name ("Pine & Co" -> "Pine and Co"); an equal-length reply is in batch order, so fall back to position.
+    // The model may reword a name ("Pine & Co" -> "Pine and Co"); an equal-length reply is in batch order, so fall back to position,
+    // unless that answer names another company of this batch (reordered and reworded), which would store the wrong tags.
     const inOrder = list.length === batch.length
+    const batchKeys = new Set(batch.map(companyKey))
     for (const [i, name] of batch.entries()) {
-      const a = byKey.get(companyKey(name)) ?? (inOrder ? list[i] : undefined)
+      const byPosition = inOrder && !batchKeys.has(companyKey(list[i]?.name)) ? list[i] : undefined
+      const a = byKey.get(companyKey(name)) ?? byPosition
       if (!SECTORS.includes(a?.sector) || !STAGES.includes(a?.stage)) { result.failed++; continue }
       db.set("companies", companyKey(name), { name, sector: a.sector, stage: a.stage, model: modelName("parse") })
       result.tagged++
