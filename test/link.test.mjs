@@ -1,0 +1,113 @@
+// End to end through the real jobs, as sync.mjs and `npm run mail:backfill` run them, each on a throwaway
+// data folder with only the process boundaries faked: the model CLI and the Mail app.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
+import { after, test } from "node:test"
+
+const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url).pathname
+const fixtures = JSON.parse(readFileSync(fixture("emails.json")))
+// Mail-app fixture subjects by short name, so assertions can name the email they check.
+const subjectId = {
+  "Thank you for applying to Stripe": "AAMk-stripe", "Thank you for your application to Datadog": "AAMk-datadog",
+  "Datadog: we received your application": "AAMk-datadog2", "Thanks for applying to Plaid!": "AAMk-plaid",
+  "Thank you for your application": "AAMk-palantir", "": "AAMk-malformed", "Your weekly digest": "AAMk-news",
+  "Thank you for applying to Figma": "AAMk-figma", "Update on your application to Plaid": "AAMk-plaid-no",
+  "Re: Thanks for applying to Plaid!": "AAMk-myreply", "Update on your Stripe application": "AAMk-stripe-no",
+}
+const dirs = []
+after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
+
+function workspace() {
+  const dir = mkdtempSync(join(tmpdir(), "job-search-test-"))
+  dirs.push(dir)
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs")], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
+  const db = new DatabaseSync(join(dir, "jobs.db"))
+  db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
+  return {
+    put: (collection, id, data) => db.prepare("INSERT OR REPLACE INTO docs VALUES (?, ?, ?, 0)").run(collection, id, JSON.stringify(data)),
+    del: (collection, id) => db.prepare("DELETE FROM docs WHERE collection = ? AND id = ?").run(collection, id),
+    rows: (collection) => db.prepare("SELECT id, data FROM docs WHERE collection = ? ORDER BY id").all(collection).map((r) => ({ id: r.id, ...JSON.parse(r.data) })),
+    run: (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" }),
+  }
+}
+
+// Proves LinkedIn mail lands on the existing card, repeats of one thread leave one Inbox item, re-running
+// changes nothing, and malformed emails are skipped.
+test("LinkedIn mail updates the existing card once, with one Inbox item per thread", () => {
+  const { put, rows, run } = workspace()
+  const sync = () => (run("parse"), run("link"))
+  put("roles", "r-ramp", { company: "Ramp", title: "Senior Software Engineer, Payments", stage: "screen" })
+  put("roles", "r-stripe", { company: "Stripe", title: "Senior Software Engineer", stage: "applied" })
+  put("roles", "r-old", { company: "Ramp", title: "Staff Engineer", stage: "closed" })
+  for (const id of ["inmail", "interview", "viewed", "malformed", "garbled", "agencyRamp", "agencyStripe"]) put("emails", id, fixtures.emails[id])
+  sync()
+  put("emails", "reminder", fixtures.emails.reminder) // same thread arrives days later
+  sync()
+  const before = JSON.stringify([rows("roles"), rows("emails")])
+  sync() // nothing new: must change nothing
+  assert.equal(JSON.stringify([rows("roles"), rows("emails")]), before)
+
+  const roles = rows("roles")
+  assert.equal(roles.length, 3, "no card created")
+  const activity = (id) => roles.find((r) => r.id === id).activity.map((a) => a.emailId)
+  assert.deepEqual(activity("r-ramp"), ["agencyRamp", "inmail", "interview", "viewed", "reminder"])
+  assert.deepEqual(activity("r-stripe"), ["agencyStripe"])
+  assert.equal(roles.find((r) => r.id === "r-old").activity, undefined, "closed card untouched")
+
+  const emails = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  const inbox = Object.values(emails).filter((e) => e.status === "new").map((e) => e.id).sort()
+  // The reminder replaces the InMail it repeats; the interview request in that thread and the agency
+  // recruiter's two different companies stay separate. "Application viewed" is filed on the card, not the Inbox.
+  assert.deepEqual(inbox, ["agencyRamp", "agencyStripe", "garbled", "interview", "reminder"])
+  assert.equal(emails.inmail.foldedInto, "reminder")
+  for (const id of ["inmail", "interview", "reminder", "viewed", "agencyRamp"]) assert.equal(emails[id].roleId, "r-ramp")
+  assert.equal(emails.agencyStripe.roleId, "r-stripe")
+  assert.equal(emails.garbled.roleId, undefined, "bad thread link and no company: kept, linked to nothing")
+  assert.equal(emails.malformed.status, "unparsed")
+  assert.equal(emails.malformed.roleId, undefined)
+})
+
+// Proves the backfill reads past the normal window and stores mail found in two folders once, files confirmations
+// on the card you have (even when the name differs), never creates a card (mail from companies with no card
+// becomes a board suggestion in the dashboard), keeps history out of the Inbox, skips your own replies and a
+// malformed email, takes a live confirmation for a card out of the Inbox once it is on the card, and makes
+// nothing new when run again.
+test("mail backfill files confirmations on existing cards and never creates one", () => {
+  const { put, rows, run } = workspace()
+  const link = () => run("link")
+  const backfill = () => (run("mail", "backfill", "365"), run("parse"), link())
+  put("roles", "r-stripe", { company: "Stripe", title: "Staff Engineer, Payments", stage: "loop", stageAt: Date.now() - 300 * 864e5 })
+  put("roles", "r-palantir", { company: "Palantir", title: "Software Engineer, Backend", stage: "applied" })
+  put("roles", "r-figma", { company: "Figma", title: "Software Engineer", stage: "closed" })
+  backfill()
+  const before = JSON.stringify([rows("roles"), rows("emails")])
+  backfill()
+  assert.equal(JSON.stringify([rows("roles"), rows("emails")]), before, "second run changes nothing")
+
+  const roles = Object.fromEntries(rows("roles").map((r) => [r.id, r]))
+  assert.deepEqual(Object.keys(roles), ["r-figma", "r-palantir", "r-stripe"], "no card created")
+  const emails = Object.fromEntries(rows("emails").map((e) => [subjectId[e.subject] ?? e.id, e]))
+  assert.ok(rows("emails").some((e) => e.subject === "Thanks for applying to Notion"), "archived Gmail (All Mail) is read by the backfill")
+  assert.equal(emails["AAMk-datadog"].roleId, undefined, "no card to join: left for the board's suggestions")
+  assert.equal(rows("emails").filter((e) => e.subject === "Thank you for applying to Stripe").length, 1, "one email in two folders is stored once")
+  assert.equal(rows("emails").filter((e) => e.subject === "Thanks for applying to Plaid!").length, 2, "two emails with one sender and subject are both kept")
+  assert.equal(roles["r-figma"].stage, "closed", "closed card not reopened")
+  assert.equal(roles["r-stripe"].stage, "loop", "a past rejection never closes a card")
+  assert.equal(emails["AAMk-stripe"].roleId, "r-stripe", "confirmation after a manual card reuses it")
+  assert.equal(emails["AAMk-palantir"].roleId, "r-palantir", "\"Palantir Technologies Inc.\" is the Palantir card")
+  assert.equal(emails["AAMk-malformed"].status, "unparsed")
+  assert.equal(emails["AAMk-news"], undefined, "non-job mail is not stored")
+  assert.equal(emails["AAMk-palantir"].from, "no-reply@hire.lever.co")
+  assert.equal(emails["AAMk-myreply"], undefined, "your own reply is not stored")
+  assert.deepEqual(rows("emails").filter((e) => e.status === "new"), [], "history stays out of the Inbox")
+
+  put("emails", "stripe-live", { subject: "Thanks for applying to Stripe", from: "no-reply@us.greenhouse-mail.io", fromName: "Stripe", received: new Date().toISOString(), body: "", status: "new", type: "application_received", company: "Stripe", role: "Staff Engineer, Payments", summary: "Stripe received your application." })
+  link()
+  const live = rows("emails").find((e) => e.id === "stripe-live")
+  assert.equal(live.status, "done", "a confirmation for a card you have leaves the Inbox")
+  assert.ok(rows("roles").find((r) => r.id === "r-stripe").activity.some((a) => a.emailId === "stripe-live"), "and is on the card's activity")
+})

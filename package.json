@@ -1,0 +1,20 @@
+{
+  "name": "job-search",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.mjs",
+    "build": "npm --prefix web run build",
+    "dev": "npm --prefix web run dev",
+    "scan": "node jobs/scan.mjs",
+    "match": "node jobs/match.mjs",
+    "research": "node jobs/research.mjs",
+    "sync": "node jobs/sync.mjs",
+    "test": "node --test 'test/*.test.mjs'",
+    "mail:backfill": "node jobs/mail.mjs backfill && node jobs/parse.mjs && node jobs/link.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,114 @@
+[
+  {
+    "account": "Exchange",
+    "mailbox": "Work",
+    "from": "Stripe <no-reply@us.greenhouse-mail.io>",
+    "subject": "Thank you for applying to Stripe",
+    "minutesAgo": 388800,
+    "content": "Hi Alex,\n\nThanks for applying to the Senior Software Engineer, Infrastructure role at Stripe. Our team will review your application and be in touch if there's a fit.\n\nBest,\nStripe Recruiting\n\nPowered by Greenhouse"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Deleted Items",
+    "from": "Datadog <no-reply@us.greenhouse-mail.io>",
+    "subject": "Thank you for your application to Datadog",
+    "minutesAgo": 345600,
+    "content": "Hi Alex,\n\nThank you for your interest in Datadog! We have received your application for Senior Software Engineer - Distributed Systems (New York).\n\nThe Datadog Recruiting Team"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Deleted Items",
+    "from": "Datadog Careers <careers@datadoghq.com>",
+    "subject": "Datadog: we received your application",
+    "minutesAgo": 345595,
+    "content": "We received your application for Senior Software Engineer. Track it on our careers site."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Work",
+    "from": "Plaid <no-reply@ashbyhq.com>",
+    "subject": "Thanks for applying to Plaid!",
+    "minutesAgo": 288000,
+    "content": "Hi Alex,\n\nThanks for applying for the Senior Software Engineer, Platform position at Plaid. We'll review your application shortly.\n\n- The Plaid Recruiting Team\n\nSent via Ashby"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "no-reply@hire.lever.co (Palantir Technologies)",
+    "subject": "Thank you for your application",
+    "minutesAgo": 259200,
+    "content": "Alex,\n\nThank you for applying to Palantir Technologies for the Software Engineer - Backend position. We are reviewing your background.\n\nPalantir Recruiting\n\nSent with Lever"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "no-reply@us.greenhouse-mail.io",
+    "subject": "",
+    "minutesAgo": 257760,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Substack <news@substack.com>",
+    "subject": "Your weekly digest",
+    "minutesAgo": 256320,
+    "content": "Top posts this week"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Figma <no-reply@us.greenhouse-mail.io>",
+    "subject": "Thank you for applying to Figma",
+    "minutesAgo": 216000,
+    "content": "Thanks for applying to the Software Engineer, Infrastructure role at Figma."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Plaid <no-reply@ashbyhq.com>",
+    "subject": "Update on your application to Plaid",
+    "minutesAgo": 172800,
+    "content": "Thank you for your interest in Plaid. After careful consideration we have decided to move forward with other candidates."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Me <me@example.com>",
+    "subject": "Re: Thanks for applying to Plaid!",
+    "minutesAgo": 286560,
+    "content": "Thanks, looking forward to hearing from you."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Stripe <no-reply@us.greenhouse-mail.io>",
+    "subject": "Update on your Stripe application",
+    "minutesAgo": 144000,
+    "content": "Thanks for your interest in the Senior Software Engineer, Infrastructure role. We won't be moving forward."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Deleted Items",
+    "from": "Stripe <no-reply@us.greenhouse-mail.io>",
+    "subject": "Thank you for applying to Stripe",
+    "minutesAgo": 388800,
+    "content": "Hi Alex,\n\nThanks for applying to the Senior Software Engineer, Infrastructure role at Stripe. Our team will review your application and be in touch if there's a fit.\n\nBest,\nStripe Recruiting\n\nPowered by Greenhouse"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Work",
+    "from": "Plaid <no-reply@ashbyhq.com>",
+    "subject": "Thanks for applying to Plaid!",
+    "minutesAgo": 273600,
+    "content": "Hi Alex, thanks for applying for the Senior Software Engineer, Payments position at Plaid."
+  },
+  {
+    "account": "Google",
+    "mailbox": "All Mail",
+    "from": "Notion <no-reply@ashbyhq.com>",
+    "subject": "Thanks for applying to Notion",
+    "minutesAgo": 230400,
+    "content": "Thanks for applying for the Senior Software Engineer, Infrastructure role at Notion."
+  }
+]
