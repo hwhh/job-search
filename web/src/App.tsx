@@ -16,7 +16,7 @@ import { daysUntil } from "@/lib/dates"
 import { ACTIVE } from "@/lib/model"
 import { agendaItems, buildPriorities } from "@/lib/agenda"
 import type { Target } from "@/lib/search"
-import { useCollection, useDoc, useSetup, type Email, type MailMeta, type Research, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
+import { useCollection, useDoc, useSetup, type CompanyTag, type Email, type MailMeta, type Research, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
 import { PrepView } from "@/components/Prep"
 import type { Progress } from "@/lib/readiness"
 
@@ -27,6 +27,7 @@ export default function App() {
   const mail = useDoc<MailMeta>("meta", "mail")
   const { rows: emails } = useCollection<Email>("emails")
   const { rows: research } = useCollection<Research>("research")
+  const { rows: tags } = useCollection<CompanyTag>("companies")
   const { rows: progress } = useCollection<Progress>("readiness")
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -44,7 +45,7 @@ export default function App() {
   const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
   const priorities = useMemo(() => buildPriorities(roles, emails, suggestions), [roles, emails, suggestions])
-  const sources = useMemo(() => ({ roles, emails, suggestions, research, priorities, agenda: agendaItems(roles, emails) }), [roles, emails, suggestions, research, priorities])
+  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, priorities, agenda: agendaItems(roles, emails) }), [roles, emails, suggestions, research, tags, priorities])
   const go = (t: Target) => {
     if (t.kind === "role") return setOpenId(t.id)
     setTab(t.kind === "tab" ? t.tab : { email: "overview", suggestion: "suggestions", day: "calendar" }[t.kind])
@@ -111,7 +112,7 @@ export default function App() {
         </TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} emails={emails} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
-        <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
+        <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
         <TabsContent value="prep"><PrepView roles={roles} research={research} progress={progress} /></TabsContent>
       </Tabs>
 

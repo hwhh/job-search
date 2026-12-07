@@ -36,7 +36,9 @@ export type Suggestion = {
   status: "new" | "tracked" | "dismissed"
 }
 
-export type ScanMeta = { scannedAt?: string; count?: number; errors?: string[]; match?: { scored: number; calls: number; failed: number } }
+// Written by jobs/tags.mjs; id = companyKey(name).
+export type CompanyTag = { id: string; name: string; sector: string; stage: string }
+export type ScanMeta = { scannedAt?: string; count?: number; errors?: string[]; match?: { scored: number; calls: number; failed: number }; tags?: { tagged: number; calls: number; failed: number } }
 
 export type LoadState = "loading" | "ready" | "error"
 

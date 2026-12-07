@@ -15,7 +15,7 @@ if (process.env.JOB_SEARCH_DATA) throw new Error("JOB_SEARCH_DATA is set (tests 
 const PORT = Number(process.env.PORT ?? 4321)
 const ORIGIN = `http://localhost:${PORT}`
 const DIST = new URL("../web/dist/", import.meta.url).pathname
-const READABLE = new Set(["roles", "suggestions", "meta", "emails", "research", "readiness"])
+const READABLE = new Set(["roles", "suggestions", "meta", "emails", "research", "readiness", "companies"])
 const WRITABLE = new Set(["roles", "suggestions", "readiness", "emails"])
 const JOBS = { scan: ["jobs/scan.mjs"], research: ["jobs/research.mjs"], sync: ["jobs/sync.mjs"] }
 const ROOT = new URL("..", import.meta.url).pathname
