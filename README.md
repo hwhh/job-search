@@ -1,0 +1,100 @@
+# Job search dashboard
+
+A private job-search dashboard that runs on your Mac: today's priorities, a calendar, a kanban pipeline,
+career-board matches scored against your CV, a job-mail inbox and interview prep. All data stays on your machine
+in `data/jobs.db` (SQLite), except for the model calls described under [Privacy](#privacy).
+
+![Dashboard with demo data](docs/screenshot.png)
+
+**macOS only for now:** job mail is read from the Mac Mail app. Other mail backends (IMAP, Gmail API) are not built.
+
+## Setup
+
+Needs Node 22.13 or newer, the Mac Mail app with your accounts in it, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
+or the [Codex CLI](https://github.com/openai/codex) installed and signed in.
+
+```sh
+git clone <this repo> && cd job-search
+npm install --prefix web && npm run build   # once, and after changing web/
+npm start                                   # http://localhost:4321; leave it running while you want updates
+```
+
+The first start shows made-up demo data and opens **Setup** (the gear button, any time later):
+
+1. **Profile**: target roles, what you want (sent to the model to score roles), the places to match, US remote,
+   whether you need H-1B sponsorship, and the path to your CV.
+2. **Email**: checks that the dashboard may read Mail (macOS asks once) and lists your accounts and folders; untick
+   folders never to read.
+3. **AI model**: finds `claude` and `codex` on your PATH and lets you pick one and a model. No API key is stored.
+4. **Companies**: the public Greenhouse, Ashby or Lever boards to poll; each new one is checked before it's added.
+5. **LinkedIn**: how to turn on LinkedIn's notification emails (see below), and how many have arrived.
+
+Save writes `config.json` (gitignored) and can clear the demo data. Defaults live in `config.example.json`
+(no companies: you add your own); `config.json` holds your settings and wins over the defaults. Nothing runs in the background until you save.
+
+The background jobs run inside `npm start`, on the intervals in `everyMinutes`. When you start it after a break,
+any overdue job runs straight away. Nothing runs while it is closed, and nothing is installed on your Mac.
+
+### LinkedIn
+
+LinkedIn has no API that gives individuals their jobs or messages; "Sign in with LinkedIn" only returns basic
+profile data, and scraping breaks LinkedIn's terms. So the dashboard reads LinkedIn's own notification emails: turn
+on email for Messages and InMail, Job alerts and Job application updates (under Communications > Email in
+LinkedIn's settings), sent to an address you have in Mail.
+
+## What is automatic and what is manual
+
+| Part | Automatic | Manual |
+| --- | --- | --- |
+| Career-board matches | `jobs/scan.mjs` reads the public Greenhouse, Ashby and Lever job feeds of the companies you chose in Setup (daily while running), keeps engineering roles in your places (and US remote if you want it), and skips any already on a pipeline card. `jobs/match.mjs` then has the model score each new role 1 to 10 against your CV and what you want, with a one-line reason (15 roles per call). A role is scored once, so a daily re-scan only pays for new roles (the first scan of a board costs about one call per 15 roles). A board that fails is skipped and named on the Suggestions tab. | Track or dismiss each match. Add companies in Setup. `npm run match` retries roles the model skipped. |
+| LinkedIn | LinkedIn notification emails in Mail: job alerts become Suggestions (source "linkedin email"); InMail, messages and application updates are linked to the open pipeline card for that company (`jobs/link.mjs`), logged on its activity, and repeats of one thread ("X is waiting for your response") leave one Inbox item. | Turn on LinkedIn email notifications for messages, InMail and job alerts, sent to an address you have in the Mail app. Applying and replying. There is no LinkedIn scraping: it breaks LinkedIn's terms. |
+| Email | `jobs/mail.mjs` reads job-related mail from every account and folder in the Mac Mail app (read-only) every 15 minutes while running; `jobs/parse.mjs` classifies it; `jobs/link.mjs` ties it to the card for that company. Nothing creates a card on its own: application confirmations, recruiter threads and interview mail from a company with no open card show on the Pipeline board under "From your mail", to add with one click or dismiss (dismissed stays dismissed; a new email from that company brings it back). A confirmation for a card you have is filed on that card's activity instead of the Inbox. Greenhouse has no API for candidates, so its emails are the integration. | Keep your accounts in the Mail app. Act on Inbox items: set as next step, close a role on a rejection, add to pipeline, mark done. Filter the Inbox by type or search it, and mark everything shown done at once; repeats about one company fold into one row. Nothing is ever sent or changed in your mailbox. |
+| Company and interview intel | `jobs/research.mjs` writes a company overview and interview brief for companies you're interviewing with (recruiter screen onwards; daily while running, 4 per run, refreshed every 21 days). Open any card on the board to see it, or press "Research now" there for any other company. | Check the sources: briefs come from public write-ups and are often low confidence. |
+| Prep plan | "Brush up next" ranks topics by your confidence and how many open interviews test them. | Rate topics 0 to 5 and tick problems off. |
+| Pipeline | A kanban board (10 newest cards per column, "Show more", search). | Everything you enter about a role. |
+| Today | A ranked list at the top (`web/src/lib/agenda.ts`, fixed rules, no model): interviews today, overdue next steps, offers, interview requests and assessments to answer, steps due today, interviews tomorrow, steps due tomorrow, in-process roles with no next step, 7-day follow-ups, recruiters to answer, strong new matches. Shows 5, "Show all" for the rest. | Act on each item; it drops off when the card or Inbox item changes. |
+| Calendar | A month view of interviews and other dated job emails (from parsed Mail; a booking and its reminder show once), next-step dates on cards, and follow-up days. Overdue items stay on their day in red and are listed again under today. | Set next-step dates on cards. Events in the Mac Calendar app are not read. |
+| Search | Press Cmd+K (Ctrl+K), or Search in the header, from any tab. It finds cards (company, role, notes, activity), Inbox mail and mail filed on a card, suggestions, company briefs, Today items and Calendar items, grouped by type. Every word you type must appear. Enter opens the item where it lives: the card window, the Inbox filtered to that company, the Suggestions table narrowed to that role, or the Calendar on that day. The search runs in the browser over data the page already has, so nothing is sent anywhere. | Type and press Enter. |
+
+## Privacy
+
+Everything is stored locally in `data/jobs.db` and `config.json`, both gitignored. The server listens on
+127.0.0.1 only and accepts writes only from the dashboard itself. The only data that leaves the machine:
+
+- job-related email text, sent to the model CLI you picked to classify it;
+- your CV (email addresses and phone numbers removed) and what you want, with public job postings, to score roles;
+- company names, to the model for interview research (with web search);
+- requests to the public Greenhouse, Ashby and Lever job feeds.
+
+Nothing is ever sent, deleted or changed in your mailbox.
+
+## Email details
+
+The dashboard reads job mail from the Mail app, so any account you add there (Outlook.com, Gmail, iCloud) is
+covered with no extra sign-in. Microsoft no longer lets personal Outlook.com accounts connect over IMAP without an
+Azure app registration, which personal accounts often can't create; Mail already has Microsoft's approval.
+
+1. Add your accounts in **System Settings > Internet Accounts** (or Mail > Settings > Accounts) and let Mail sync.
+2. Press **Check Mail** in Setup. macOS asks to let your terminal control Mail: allow it.
+3. From then on the running dashboard syncs every 15 minutes. It opens Mail if it is closed.
+4. Optional, once: `npm run mail:backfill` sweeps the last 365 days of every folder (Work, Deleted Items, …) and
+   files past mail on your cards; past applications with no card show on the board under "From your mail". Mail
+   older than 14 days is history: it never fills the Inbox. Reading a year of mail takes Mail several
+   minutes, and classifying hundreds of emails takes a while more (8 per model call).
+
+`mail.skipMailboxes` lists folders never read (Sent, Drafts, Gmail's "Important" view; set in Setup).
+`mail.backfillOnlyMailboxes` lists folders only the backfill reads: Gmail's "All Mail", the one place archived Gmail
+lives, takes Mail minutes to search. Mail archived in Gmail after the backfill is picked up only if it reached the
+inbox first, which the 15-minute sync reads.
+
+## Files
+
+- `config.example.json` defaults; `config.json` (yours, gitignored) overrides them
+- `server/` the local server, Setup checks (`setup.mjs`), demo data (`demo.mjs`), (127.0.0.1 only; writes accepted only from the dashboard itself), job timers and SQLite store
+- `jobs/` scan, match, mail, parse, research, the board feeds in `boards.mjs` and the place and title filters in `fit.mjs`
+- `test/` `npm test`: runs the real mail, parse, link and match jobs on a throwaway data folder, faking only the model CLI and the Mail app
+- `web/` the dashboard (React, shadcn/ui); readiness topics and problems are in `web/src/lib/readiness.ts`
+
+## License
+
+MIT, see [LICENSE](LICENSE).

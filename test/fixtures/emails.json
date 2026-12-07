@@ -1,0 +1,192 @@
+{
+  "emails": {
+    "inmail": {
+      "subject": "Senior Software Engineer, Payments at Ramp",
+      "from": "inmail-hit-reply@linkedin.com",
+      "fromName": "Priya Shah via LinkedIn",
+      "received": "2026-12-01T14:05:00Z",
+      "body": "Priya Shah\nTechnical Recruiter at Ramp\n\nHi, I saw your work on payments infrastructure at Acme. We're hiring a Senior Software Engineer on our Payments team in NYC and I'd love to set up a 30 minute intro call this week. Are you free Thursday?\n\nReply https://www.linkedin.com/comm/messaging/thread/2-YzQ1MTVmNzEtOTZkOS00YzUx/?trk=eml-inmail\n\nYou are receiving InMail notification emails. Unsubscribe https://www.linkedin.com/comm/psettings/email-unsubscribe",
+      "webLink": "https://outlook.example.com/owa/?ItemID=inmail",
+      "status": "unparsed"
+    },
+    "reminder": {
+      "subject": "Priya is waiting for your response",
+      "from": "messages-noreply@linkedin.com",
+      "fromName": "Priya Shah via LinkedIn",
+      "received": "2026-12-04T13:00:00Z",
+      "body": "Priya Shah sent you a message 3 days ago\n\nHi, I saw your work on payments infrastructure at Acme...\n\nReply https://www.linkedin.com/comm/messaging/thread/2-YzQ1MTVmNzEtOTZkOS00YzUx/?trk=eml-reminder",
+      "webLink": "https://outlook.example.com/owa/?ItemID=reminder",
+      "status": "unparsed"
+    },
+    "viewed": {
+      "subject": "Your application was viewed by Ramp",
+      "from": "jobs-noreply@linkedin.com",
+      "fromName": "LinkedIn",
+      "received": "2026-12-03T09:30:00Z",
+      "body": "Your application was viewed by Ramp\nSenior Software Engineer, Payments\nRamp · New York, NY\n\nView job https://www.linkedin.com/comm/jobs/view/4087654321/",
+      "webLink": "https://outlook.example.com/owa/?ItemID=viewed",
+      "status": "unparsed"
+    },
+    "malformed": {
+      "subject": "",
+      "from": "messages-noreply@linkedin.com",
+      "fromName": "",
+      "received": "not a date",
+      "body": "<html><body>\u0000\u0000</body",
+      "status": "unparsed"
+    },
+    "interview": {
+      "subject": "Re: Senior Software Engineer, Payments at Ramp",
+      "from": "inmail-hit-reply@linkedin.com",
+      "fromName": "Priya Shah via LinkedIn",
+      "received": "2026-12-02T16:20:00Z",
+      "body": "Priya Shah\n\nGreat, could you do a technical phone screen on Dec 10 at 2pm ET? Please confirm.\n\nReply https://www.linkedin.com/comm/messaging/thread/2-YzQ1MTVmNzEtOTZkOS00YzUx/?trk=eml-inmail",
+      "status": "unparsed"
+    },
+    "garbled": {
+      "subject": "New message from Alex",
+      "from": "messages-noreply@linkedin.com",
+      "fromName": "Alex Kim via LinkedIn",
+      "received": "2026-12-02T10:00:00Z",
+      "body": "Alex Kim sent you a message\n\nHey, are you open to new roles?\n\nReply https://www.linkedin.com/comm/messaging/thread/abc%E0%A4",
+      "status": "unparsed"
+    },
+    "agencyRamp": {
+      "subject": "Payments role at Ramp",
+      "from": "messages-noreply@linkedin.com",
+      "fromName": "Sam Lee via LinkedIn",
+      "received": "2026-12-01T09:00:00Z",
+      "body": "Sam Lee (Hays) sent you a message: Ramp is hiring a senior payments engineer, interested?",
+      "status": "unparsed"
+    },
+    "agencyStripe": {
+      "subject": "Senior SWE at Stripe",
+      "from": "messages-noreply@linkedin.com",
+      "fromName": "Sam Lee via LinkedIn",
+      "received": "2026-12-03T09:00:00Z",
+      "body": "Sam Lee (Hays) sent you a message: Stripe has a senior engineer opening, interested?",
+      "status": "unparsed"
+    }
+  },
+  "answers": {
+    "Senior Software Engineer, Payments at Ramp": {
+      "type": "recruiter_outreach",
+      "company": "Ramp",
+      "role": "Senior Software Engineer, Payments",
+      "date": null,
+      "summary": "Priya Shah (Ramp recruiter) wants a 30-minute intro call this week; reply with times."
+    },
+    "Priya is waiting for your response": {
+      "type": "recruiter_outreach",
+      "company": "Ramp",
+      "role": null,
+      "date": null,
+      "summary": "Reminder: Priya Shah at Ramp is waiting for your reply about the intro call."
+    },
+    "Your application was viewed by Ramp": {
+      "type": "application_received",
+      "company": "Ramp, Inc.",
+      "role": "Senior Software Engineer, Payments",
+      "date": null,
+      "summary": "Ramp viewed your application for Senior Software Engineer, Payments."
+    },
+    "Re: Senior Software Engineer, Payments at Ramp": {
+      "type": "interview_request",
+      "company": "Ramp",
+      "role": "Senior Software Engineer, Payments",
+      "date": "2026-12-10",
+      "summary": "Priya Shah asks you to confirm a Ramp phone screen on Dec 10 at 2pm ET."
+    },
+    "New message from Alex": {
+      "type": "recruiter_outreach",
+      "company": null,
+      "role": null,
+      "date": null,
+      "summary": "Alex Kim asks if you are open to new roles."
+    },
+    "Payments role at Ramp": {
+      "type": "recruiter_outreach",
+      "company": "Ramp",
+      "role": null,
+      "date": null,
+      "summary": "Sam Lee (Hays) pitches a Ramp senior payments role."
+    },
+    "Senior SWE at Stripe": {
+      "type": "recruiter_outreach",
+      "company": "Stripe",
+      "role": "Senior Software Engineer",
+      "date": null,
+      "summary": "Sam Lee (Hays) pitches a Stripe senior engineer role."
+    },
+    "Thank you for applying to Stripe": {
+      "type": "application_received",
+      "company": "Stripe",
+      "role": "Senior Software Engineer, Infrastructure",
+      "date": null,
+      "summary": "Stripe received your application for Senior Software Engineer, Infrastructure."
+    },
+    "Thank you for your application to Datadog": {
+      "type": "application_received",
+      "company": "Datadog",
+      "role": "Senior Software Engineer - Distributed Systems",
+      "date": null,
+      "summary": "Datadog received your application for Senior Software Engineer - Distributed Systems."
+    },
+    "Datadog: we received your application": {
+      "type": "application_received",
+      "company": "Datadog",
+      "role": "Senior Software Engineer",
+      "date": null,
+      "summary": "Datadog confirmed your application."
+    },
+    "Thanks for applying to Plaid!": {
+      "type": "application_received",
+      "company": "Plaid",
+      "role": "Senior Software Engineer, Platform",
+      "date": null,
+      "summary": "Plaid received your application for Senior Software Engineer, Platform."
+    },
+    "Thank you for your application": {
+      "type": "application_received",
+      "company": "Palantir Technologies Inc.",
+      "role": "Software Engineer - Backend",
+      "date": null,
+      "summary": "Palantir received your application for Software Engineer - Backend."
+    },
+    "Thank you for applying to Figma": {
+      "type": "application_received",
+      "company": "Figma",
+      "role": "Software Engineer, Infrastructure",
+      "date": null,
+      "summary": "Figma received your application."
+    },
+    "Update on your application to Plaid": {
+      "type": "rejection",
+      "company": "Plaid",
+      "role": null,
+      "date": null,
+      "summary": "Plaid decided not to move forward."
+    },
+    "Re: Thanks for applying to Plaid!": {
+      "type": "application_received",
+      "company": "Plaid",
+      "role": null,
+      "date": null,
+      "summary": "Your own reply."
+    },
+    "Update on your Stripe application": {
+      "type": "rejection",
+      "company": "Stripe",
+      "role": "Senior Software Engineer, Infrastructure",
+      "date": null,
+      "summary": "Stripe is not moving forward with Senior Software Engineer, Infrastructure."
+    },
+    "Thanks for applying to Notion": {
+      "type": "application_received",
+      "company": "Notion",
+      "role": "Senior Software Engineer, Infrastructure",
+      "date": null,
+      "summary": "Notion received your application."
+    }
+  }
+}

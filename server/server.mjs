@@ -1,0 +1,128 @@
+// Local dashboard server: serves the built web app and a tiny JSON API over the SQLite doc store,
+// and runs the background jobs on timers while it is up. Listens on 127.0.0.1 only and accepts
+// writes only from its own origin.
+import { spawn } from "node:child_process"
+import { createReadStream, existsSync, openSync, statSync } from "node:fs"
+import { createServer } from "node:http"
+import { extname, join, normalize } from "node:path"
+import { configured, loadConfig } from "../jobs/config.mjs"
+import * as db from "./db.mjs"
+import { seedDemo } from "./demo.mjs"
+import * as setup from "./setup.mjs"
+
+// JOB_SEARCH_DATA is for tests only; a leftover one would quietly serve a different database.
+if (process.env.JOB_SEARCH_DATA) throw new Error("JOB_SEARCH_DATA is set (tests only): unset it before npm start")
+const PORT = Number(process.env.PORT ?? 4321)
+const ORIGIN = `http://localhost:${PORT}`
+const DIST = new URL("../web/dist/", import.meta.url).pathname
+const READABLE = new Set(["roles", "suggestions", "meta", "emails", "research", "readiness"])
+const WRITABLE = new Set(["roles", "suggestions", "readiness", "emails"])
+const JOBS = { scan: ["jobs/scan.mjs"], research: ["jobs/research.mjs"], sync: ["jobs/sync.mjs"] }
+const ROOT = new URL("..", import.meta.url).pathname
+const running = new Set()
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json" }
+
+const send = (res, status, body) => {
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" })
+  res.end(JSON.stringify(body))
+}
+
+async function readJson(req) {
+  let raw = ""
+  for await (const chunk of req) raw += chunk
+  const body = JSON.parse(raw || "{}")
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("body must be a JSON object")
+  return body
+}
+
+async function api(req, res, parts) {
+  const [collection, id] = parts
+  if (collection === "version" && req.method === "GET") return send(res, 200, { version: db.version() })
+  if (collection === "run" && req.method === "POST") return runJob(req, res, id)
+  if (collection === "setup") return setupApi(req, res, id)
+  if (!READABLE.has(collection)) return send(res, 404, { error: "unknown collection" })
+  if (req.method === "GET") return id ? send(res, 200, db.get(collection, id)) : send(res, 200, db.all(collection))
+
+  // Writes: same-origin JSON only, so other sites open in the browser cannot change data.
+  const origin = req.headers.origin
+  if ((origin && origin !== ORIGIN) || !req.headers["content-type"]?.startsWith("application/json")) return send(res, 403, { error: "forbidden" })
+  if (!WRITABLE.has(collection) || !id) return send(res, 405, { error: "not writable" })
+  if (req.method === "DELETE") {
+    db.del(collection, id)
+    return send(res, 200, { ok: true })
+  }
+  const body = await readJson(req)
+  if (req.method === "PUT") db.set(collection, id, body)
+  else if (req.method === "PATCH") {
+    if (!db.patch(collection, id, body)) return send(res, 404, { error: "not found" })
+  } else return send(res, 405, { error: "method not allowed" })
+  send(res, 200, { ok: true })
+}
+
+// Starts a job in the background. Output goes to data/<job>.log; the start time is kept in meta/jobs.
+function start(job, args = []) {
+  const log = openSync(`${ROOT}data/${job}.log`, "a")
+  const child = spawn(process.execPath, [...JOBS[job], ...args.map(String)], { cwd: ROOT, stdio: ["ignore", log, log] })
+  running.add(job)
+  child.on("close", () => running.delete(job))
+  db.set("meta", "jobs", { ...db.get("meta", "jobs"), [job]: Date.now() })
+}
+
+// Setup wizard: GET its state; POST /api/setup/check runs one check, POST /api/setup saves config.json.
+async function setupApi(req, res, action) {
+  if (req.method === "GET" && !action) return send(res, 200, await setup.state())
+  if (req.method !== "POST" || req.headers.origin !== ORIGIN) return send(res, 403, { error: "forbidden" })
+  const body = await readJson(req)
+  if (action === "check") return send(res, 200, await setup.check(body))
+  if (action) return send(res, 404, { error: "unknown setup action" })
+  setup.save(body)
+  send(res, 200, { ok: true })
+}
+
+// "Research now" and "Sync now" in the dashboard.
+async function runJob(req, res, job) {
+  if (req.headers.origin !== ORIGIN) return send(res, 403, { error: "forbidden" })
+  if (!Object.hasOwn(JOBS, job ?? "")) return send(res, 404, { error: "unknown job" })
+  if (!configured()) return send(res, 409, { error: "finish Setup first" })
+  if (running.has(job)) return send(res, 409, { error: `${job} is already running` })
+  start(job, (await readJson(req)).args ?? [])
+  send(res, 202, { started: job })
+}
+
+// Runs each job when its interval (config.json "everyMinutes") has passed since it last started, so
+// opening the dashboard after a while catches up at once. Nothing runs until Setup has saved config.json.
+function tick() {
+  if (!configured()) return
+  const config = loadConfig()
+  const last = db.get("meta", "jobs") ?? {}
+  for (const [job, minutes] of Object.entries(config.everyMinutes)) {
+    if (!running.has(job) && Date.now() - (last[job] ?? 0) >= minutes * 60_000) start(job)
+  }
+}
+
+function serveStatic(req, res) {
+  const path = normalize(decodeURIComponent(new URL(req.url, ORIGIN).pathname)).replace(/^(\.\.[/\\])+/, "")
+  let file = join(DIST, path)
+  if (!file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) file = join(DIST, "index.html")
+  if (!existsSync(file)) {
+    res.writeHead(500, { "content-type": "text/plain" })
+    return res.end("Dashboard not built. Run: npm run build")
+  }
+  res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" })
+  createReadStream(file).pipe(res)
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, ORIGIN)
+  if (!url.pathname.startsWith("/api/")) return serveStatic(req, res)
+  try {
+    await api(req, res, url.pathname.slice(5).split("/").filter(Boolean).map(decodeURIComponent))
+  } catch (e) {
+    send(res, 400, { error: e.message })
+  }
+}).listen(PORT, "127.0.0.1", () => {
+  console.log(`Job search dashboard: ${ORIGIN}`)
+  if (!configured() && seedDemo()) console.log("No config.json yet: showing demo data until you finish Setup in the dashboard")
+  tick()
+  setInterval(tick, 60_000)
+})

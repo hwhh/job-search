@@ -1,0 +1,79 @@
+{
+  "profile": {
+    "roles": "",
+    "preferences": "",
+    "cv": "",
+    "places": [],
+    "remoteUS": true,
+    "sponsorship": false
+  },
+  "llm": {
+    "parse": [
+      "claude",
+      "-p",
+      "--model",
+      "haiku",
+      "--output-format",
+      "text",
+      "--permission-mode",
+      "dontAsk",
+      "--setting-sources",
+      "project"
+    ],
+    "research": [
+      "claude",
+      "-p",
+      "--model",
+      "haiku",
+      "--output-format",
+      "text",
+      "--allowedTools",
+      "WebSearch,WebFetch",
+      "--permission-mode",
+      "dontAsk",
+      "--setting-sources",
+      "project"
+    ]
+  },
+  "mail": {
+    "lookbackDays": 14,
+    "reader": [
+      "osascript",
+      "-l",
+      "JavaScript",
+      "jobs/mail-app.js"
+    ],
+    "skipMailboxes": [
+      "Important",
+      "Starred",
+      "Sent",
+      "Sent Items",
+      "Sent Mail",
+      "Sent Messages",
+      "Drafts",
+      "Outbox",
+      "Notes",
+      "Tasks",
+      "Journal",
+      "RSS Feeds",
+      "Conversation History",
+      "Sync Issues",
+      "Conflicts",
+      "Local Failures",
+      "Server Failures"
+    ],
+    "backfillOnlyMailboxes": [
+      "All Mail"
+    ]
+  },
+  "everyMinutes": {
+    "scan": 1440,
+    "sync": 15,
+    "research": 1440
+  },
+  "research": {
+    "maxPerRun": 4,
+    "refreshDays": 21
+  },
+  "companies": []
+}
