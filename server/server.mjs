@@ -59,12 +59,17 @@ async function api(req, res, parts) {
   send(res, 200, { ok: true })
 }
 
+// One run at a time per job and arguments: "research Acme" and "research Beta" run side by side, the timed
+// "research" batch alongside both.
+const runKey = (job, args = []) => [job, ...args.map(String)].join(" ")
+
 // Starts a job in the background. Output goes to data/<job>.log; the start time is kept in meta/jobs.
 function start(job, args = []) {
   const log = openSync(`${ROOT}data/${job}.log`, "a")
   const child = spawn(process.execPath, [...JOBS[job], ...args.map(String)], { cwd: ROOT, stdio: ["ignore", log, log] })
-  running.add(job)
-  child.on("close", () => running.delete(job))
+  const key = runKey(job, args)
+  running.add(key)
+  child.on("close", () => running.delete(key))
   db.set("meta", "jobs", { ...db.get("meta", "jobs"), [job]: Date.now() })
 }
 
@@ -84,8 +89,9 @@ async function runJob(req, res, job) {
   if (req.headers.origin !== ORIGIN) return send(res, 403, { error: "forbidden" })
   if (!Object.hasOwn(JOBS, job ?? "")) return send(res, 404, { error: "unknown job" })
   if (!configured()) return send(res, 409, { error: "finish Setup first" })
-  if (running.has(job)) return send(res, 409, { error: `${job} is already running` })
-  start(job, (await readJson(req)).args ?? [])
+  const args = (await readJson(req)).args ?? []
+  if (running.has(runKey(job, args))) return send(res, 409, { error: `${runKey(job, args)} is already running` })
+  start(job, args)
   send(res, 202, { started: job })
 }
 
