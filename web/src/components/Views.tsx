@@ -11,7 +11,7 @@ import { daysUntil, relDays, shortDate } from "@/lib/dates"
 import { EMAIL_TONE, STAGE_TONE, TONE, chip } from "@/lib/tone"
 import { COMPANY_SECTORS, COMPANY_STAGES, SPONSOR, safeUrl, stageLabel } from "@/lib/model"
 import { EMAIL_LABEL, addFromMail, companyKey, emailText, inboxGroups, sameCompany, type MailGroup } from "@/lib/mail"
-import { matches, suggestionText } from "@/lib/search"
+import { matches, suggestionText, tagMatches } from "@/lib/search"
 import { patchDoc, runJob, saveDoc, type Email, type CompanyTag, type EmailType, type MailMeta, type Profile, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
 
 // Roles with a next-step date, soonest first.
@@ -203,23 +203,27 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
   const [company, setCompany] = useState(picked?.company ?? "all")
   const [minFit, setMinFit] = useState(picked ? "All" : FITS[0].label)
   const [on, setOn] = useState<Set<string>>(new Set())
+  const [plainFor, setPlainFor] = useState("")
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { if (seek) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }) }, [seek])
   const companies = useMemo(() => [...new Set(suggestions.map((s) => s.company))].sort(), [suggestions])
   const unscored = suggestions.filter((s) => s.why === undefined && s.status === "new").length
   const [open, setOpen] = useState<Set<string>>(new Set())
   const showAll = minFit === "All"
+  const present = useMemo(() => [...new Set(suggestions.map((s) => tagOf.get(companyKey(s.company))).filter((t): t is CompanyTag => !!t))], [suggestions, tagOf])
+  // A query made of tag words ("ai startup") lists those companies; "Search role text instead" switches that off for this query.
+  const byTag = !!q.trim() && plainFor !== q && present.some((t) => tagMatches(t, q))
   const chips: Chip[] = [
-    ...COMPANY_SECTORS.filter((x) => tags.some((t) => t.sector === x)).map((x) => ({ group: "Sector", label: x, test: (_s: Suggestion, t?: CompanyTag) => t?.sector === x })),
-    ...COMPANY_STAGES.filter((x) => tags.some((t) => t.stage === x)).map((x) => ({ group: "Stage", label: x, test: (_s: Suggestion, t?: CompanyTag) => t?.stage === x })),
-    ...profile.places.map((p) => ({ group: "Place", label: p, test: (s: Suggestion) => placePattern({ ...profile, places: [p], remoteUS: false }).test(s.location) })),
+    ...COMPANY_SECTORS.filter((x) => present.some((t) => t.sector === x)).map((x) => ({ group: "Sector", label: x, test: (_s: Suggestion, t?: CompanyTag) => t?.sector === x })),
+    ...COMPANY_STAGES.filter((x) => present.some((t) => t.stage === x)).map((x) => ({ group: "Stage", label: x, test: (_s: Suggestion, t?: CompanyTag) => t?.stage === x })),
+    ...(profile.places.length ? [{ group: "Place", label: profile.places[0], test: (s: Suggestion) => placePattern({ ...profile, remoteUS: false }).test(s.location) }] : []),
     ...(profile.remoteUS ? [{ group: "Place", label: "Remote", test: (s: Suggestion) => /remote/i.test(s.location) }] : []),
     ...(profile.sponsorship ? [{ group: "Sponsor", label: "Sponsors H-1B", test: (s: Suggestion) => s.sponsor === "often" }] : []),
   ]
   const chipGroups = [...new Set(chips.map((c) => c.group))]
   const base = (s: Suggestion) => (showAll || (s.status !== "dismissed" && fit(s) >= FITS.find((f) => f.label === minFit)!.min))
     && (company === "all" || s.company === company)
-    && (!q.trim() || matches(suggestionText(s, tag(s)), q))
+    && (!q.trim() || (byTag ? !!tag(s) && tagMatches(tag(s)!, q) : matches(suggestionText(s, tag(s)), q)))
   // AND across chip groups, OR within one; `skip` leaves out a group so its own chips can count what they would add.
   const passes = (s: Suggestion, skip?: string) => chipGroups.every((g) => {
     const active = chips.filter((c) => c.group === g && on.has(`${g}:${c.label}`))
@@ -232,7 +236,7 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
   const flip = (c: Chip) => setOn((o) => { const k = `${c.group}:${c.label}`; const n = new Set(o); if (!n.delete(k)) n.add(k); return n })
   // You apply to a company once or twice, not to every posting: each company shows its best role and folds the
   // rest, companies ordered by that role. Picking a company or searching lists every match.
-  const grouped = company === "all" && !q.trim()
+  const grouped = company === "all" && (!q.trim() || byTag)
   const groups = new Map<string, Suggestion[]>()
   for (const s of filtered) groups.set(s.company, [...(groups.get(s.company) ?? []), s])
   const shown = grouped ? [...groups.values()].flatMap((g) => (open.has(g[0].company) ? g : g.slice(0, 1))) : filtered
@@ -269,6 +273,12 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
             </SelectContent>
           </Select>
         </div>
+        {byTag && (
+          <p className="text-sm text-muted-foreground">
+            Companies tagged "{q.trim().split(/\s+/).join(" … ")}": {groups.size}.{" "}
+            <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={() => setPlainFor(q)}>Search role text instead</Button>
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-center gap-1" role="group" aria-label="Fit">
             <span className="mr-1 text-xs text-muted-foreground">Fit</span>

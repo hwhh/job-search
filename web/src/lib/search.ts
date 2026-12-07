@@ -12,6 +12,13 @@ export const matches = (text: string, q: string) => {
   return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w))
 }
 
+// A query of tag words ("ai startup", "fintech"): every word starts a word in the company's "sector stage" text.
+// Substring matching can't do this, "ai" is inside half the words in every role's text.
+export const tagMatches = (t: CompanyTag, q: string) => {
+  const words = q.trim().split(/\s+/).filter(Boolean)
+  return words.length > 0 && words.every((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(`${t.sector} ${t.stage}`))
+}
+
 // Where a result opens: a card's window, or a tab with that view pointed at the item.
 export type Target = { kind: "role"; id: string } | { kind: "tab"; tab: string } | { kind: "email"; id: string } | { kind: "suggestion"; id: string } | { kind: "day"; day: string }
 export type Hit = { key: string; title: string; detail: string; target: Target }
