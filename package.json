@@ -8,6 +8,7 @@
     "dev": "npm --prefix web run dev",
     "scan": "node jobs/scan.mjs",
     "match": "node jobs/match.mjs",
+    "tags": "node jobs/tags.mjs",
     "research": "node jobs/research.mjs",
     "sync": "node jobs/sync.mjs",
     "test": "node --test 'test/*.test.mjs'",

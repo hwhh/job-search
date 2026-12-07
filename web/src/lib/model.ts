@@ -26,3 +26,7 @@ export const COLD_DAYS = 30
 export const STRONG_MATCH = 8
 
 export const safeUrl = (u?: string) => (u && /^https:\/\//.test(u) ? u : undefined)
+
+// Company tags written by jobs/tags.mjs (same allowlists), in the order the filter chips show them.
+export const COMPANY_SECTORS = ["AI lab", "AI product", "dev tools", "data/infra", "fintech", "trading", "other"]
+export const COMPANY_STAGES = ["early-stage startup", "late-stage startup", "established"]
