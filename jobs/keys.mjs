@@ -19,5 +19,12 @@ export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|d
 export const CANCEL = /^(canceled|cancelled)( event)?( with note)?:/i
 // "Re: Fwd: Staff role" and "staff role" are one topic.
 export const topic = (s) => (s ?? "").replace(/^\s*((re|fwd?|fw|aw)\s*:\s*)+/i, "").trim().toLowerCase()
-// The event an invite or cancellation is about: "Canceled: Alex and Sam @ Fri 2pm" -> "alex and sam".
-export const eventTitle = (s) => topic(s).replace(INVITE, "").replace(CANCEL, "").replace(/\s+@\s.*$/, "").trim()
+// The event an invite or cancellation is about, with its time when the subject has one:
+// "Canceled event: Interview @ Thu Dec 10 2pm" -> "interview @ thu dec 10 2pm".
+export const eventTitle = (s) => topic(s).replace(INVITE, "").replace(CANCEL, "").trim()
+// Whether a sender's domain is the company's own: "kiteworks.example" or "mail.kiteworks.com" for "Kite Works".
+const squash = (s) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
+export const sameFirm = (domain, company) => {
+  const c = squash(companyKey(company))
+  return !!c && (domain ?? "").split(".").slice(0, -1).some((label) => label.length >= 3 && (label.startsWith(c) || c.startsWith(label)))
+}

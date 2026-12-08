@@ -87,7 +87,7 @@
     "account": "Exchange",
     "mailbox": "Inbox",
     "from": "Jordan Lee <jlee@northvale.example>",
-    "subject": "Canceled: Alex and Jordan Lee",
+    "subject": "Canceled: Alex and Jordan Lee @ Fri",
     "minutesAgo": 300,
     "content": "Jordan Lee canceled the call on Friday."
   },
@@ -133,5 +133,43 @@
     "subject": "Invitation: Pat's birthday dinner @ Sat 7pm",
     "minutesAgo": 130,
     "content": "Dinner at 7."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "quinn@harborsearch.example"
+    ],
+    "subject": "Accepted: Alex and Quinn",
+    "minutesAgo": 120,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Quinn Hart <quinn@harborsearch.example>",
+    "subject": "Alex and Quinn",
+    "minutesAgo": 110,
+    "content": "Moved our call to 4pm, same link."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "pat@gmail.com"
+    ],
+    "subject": "Accepted: Pat's birthday dinner",
+    "minutesAgo": 125,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Pat Kim <pat@gmail.com>",
+    "subject": "Parking",
+    "minutesAgo": 105,
+    "content": "Park on 5th."
   }
 ]

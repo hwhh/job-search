@@ -13,12 +13,12 @@
 // - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.
 import * as db from "../server/db.mjs"
-import { CANCEL, SERVICE, companyKey, eventTitle, sameCompany, titleKey, topic } from "./keys.mjs"
+import { CANCEL, SERVICE, companyKey, eventTitle, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
 
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const SKIP_TYPES = new Set(["job_alert", "other"])
 // "Hiring Team", "Talent Acquisition", "The Acme Team": a mailbox, not a person, so never a conversation by name.
-const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin)\b/i
+const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin|interviews?|scheduling|scheduler|candidates?|experience|coordinat\w*|operations|ops|office|admin|desk|reply)\b/i
 const personName = (e) => {
   const name = (e.fromName ?? "").replace(/\s+via LinkedIn$/i, "").trim()
   return /^[\p{L}'.-]+(\s+[\p{L}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
@@ -46,12 +46,12 @@ function findRole(e, roles) {
 }
 
 // The email is about whatever its conversation is about when it names no company, or names only the sender's
-// own firm ("Northvale" from sam@northvale.example) while that firm's other mail in the conversation is on
-// another company's card: an agency writing about its client.
+// own firm ("Northvale" from sam@northvale.example) while the conversation's mail on the card is from that firm
+// or only on LinkedIn: an agency writing about its client.
 const aboutConversation = (e, linkedMail) => {
   if (!companyKey(e.company)) return true
   const domain = domainOf(e)
-  return !!domain && sameCompany(domain.split(".")[0], e.company) && linkedMail.some((x) => domainOf(x) === domain)
+  return !!domain && sameFirm(domain, e.company) && linkedMail.some((x) => domainOf(x) === domain || !domainOf(x))
 }
 
 let seen = 0, linked = 0, filed = 0, folded = 0, logged = 0, replied = 0, cancelled = 0
@@ -86,10 +86,11 @@ db.transaction(() => {
     const last = list.findLast((e) => /^message replied:/i.test(e.subject ?? ""))
     for (const e of list) if (last && e.received < last.received && !e.replied) { patch(e, { replied: true }); replied++ }
   }
-  // A cancellation (often filed as "other", and often from a booking tool) cancels earlier bookings of its event.
+  // A cancellation (often filed as "other", and often from a booking tool) cancels earlier bookings of its event
+  // from the same sender's domain.
   for (const c of parsed.filter((e) => CANCEL.test(topic(e.subject)))) {
     for (const e of emails) {
-      if (e.type !== "interview_scheduled" || e.cancelled || e.received >= c.received || eventTitle(e.subject) !== eventTitle(c.subject)) continue
+      if (e.type !== "interview_scheduled" || e.cancelled || e.received >= c.received || domainOf(e) !== domainOf(c) || eventTitle(e.subject) !== eventTitle(c.subject)) continue
       patch(e, { cancelled: true })
       cancelled++
     }

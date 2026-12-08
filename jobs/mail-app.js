@@ -40,6 +40,7 @@ function run(argv) {
   // the next sync.
   const changed = (b) => (errors.push(`${label(b)}: changed while reading, picked up next sync`), false)
   const steady = (b, ...lists) => lists.every((l) => l.length === lists[0].length) || changed(b)
+  const unchanged = (b, q, ids) => q.messageId().every((id, i) => id === ids[i]) || changed(b)
   const same = (b, ref, id) => ref.messageId() === id || changed(b)
 
   for (const account of accounts) mine.push(...account.emailAddresses())
@@ -49,7 +50,7 @@ function run(argv) {
       const hits = subjects.map((s, i) => i).filter((i) => jobSubject.test(subjects[i] ?? ""))
       if (!hits.length) return
       const refs = q(), dates = q.dateReceived()
-      if (!steady(b, ids, subjects, refs, dates)) return
+      if (!steady(b, ids, subjects, refs, dates) || !unchanged(b, q, ids)) return
       for (const i of hits) {
         if (!same(b, refs[i], ids[i])) continue
         const to = refs[i].toRecipients.address().map((a) => a.toLowerCase())
@@ -64,7 +65,7 @@ function run(argv) {
       const hits = senders.map((s, i) => i).filter((i) => jobSender.test(senders[i]) || jobSubject.test(subjects[i] ?? "") || isKnown(senders[i]))
       if (!hits.length) return
       const refs = q(), dates = q.dateReceived(), replied = q.wasRepliedTo()
-      if (!steady(b, ids, senders, subjects, refs, dates, replied)) return
+      if (!steady(b, ids, senders, subjects, refs, dates, replied) || !unchanged(b, q, ids)) return
       for (const i of hits) {
         if (!same(b, refs[i], ids[i])) continue
         messages.push({
