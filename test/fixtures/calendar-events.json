@@ -169,6 +169,22 @@
       "attendees": [
         "desk@boxhilldental.example"
       ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Riley's birthday party",
+      "inDays": 10,
+      "attendees": [
+        "riley.friend@gmail.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Drinks",
+      "inDays": 11,
+      "attendees": [
+        "bo@virgin.net"
+      ]
     }
   ]
 }

@@ -4,8 +4,9 @@
 // An event belongs to an open card when, in this order, one attendee is someone whose mail is on that card, an
 // attendee's address is at that company's domain, or the title names the company (and the event has attendees or
 // reads like an interview, so "Package from <company>" is not one). An event on no card is kept when an attendee
-// is someone in your job mail (a recruiter with no card yet, under the company their mail is about) or its title
-// reads like an interview; everything else in your calendar is never stored.
+// at a work address is someone in your job mail (a recruiter with no card yet, under the company their mail is
+// about; a friend who once referred you writes from webmail, so their birthday is not one) or its title reads
+// like an interview; everything else in your calendar is never stored.
 // Each run replaces what it read: an event moved or deleted in Calendar goes, and past events stay once read.
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -69,7 +70,7 @@ let linked = 0
 const kept = new Map()
 for (const event of events) {
   const role = roleFor(event, roles, contacts)
-  const person = event.attendees.map((a) => a.toLowerCase()).find((a) => people.has(a))
+  const person = event.attendees.map((a) => a.toLowerCase()).find((a) => people.has(a) && !WEBMAIL.test(domainOf(a)))
   if (!role && !person && !INTERVIEW.test(event.title)) continue
   const company = role?.company || (person && people.get(person))
   // One meeting invited to two accounts sits in two calendars: stored once.

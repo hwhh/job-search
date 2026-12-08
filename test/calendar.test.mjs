@@ -30,6 +30,7 @@ test("calendar events land on the right card; personal events are never stored",
   put("roles", "r-arch", { company: "Arch", stage: "applied" })
   put("roles", "r-sky", { company: "Skyline Freight", stage: "applied" })
   put("roles", "r-box", { company: "Box, Inc.", stage: "applied" })
+  put("roles", "r-virgin", { company: "Virgin Rockets", stage: "applied" }) // shares its first word with an ISP
   // An agency recruiter whose mail is on the client's card, someone writing about two cards, and a closed card's contact.
   const mail = (from, more) => ({ from, type: "recruiter_outreach", received: "2026-01-01T00:00:00Z", ...more })
   put("emails", "e1", mail("sam@northvale.example", { roleId: "r-kestrel" }))
@@ -39,6 +40,7 @@ test("calendar events land on the right card; personal events are never stored",
   // A recruiter with no card yet, and a friend whose mail the parser filed as not about a job.
   put("emails", "e5", mail("casey@harborsearch.example", { company: "Juniper" }))
   put("emails", "e6", mail("lou@friendly.example", { type: "other" }))
+  put("emails", "e9", mail("riley.friend@gmail.com", { company: "Kestrel Labs" })) // a friend's referral, from webmail
   // A booking tool's and LinkedIn's mail on cards: neither address is a person.
   put("emails", "e7", mail("no-reply@scheduler.example", { roleId: "r-orbit" }))
   put("emails", "e8", mail("inmail-hit-reply@linkedin.com", { roleId: "r-kestrel" }))
@@ -58,7 +60,8 @@ test("calendar events land on the right card; personal events are never stored",
   assert.equal(rows("events").filter((e) => e.title === "Alex and Sam Reyes").length, 1, "one meeting in two calendars is stored once")
   // Not stored: a dentist, a friend on webmail (not Proton Labs), a friend whose mail is not about a job, a title
   // naming two companies, a parcel naming a company with no attendees, a booking tool's and LinkedIn's addresses,
-  // a no-reply address at a company, people at two companies' domains, and short names inside other words.
+  // a no-reply address at a company, people at two companies' domains, short names inside other words, a friend
+  // who once referred you (webmail), and a friend at an ISP that shares a card's name.
 
   // Later: the onsite moved a day, the phone screen was deleted, one calendar failed to read, and an event from
   // before the window stays.

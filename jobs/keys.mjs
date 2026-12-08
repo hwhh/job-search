@@ -14,8 +14,9 @@ export const sameCompany = (a, b) => {
 // Mail keys shared by mail.mjs and link.mjs.
 // A service sends this, not a person: an ATS, a booking tool, a no-reply or team address.
 export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly/i
-// A personal mailbox provider: its domain says nothing about a company.
-export const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|mac|aol|proton|protonmail|privaterelay\.appleid)\.(com|me|co\.uk)$/i
+// A personal mailbox provider or ISP, on any country domain ("yahoo.fr", "virgin.net"): its domain says nothing
+// about a company.
+export const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|yandex|fastmail|hey|duck|privaterelay\.appleid|att|verizon|comcast|sbcglobal|bellsouth|cox|charter|optonline|earthlink|virgin|virginmedia|sky|btinternet|talktalk|free|orange|wanadoo|t-online|libero|telus|shaw|rogers|bigpond)\.[a-z]{2,4}(\.[a-z]{2})?$/i
 // Calendar mail: Google, Outlook, Calendly and Cal.com invites, updates, replies and cancellations.
 export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|declined)( event)?:/i
 export const CANCEL = /^(canceled|cancelled)( event)?( with note)?:/i
