@@ -5,8 +5,13 @@
 // request slowly), and bodies only for mail whose sender or subject looks like a job, or whose sender is in
 // `known` (addresses and domains of people already in your job mail).
 // Sent folders are read first, headers only: job-looking mail you sent tells mail.mjs what you replied to, and the
-// people you sent mail with a clearly job subject (sentSubject) count as known for the rest of the run.
+// people you sent mail with a clearly job subject (sentSubject) count as known for the rest of the run, and the
+// titles of invites you accepted pick out those invites' mail (mail.mjs decides which of them to keep).
 const SENT = /^(sent|sent items|sent mail|sent messages)$/i
+const ACCEPTED = /^\s*((re|fwd?|fw):\s*)*accepted( event)?:/i
+// An event's title, the same way as eventTitle in keys.mjs: "Accepted: Alex and Sam @ Fri" -> "alex and sam @ fri".
+const title = (s) => (s ?? "").toLowerCase().replace(/^\s*((re|fwd?|fw|aw)\s*:\s*)+/, "")
+  .replace(/^((updated )?invitation( with note)?|new event|accepted|declined|canceled|cancelled)( event)?( with note)?:\s*/, "").trim()
 
 function run(argv) {
   const { since, sender, subject, sentSubject, skip, known } = JSON.parse(argv[0])
@@ -15,7 +20,7 @@ function run(argv) {
   const address = (s) => ((s.match(/<([^>]+)>/) ?? [])[1] ?? s).trim().toLowerCase()
   const isKnown = (s) => { const a = address(s); return knownSet.has(a) || knownSet.has(a.split("@")[1]) }
   const Mail = Application("Mail")
-  const mine = [], messages = [], sent = [], errors = []
+  const mine = [], messages = [], sent = [], errors = [], acceptedTitles = new Set()
   const accounts = Mail.accounts().filter((a) => a.enabled())
   const boxes = accounts.flatMap((account) => account.mailboxes().map((box) => ({ account, box, name: box.name().trim() })))
   const label = (b) => `${b.account.name()}/${b.name}`
@@ -55,6 +60,7 @@ function run(argv) {
         if (!same(b, refs[i], ids[i])) continue
         const to = refs[i].toRecipients.address().map((a) => a.toLowerCase())
         if (sentJob.test(subjects[i] ?? "")) to.forEach((a) => knownSet.add(a))
+        if (ACCEPTED.test(subjects[i] ?? "")) acceptedTitles.add(title(subjects[i]))
         sent.push({ to, subject: subjects[i], at: dates[i].toISOString() })
       }
     })
@@ -62,7 +68,7 @@ function run(argv) {
   for (const b of boxes.filter((b) => !SENT.test(b.name) && !skipped.has(b.name))) {
     sweep(b, (from, to) => {
       const q = between(b.box, from, to), ids = q.messageId(), senders = q.sender(), subjects = q.subject()
-      const hits = senders.map((s, i) => i).filter((i) => jobSender.test(senders[i]) || jobSubject.test(subjects[i] ?? "") || isKnown(senders[i]))
+      const hits = senders.map((s, i) => i).filter((i) => jobSender.test(senders[i]) || jobSubject.test(subjects[i] ?? "") || isKnown(senders[i]) || acceptedTitles.has(title(subjects[i])))
       if (!hits.length) return
       const refs = q(), dates = q.dateReceived(), replied = q.wasRepliedTo()
       if (!steady(b, ids, senders, subjects, refs, dates, replied) || !unchanged(b, q, ids)) return
