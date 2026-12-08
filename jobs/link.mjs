@@ -1,27 +1,42 @@
 // Ties parsed job emails to the pipeline, after parse.mjs. Safe to run any number of times.
-// - Links each email to its open role (email.roleId) by company key, so the Inbox acts on the right card.
+// - Groups emails into conversations (email.thread): one LinkedIn thread, one person by name (on LinkedIn or by
+//   email), or one address.
+// - Links each email to its open role (email.roleId) by company key, so the Inbox acts on the right card. An
+//   email that names no company, or only the recruiter's own agency, joins the card the rest of its
+//   conversation is on (an agency recruiter's "Re: staff role" belongs to the client's card).
 // - Never creates a card: job mail from a company with no open card shows on the Pipeline board as a
 //   suggestion you add or dismiss (web/src/lib/mail.ts).
 // - An application confirmation for a card you have is done once it is on that card's activity, so the
 //   Inbox only holds mail that needs you.
-// - Folds repeats of one LinkedIn thread ("X is waiting for your response") into one Inbox item: the newest.
+// - Folds repeats in one conversation ("X is waiting for your response", "Re: …") into one Inbox item: the newest.
+// - LinkedIn's "Message replied: …" means they answered you, so the earlier mail in that conversation is marked replied.
+// - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.
 import * as db from "../server/db.mjs"
-import { companyKey, sameCompany, titleKey } from "./keys.mjs"
+import { CANCEL, SERVICE, companyKey, eventTitle, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
 
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const SKIP_TYPES = new Set(["job_alert", "other"])
-
-// One conversation: LinkedIn's own thread id when the email links to it, else the person writing about one
-// company over LinkedIn. Anything else is its own thread.
-function threadKey(e) {
-  if (!LINKEDIN.test(e.from)) return `email:${e.id}`
-  const thread = e.body?.match(/messaging\/thread\/([A-Za-z0-9_%=-]+)/)?.[1]
-  if (thread) return `thread:${thread}`
-  const person = (e.fromName ?? "").replace(/\s+via LinkedIn$/i, "").trim()
-  if (person && e.company && !/^linkedin/i.test(person)) return `person:${companyKey(person)}:${companyKey(e.company)}`
-  return `email:${e.id}`
+// "Hiring Team", "Talent Acquisition", "The Acme Team": a mailbox, not a person, so never a conversation by name.
+const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin|interviews?|scheduling|scheduler|candidates?|experience|coordinat\w*|operations|ops|office|admin|desk|reply)\b/i
+const personName = (e) => {
+  const name = (e.fromName ?? "").replace(/\s+via LinkedIn$/i, "").trim()
+  return /^[\p{L}'.-]+(\s+[\p{L}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
 }
+
+// One conversation: LinkedIn's own thread id when the email links to it, else the person writing, by name, so a
+// recruiter who writes both on LinkedIn and by email is one conversation; else their address. Mail from a
+// service is its own thread.
+function threadKey(e) {
+  const linkedin = LINKEDIN.test(e.from)
+  const thread = linkedin && e.body?.match(/messaging\/thread\/([A-Za-z0-9_%=-]+)/)?.[1]
+  if (thread) return `thread:${thread}`
+  if (!linkedin && SERVICE.test(e.from)) return `email:${e.id}`
+  const person = personName(e)
+  if (person) return `person:${companyKey(person)}`
+  return linkedin ? `email:${e.id}` : `mail:${e.from}`
+}
+const domainOf = (e) => (LINKEDIN.test(e.from) ? "" : e.from.split("@")[1] ?? "")
 
 // The open role for this email: the only open role at the company, or the one whose title matches.
 function findRole(e, roles) {
@@ -30,25 +45,64 @@ function findRole(e, roles) {
   return same.find((r) => titleKey(r.title) === titleKey(e.role)) ?? null
 }
 
-let seen = 0, linked = 0, filed = 0, folded = 0, logged = 0
+// The email is about whatever its conversation is about when it names no company, or names only the sender's
+// own firm ("Northvale" from sam@northvale.example) while the conversation's mail on the card is from that firm
+// or only on LinkedIn: an agency writing about its client.
+const aboutConversation = (e, linkedMail) => {
+  if (!companyKey(e.company)) return true
+  const domain = domainOf(e)
+  return !!domain && sameFirm(domain, e.company) && linkedMail.some((x) => domainOf(x) === domain || !domainOf(x))
+}
+
+let seen = 0, linked = 0, filed = 0, folded = 0, logged = 0, replied = 0, cancelled = 0
 
 db.transaction(() => {
-  const emails = db.all("emails")
-    .filter((e) => e.status !== "unparsed" && !SKIP_TYPES.has(e.type) && !Number.isNaN(Date.parse(e.received)))
+  const parsed = db.all("emails")
+    .filter((e) => e.status !== "unparsed" && !Number.isNaN(Date.parse(e.received)))
     .sort((a, b) => a.received.localeCompare(b.received))
+  const emails = parsed.filter((e) => !SKIP_TYPES.has(e.type))
   const roles = db.all("roles")
+  const open = new Set(roles.filter((r) => r.stage !== "closed").map((r) => r.id))
   seen = emails.length
-  // Only same-kind repeats fold, so an interview request is never hidden behind a later "still waiting" reminder.
-  const foldKey = (e) => `${e.thread}|${e.type}|${e.roleId ?? ""}`
-  const newest = new Map()
+  const patches = new Map()
+  const patch = (e, p) => { Object.assign(e, p); patches.set(e.id, { ...patches.get(e.id), ...p }) }
+
   for (const e of emails) {
     const thread = threadKey(e)
+    if (thread !== e.thread) patch(e, { thread })
     const role = e.roleId || !companyKey(e.company) ? null : findRole(e, roles)
-    const file = e.type === "application_received" && e.status === "new" && (e.roleId || role) ? { status: "done" } : {}
-    if (thread !== e.thread || role || file.status) db.patch("emails", e.id, { thread, ...(role ? { roleId: role.id } : {}), ...file })
-    if (role) linked++
-    if (file.status) filed++
-    Object.assign(e, { thread, roleId: e.roleId ?? role?.id, ...file })
+    if (role) { patch(e, { roleId: role.id }); linked++ }
+  }
+  // Conversations on exactly one open card pull in their emails about no other company.
+  const conversations = Map.groupBy(emails, (e) => e.thread)
+  for (const [thread, list] of conversations) {
+    const onCard = list.filter((e) => open.has(e.roleId))
+    const cards = new Set(onCard.map((e) => e.roleId))
+    if (thread.startsWith("email:") || cards.size !== 1) continue
+    const [roleId] = cards
+    for (const e of list) if (!e.roleId && aboutConversation(e, onCard)) { patch(e, { roleId }); linked++ }
+  }
+  for (const list of conversations.values()) {
+    const last = list.findLast((e) => /^message replied:/i.test(e.subject ?? ""))
+    for (const e of list) if (last && e.received < last.received && !e.replied) { patch(e, { replied: true }); replied++ }
+  }
+  // A cancellation (often filed as "other", and often from a booking tool) cancels earlier bookings of its event
+  // from the same sender's domain.
+  for (const c of parsed.filter((e) => CANCEL.test(topic(e.subject)))) {
+    for (const e of emails) {
+      if (e.type !== "interview_scheduled" || e.cancelled || e.received >= c.received || domainOf(e) !== domainOf(c) || eventTitle(e.subject) !== eventTitle(c.subject)) continue
+      patch(e, { cancelled: true })
+      cancelled++
+    }
+  }
+
+  // Only same-kind repeats on one topic about one company fold, so an interview request is never hidden behind a
+  // later "still waiting" reminder, nor one booking or agency pitch behind another. LinkedIn's notices all have
+  // different subjects ("Priya is waiting for your response"), so there the topic is the conversation.
+  const foldKey = (e) => `${e.thread}|${e.type}|${e.roleId ?? ""}|${companyKey(e.company)}|${LINKEDIN.test(e.from) ? "" : topic(e.subject)}`
+  const newest = new Map()
+  for (const e of emails) {
+    if (e.type === "application_received" && e.status === "new" && e.roleId) { patch(e, { status: "done" }); filed++ }
     const k = foldKey(e)
     if (e.status === "new" && (!newest.has(k) || newest.get(k).received < e.received)) newest.set(k, e)
 
@@ -62,8 +116,9 @@ db.transaction(() => {
   for (const e of emails) {
     const keep = newest.get(foldKey(e))
     if (e.status !== "new" || keep.id === e.id) continue
-    db.patch("emails", e.id, { status: "done", foldedInto: keep.id })
+    patch(e, { status: "done", foldedInto: keep.id })
     folded++
   }
+  for (const [id, p] of patches) db.patch("emails", id, p)
 })
-console.log(`link: ${seen} job emails, ${linked} newly linked to a role, ${logged} added to role activity, ${filed} confirmations filed on their card, ${folded} repeats folded`)
+console.log(`link: ${seen} job emails, ${linked} newly linked to a role, ${logged} added to role activity, ${filed} confirmations filed on their card, ${folded} repeats folded, ${replied} marked replied, ${cancelled} bookings cancelled`)

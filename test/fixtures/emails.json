@@ -187,6 +187,83 @@
       "role": "Senior Software Engineer, Infrastructure",
       "date": null,
       "summary": "Notion received your application."
+    },
+    "Staff role for you": {
+      "type": "recruiter_outreach",
+      "company": "Northvale",
+      "role": "Staff Engineer",
+      "date": null,
+      "summary": "Sam Reyes (Northvale) pitches a Staff Engineer role at an unnamed NYC client."
+    },
+    "Re: Staff role for you": {
+      "type": "recruiter_outreach",
+      "company": "Kestrel Labs",
+      "role": "Staff Engineer",
+      "date": null,
+      "summary": "Sam says the client is Kestrel Labs and booked a call."
+    },
+    "Staff Engineer @ Kestrel between Sam Reyes and Alex": {
+      "type": "interview_scheduled",
+      "company": "Kestrel",
+      "role": "Staff Engineer",
+      "date": "2026-12-20",
+      "summary": "Call with Sam Reyes about Kestrel booked for Dec 20, 2pm ET."
+    },
+    "Quick catch up": {
+      "type": "recruiter_outreach",
+      "company": null,
+      "role": null,
+      "date": null,
+      "summary": "Jordan Lee (Northvale) has two more clients and asks about Friday."
+    },
+    "Platform role at Orchid": {
+      "type": "recruiter_outreach",
+      "company": "Orchid",
+      "role": "Platform Engineer",
+      "date": null,
+      "summary": "Dana Wu (Orchid) asks if you're interested in a platform role."
+    },
+    "Message replied: Platform role at Orchid": {
+      "type": "recruiter_outreach",
+      "company": "Orchid",
+      "role": "Platform Engineer",
+      "date": null,
+      "summary": "Dana Wu replied and asks whether Thursday works."
+    },
+    "Staff role in New York": {
+      "type": "recruiter_outreach",
+      "company": null,
+      "role": "Staff Engineer",
+      "date": null,
+      "summary": "Sam Reyes points you to his email about a Staff role."
+    },
+    "Invitation: Alex and Jordan Lee @ Fri": {
+      "type": "interview_scheduled",
+      "company": "Northvale",
+      "role": null,
+      "date": "2026-12-18",
+      "summary": "Jordan Lee booked a 30-minute call on Friday at 11am ET."
+    },
+    "Canceled: Alex and Jordan Lee @ Fri": {
+      "type": "other",
+      "company": "Northvale",
+      "role": null,
+      "date": null,
+      "summary": "Jordan Lee canceled Friday's call."
+    },
+    "Staff role at Kestrel": {
+      "type": "recruiter_outreach",
+      "company": "Kestrel Labs",
+      "role": "Staff Engineer",
+      "date": null,
+      "summary": "Riley Chen, Kestrel's in-house recruiter, says hello."
+    },
+    "Alex and Quinn": {
+      "type": "interview_scheduled",
+      "company": "Harbor Search",
+      "role": null,
+      "date": null,
+      "summary": "Quinn Hart moved your call to 4pm."
     }
   }
 }

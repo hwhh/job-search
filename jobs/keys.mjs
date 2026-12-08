@@ -1,4 +1,5 @@
-// Company and title keys for telling whether two records are the same job, shared by link.mjs and scan.mjs.
+// Company, title and mail keys for telling whether two records are the same job or conversation, shared by
+// link.mjs, mail.mjs and scan.mjs.
 const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh)\.?$/i
 
 // Same shape as research.mjs's slug, after dropping a legal suffix: "Stripe, Inc." and "Stripe" -> "stripe".
@@ -8,4 +9,22 @@ export const titleKey = (t) => (t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-
 export const sameCompany = (a, b) => {
   const [x, y] = [companyKey(a), companyKey(b)]
   return !!x && !!y && (x === y || x.startsWith(`${y}-`) || y.startsWith(`${x}-`))
+}
+
+// Mail keys shared by mail.mjs and link.mjs.
+// A service sends this, not a person: an ATS, a booking tool, a no-reply or team address.
+export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly/i
+// Calendar mail: Google, Outlook, Calendly and Cal.com invites, updates, replies and cancellations.
+export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|declined)( event)?:/i
+export const CANCEL = /^(canceled|cancelled)( event)?( with note)?:/i
+// "Re: Fwd: Staff role" and "staff role" are one topic.
+export const topic = (s) => (s ?? "").replace(/^\s*((re|fwd?|fw|aw)\s*:\s*)+/i, "").trim().toLowerCase()
+// The event an invite or cancellation is about, with its time when the subject has one:
+// "Canceled event: Interview @ Thu Dec 10 2pm" -> "interview @ thu dec 10 2pm".
+export const eventTitle = (s) => topic(s).replace(INVITE, "").replace(CANCEL, "").trim()
+// Whether a sender's domain is the company's own: "kiteworks.example" or "mail.kiteworks.com" for "Kite Works".
+const squash = (s) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
+export const sameFirm = (domain, company) => {
+  const c = squash(companyKey(company))
+  return !!c && (domain ?? "").split(".").slice(0, -1).map(squash).some((label) => label.length >= 3 && (label.startsWith(c) || c.startsWith(label)))
 }
