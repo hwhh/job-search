@@ -54,7 +54,7 @@ export function agendaItems(roles: Role[], emails: Email[]): AgendaItem[] {
   // One item per company per day: a booking and its reminder, or an email already set as a card's next step, show once.
   const seen = new Set(stepDays)
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
-    if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto) continue
+    if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled) continue
     const k = `${e.date}|${key(emailWho(e))}`
     if (seen.has(k)) continue
     seen.add(k)
