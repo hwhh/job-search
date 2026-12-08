@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { promisify } from "node:util"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, SERVICE, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INVITE, SERVICE, eventTitle, sameFirm, topic } from "./keys.mjs"
 import { config } from "./llm.mjs"
 
 const { lookbackDays, reader, skipMailboxes, backfillOnlyMailboxes } = config.mail
@@ -18,8 +18,9 @@ const ROOT = new URL("..", import.meta.url).pathname
 const JOB_SENDER = /linkedin\.com|greenhouse|ashbyhq|lever\.co|myworkday|workday|smartrecruiters|icims|gem\.com|goodtime|calendly|cal\.com|hire|talent|recruit|careers|jobs/i
 const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|roles?\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)/i
 // Mail you sent with one of these subjects makes its recipients known: words that rarely mean anything but a job.
-// Accepting a meeting invite does too, for a work address: recruiters book calls titled just with two names.
 const SENT_JOB = /interview|recruit|hiring|roles?\b|position|opportunit|candida|onsite|phone screen/i
+// An invite you accepted from a work address is read even when its title is just two names, as recruiters' calls
+// often are; only that event's mail, not everything from its organiser.
 const ACCEPTED = /^accepted( event)?:/i
 const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|mac|aol|proton|protonmail|privaterelay\.appleid)\.(com|me|co\.uk)$/i
 const NOT_JOB = new Set(["job_alert", "other"])
@@ -61,11 +62,10 @@ async function readMail(days, backfill, known) {
 async function syncMail(days, backfill) {
   const known = knownContacts()
   const { since, mine, messages, sent, errors } = await readMail(days, backfill, known)
-  for (const s of sent) {
-    if (SENT_JOB.test(s.subject)) s.to.forEach((a) => known.add(a))
-    else if (ACCEPTED.test(topic(s.subject))) s.to.filter((a) => !WEBMAIL.test(domainOf(a))).forEach((a) => known.add(a))
-  }
-  const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || isInvite(from, subject) || known.has(from) || known.has(domainOf(from))
+  for (const s of sent) if (SENT_JOB.test(s.subject)) s.to.forEach((a) => known.add(a))
+  const accepted = new Set(sent.filter((s) => ACCEPTED.test(topic(s.subject))).map((s) => eventTitle(s.subject.replace(/^(re|fwd?|fw):\s*/i, "").replace(ACCEPTED, ""))))
+  const acceptedInvite = (from, subject) => !WEBMAIL.test(domainOf(from)) && accepted.has(eventTitle(subject))
+  const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || isInvite(from, subject) || acceptedInvite(from, subject) || known.has(from) || known.has(domainOf(from))
   const own = new Set(mine.map((a) => a.toLowerCase()))
   const cutoff = Date.now() - lookbackDays * 864e5
   // You replied to an email when Mail flags it so, or when you sent mail on that topic to its sender after it

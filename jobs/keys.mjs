@@ -26,5 +26,5 @@ export const eventTitle = (s) => topic(s).replace(INVITE, "").replace(CANCEL, ""
 const squash = (s) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
 export const sameFirm = (domain, company) => {
   const c = squash(companyKey(company))
-  return !!c && (domain ?? "").split(".").slice(0, -1).some((label) => label.length >= 3 && (label.startsWith(c) || c.startsWith(label)))
+  return !!c && (domain ?? "").split(".").slice(0, -1).map(squash).some((label) => label.length >= 3 && (label.startsWith(c) || c.startsWith(label)))
 }

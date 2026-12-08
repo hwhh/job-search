@@ -171,5 +171,24 @@
     "subject": "Parking",
     "minutesAgo": 105,
     "content": "Park on 5th."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "dr.lee@smileclinic.example"
+    ],
+    "subject": "Accepted: Dental checkup @ Mon 9am",
+    "minutesAgo": 118,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dr Lee <dr.lee@smileclinic.example>",
+    "subject": "Your X-ray results",
+    "minutesAgo": 100,
+    "content": "All clear."
   }
 ]
