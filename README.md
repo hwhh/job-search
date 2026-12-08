@@ -33,7 +33,8 @@ Save writes `config.json` (gitignored) and can clear the demo data. Defaults liv
 (no companies: you add your own); `config.json` holds your settings and wins over the defaults. Nothing runs in the background until you save.
 
 The background jobs run inside `npm start`, on the intervals in `everyMinutes`. When you start it after a break,
-any overdue job runs straight away. Nothing runs while it is closed, and nothing is installed on your Mac.
+any overdue job runs straight away. Set a job's interval to 0 in config.json to turn it off (a job you leave out
+keeps its default). Nothing runs while it is closed, and nothing is installed on your Mac.
 
 ### LinkedIn
 

@@ -40,7 +40,11 @@ function followUp(r: Role) {
   return { day: quiet >= FOLLOW_UP_DAYS ? dayKey(new Date()) : dayKey(due), quiet }
 }
 
-export const eventTime = (start: string) => new Date(start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+// Calendar gives no all-day flag here: an event at local midnight is shown as all day.
+export const eventTime = (start: string) => {
+  const d = new Date(start)
+  return d.getHours() || d.getMinutes() ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "All day"
+}
 
 export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] = []): AgendaItem[] {
   const out: AgendaItem[] = []
@@ -59,12 +63,13 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
   for (const ev of events) {
     const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId), company = role?.company ?? ev.company
     if (company) seen.add(`${day}|${key(company)}`)
+    if (role) seen.add(`${day}|${role.id}`)
     out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
   }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
     if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto) continue
-    const k = `${e.date}|${key(emailWho(e))}`
-    if (seen.has(k)) continue
+    const k = `${e.date}|${key(emailWho(e))}`, card = roleFor(e, roles)
+    if (seen.has(k) || (card && seen.has(`${e.date}|${card.id}`))) continue
     seen.add(k)
     const kind: Kind = INTERVIEW.includes(e.type) ? "interview" : "email"
     out.push({ id: `email-${e.id}`, day: e.date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "recruiter_outreach" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, overdue: false })

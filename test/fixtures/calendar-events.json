@@ -5,7 +5,7 @@
       "title": "Alex and Sam Reyes",
       "inDays": 2,
       "attendees": [
-        "sam@northvale.example",
+        "Sam@NorthVale.example",
         "alex@example.com"
       ]
     },
@@ -68,7 +68,7 @@
       "attendees": []
     },
     {
-      "calendar": "Shared",
+      "calendar": "Team: Shared",
       "title": "Kestrel Labs final round",
       "inDays": 9,
       "attendees": []
@@ -101,7 +101,73 @@
       "title": "Alex and Sam Reyes",
       "inDays": 2,
       "attendees": [
-        "sam@northvale.example"
+        "Sam@NorthVale.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Weekly sync",
+      "inDays": 3,
+      "attendees": [
+        "no-reply@scheduler.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Team offsite",
+      "inDays": 3,
+      "attendees": [
+        "inmail-hit-reply@linkedin.com"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Reminder",
+      "inDays": 4,
+      "attendees": [
+        "noreply@orbitmobility.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Mixer",
+      "inDays": 5,
+      "attendees": [
+        "a@kestrel.example",
+        "b@orbitmobility.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Search party",
+      "inDays": 6,
+      "attendees": [
+        "kid@parents.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Alex, Sam and Zed",
+      "inDays": 7,
+      "attendees": [
+        "sam@northvale.example",
+        "zed@orbitmobility.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Mum's birthday",
+      "inDays": 8,
+      "attendees": [
+        "mum@sky.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Dentist",
+      "inDays": 9,
+      "attendees": [
+        "desk@boxhilldental.example"
       ]
     }
   ]

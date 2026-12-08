@@ -26,6 +26,10 @@ test("calendar events land on the right card; personal events are never stored",
   put("roles", "r-orbit", { company: "Orbit Mobility", stage: "applied" })
   put("roles", "r-tide", { company: "Tidewater", stage: "closed" })
   put("roles", "r-proton", { company: "Proton Labs", stage: "applied" }) // shares its name with a webmail provider
+  // Short names inside other words and domains: "Search party", "sky.com", "boxhilldental".
+  put("roles", "r-arch", { company: "Arch", stage: "applied" })
+  put("roles", "r-sky", { company: "Skyline Freight", stage: "applied" })
+  put("roles", "r-box", { company: "Box, Inc.", stage: "applied" })
   // An agency recruiter whose mail is on the client's card, someone writing about two cards, and a closed card's contact.
   const mail = (from, more) => ({ from, type: "recruiter_outreach", received: "2026-01-01T00:00:00Z", ...more })
   put("emails", "e1", mail("sam@northvale.example", { roleId: "r-kestrel" }))
@@ -35,6 +39,9 @@ test("calendar events land on the right card; personal events are never stored",
   // A recruiter with no card yet, and a friend whose mail the parser filed as not about a job.
   put("emails", "e5", mail("casey@harborsearch.example", { company: "Juniper" }))
   put("emails", "e6", mail("lou@friendly.example", { type: "other" }))
+  // A booking tool's and LinkedIn's mail on cards: neither address is a person.
+  put("emails", "e7", mail("no-reply@scheduler.example", { roleId: "r-orbit" }))
+  put("emails", "e8", mail("inmail-hit-reply@linkedin.com", { roleId: "r-kestrel" }))
   run("calendar-events.json")
   assert.deepEqual(stored(), {
     "Alex and Sam Reyes": "r-kestrel", // an attendee's mail is on the card
@@ -45,15 +52,18 @@ test("calendar events land on the right card; personal events are never stored",
     "Alex and Casey Park": "-", // a recruiter from your job mail, on no card yet
     "Tidewater intro": "-", // the closed card's contact is still someone from your job mail
     "Coffee": "-", // so is a contact on two cards
+    "Alex, Sam and Zed": "r-kestrel", // an attendee on the card beats another at a company's domain
   })
   assert.equal(rows("events").find((e) => e.title === "Alex and Casey Park").company, "Juniper", "under the company their mail is about")
   assert.equal(rows("events").filter((e) => e.title === "Alex and Sam Reyes").length, 1, "one meeting in two calendars is stored once")
   // Not stored: a dentist, a friend on webmail (not Proton Labs), a friend whose mail is not about a job, a title
-  // naming two companies, and a parcel naming a company with no attendees.
+  // naming two companies, a parcel naming a company with no attendees, a booking tool's and LinkedIn's addresses,
+  // a no-reply address at a company, people at two companies' domains, and short names inside other words.
 
   // Later: the onsite moved a day, the phone screen was deleted, one calendar failed to read, and an event from
   // before the window stays.
   put("events", "old", { title: "Orbit Mobility recruiter call", start: new Date(Date.now() - 40 * 864e5).toISOString(), calendar: "Home", roleId: "r-orbit" })
+  put("events", "far", { title: "Orbit Mobility offer call", start: new Date(Date.now() + 70 * 864e5).toISOString(), calendar: "Home", roleId: "r-orbit" })
   const onsite = rows("events").find((e) => e.title === "Orbit Mobility onsite").start
   run("calendar-events-later.json")
   assert.deepEqual(stored(), {
@@ -62,8 +72,9 @@ test("calendar events land on the right card; personal events are never stored",
     "Orbit Mobility onsite": "r-orbit",
     "Kestrel Labs final round": "r-kestrel",
     "Orbit Mobility recruiter call": "r-orbit",
+    "Orbit Mobility offer call": "r-orbit", // after the window: not read, so kept
   })
   assert.notEqual(rows("events").find((e) => e.title === "Orbit Mobility onsite").start, onsite, "moved event replaced")
   assert.equal(rows("events").filter((e) => e.title === "Orbit Mobility onsite").length, 1)
-  assert.deepEqual(rows("meta").find((m) => m.id === "calendar").errors, ["Shared: AppleEvent timed out"])
+  assert.deepEqual(rows("meta").find((m) => m.id === "calendar").errors, ["Team: Shared: AppleEvent timed out"])
 })

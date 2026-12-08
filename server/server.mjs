@@ -95,13 +95,14 @@ async function runJob(req, res, job) {
   send(res, 202, { started: job })
 }
 
-// Runs each job when its interval (config.json "everyMinutes") has passed since it last started, so
+// Runs each job when its interval (config.json "everyMinutes"; 0 turns it off) has passed since it last started, so
 // opening the dashboard after a while catches up at once. Nothing runs until Setup has saved config.json.
 function tick() {
   if (!configured()) return
   const config = loadConfig()
   const last = db.get("meta", "jobs") ?? {}
   for (const [job, minutes] of Object.entries(config.everyMinutes)) {
+    if (!(minutes > 0)) continue // 0 turns a job off
     if (!running.has(job) && Date.now() - (last[job] ?? 0) >= minutes * 60_000) start(job)
   }
 }

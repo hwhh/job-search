@@ -11,7 +11,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { promisify } from "node:util"
 import * as db from "../server/db.mjs"
-import { SERVICE, WEBMAIL, companyKey, sameFirm } from "./keys.mjs"
+import { SERVICE, WEBMAIL, companyKey } from "./keys.mjs"
 import { config } from "./llm.mjs"
 
 const { reader, pastDays, aheadDays } = config.calendar
@@ -21,6 +21,14 @@ const NOT_JOB = new Set(["job_alert", "other"])
 const LINKEDIN = /linkedin\.com$/i
 const domainOf = (address) => address.split("@")[1] ?? ""
 const words = (s) => ` ${(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `
+const squash = (s) => s.replace(/[^a-z0-9]/g, "")
+// Whether a domain is the company's own: a label is its whole name ("kestrellabs.com" for "Kestrel Labs") or its
+// first word ("kestrel.ai"). Stricter than keys.mjs's sameFirm, which only sorts mail already about a job: here
+// it decides whether a private event is stored at all, so "sky.com" is no Skyscanner and "boxhilldental" no Box.
+const ownDomain = (domain, company) => {
+  const key = companyKey(company), first = key.split("-")[0]
+  return domain.split(".").slice(0, -1).some((label) => label === squash(key) || (first.length >= 4 && label === first))
+}
 
 async function readCalendar(from, to) {
   const [cmd, ...args] = reader
@@ -36,7 +44,7 @@ function roleFor(event, roles, contacts) {
   const byContact = only(attendees.flatMap((a) => contacts.get(a) ?? []))
   if (byContact) return byContact
   const domains = attendees.filter((a) => !SERVICE.test(a)).map(domainOf).filter((d) => d && !WEBMAIL.test(d))
-  const byDomain = only(roles.filter((r) => domains.some((d) => sameFirm(d, r.company))))
+  const byDomain = only(roles.filter((r) => domains.some((d) => ownDomain(d, r.company))))
   if (byDomain) return byDomain
   if (!attendees.length && !INTERVIEW.test(event.title)) return null
   const title = words(event.title)
@@ -45,7 +53,7 @@ function roleFor(event, roles, contacts) {
 
 const now = Date.now()
 const from = new Date(now - pastDays * 864e5).toISOString(), to = new Date(now + aheadDays * 864e5).toISOString()
-const { events, errors } = await readCalendar(from, to)
+const { events, failed, errors } = await readCalendar(from, to)
 const roles = db.all("roles").filter((r) => r.stage !== "closed")
 // People whose mail is on a card (an address on two cards picks neither), and everyone in your job mail, with the
 // company their latest mail is about.
@@ -73,9 +81,8 @@ for (const event of events) {
 db.transaction(() => {
   for (const [id, event] of kept) db.set("events", id, event)
   // A calendar that failed to read keeps its events till a run reads it.
-  const failed = new Set(errors.map((e) => e.split(":")[0]))
   for (const e of db.all("events")) {
-    if (!kept.has(e.id) && e.start >= from && e.start < to && !failed.has(e.calendar)) db.del("events", e.id)
+    if (!kept.has(e.id) && e.start >= from && e.start < to && !failed.includes(e.calendar)) db.del("events", e.id)
   }
   db.set("meta", "calendar", { syncedAt: new Date(now).toISOString(), read: events.length, kept: kept.size, linked, errors })
 })
