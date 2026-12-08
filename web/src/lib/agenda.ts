@@ -57,9 +57,9 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
   // in your calendar, show once.
   const seen = new Set(stepDays)
   for (const ev of events) {
-    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId)
-    if (role) seen.add(`${day}|${key(role.company)}`)
-    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: role && !key(ev.title).includes(key(role.company)) ? `${role.company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
+    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId), company = role?.company ?? ev.company
+    if (company) seen.add(`${day}|${key(company)}`)
+    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
   }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
     if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto) continue

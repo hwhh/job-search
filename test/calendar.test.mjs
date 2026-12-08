@@ -27,10 +27,14 @@ test("calendar events land on the right card; personal events are never stored",
   put("roles", "r-tide", { company: "Tidewater", stage: "closed" })
   put("roles", "r-proton", { company: "Proton Labs", stage: "applied" }) // shares its name with a webmail provider
   // An agency recruiter whose mail is on the client's card, someone writing about two cards, and a closed card's contact.
-  put("emails", "e1", { from: "sam@northvale.example", roleId: "r-kestrel" })
-  put("emails", "e2", { from: "jo@both.example", roleId: "r-kestrel" })
-  put("emails", "e3", { from: "jo@both.example", roleId: "r-orbit" })
-  put("emails", "e4", { from: "kim@tidewater.example", roleId: "r-tide" })
+  const mail = (from, more) => ({ from, type: "recruiter_outreach", received: "2026-01-01T00:00:00Z", ...more })
+  put("emails", "e1", mail("sam@northvale.example", { roleId: "r-kestrel" }))
+  put("emails", "e2", mail("jo@both.example", { roleId: "r-kestrel" }))
+  put("emails", "e3", mail("jo@both.example", { roleId: "r-orbit" }))
+  put("emails", "e4", mail("kim@tidewater.example", { roleId: "r-tide", company: "" }))
+  // A recruiter with no card yet, and a friend whose mail the parser filed as not about a job.
+  put("emails", "e5", mail("casey@harborsearch.example", { company: "Juniper" }))
+  put("emails", "e6", mail("lou@friendly.example", { type: "other" }))
   run("calendar-events.json")
   assert.deepEqual(stored(), {
     "Alex and Sam Reyes": "r-kestrel", // an attendee's mail is on the card
@@ -38,8 +42,13 @@ test("calendar events land on the right card; personal events are never stored",
     "Orbit Mobility onsite": "r-orbit", // the title names the company
     "Kestrel Labs final round": "r-kestrel",
     "Phone screen": "-", // reads like an interview, on no card
+    "Alex and Casey Park": "-", // a recruiter from your job mail, on no card yet
+    "Tidewater intro": "-", // the closed card's contact is still someone from your job mail
+    "Coffee": "-", // so is a contact on two cards
   })
-  // Not stored: a dentist, a friend on webmail (not Proton Labs), a closed card's contact, a contact on two cards, a title naming two companies.
+  assert.equal(rows("events").find((e) => e.title === "Alex and Casey Park").company, "Juniper", "under the company their mail is about")
+  // Not stored: a dentist, a friend on webmail (not Proton Labs), a friend whose mail is not about a job, a title
+  // naming two companies, and a parcel naming a company with no attendees.
 
   // Later: the onsite moved a day, the phone screen was deleted, one calendar failed to read, and an event from
   // before the window stays.
