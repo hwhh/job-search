@@ -67,7 +67,7 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
   }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
-    if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto) continue
+    if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled) continue
     const k = `${e.date}|${key(emailWho(e))}`, card = roleFor(e, roles)
     if (seen.has(k) || (card && seen.has(`${e.date}|${card.id}`))) continue
     seen.add(k)

@@ -43,7 +43,10 @@ export type ScanMeta = { scannedAt?: string; count?: number; errors?: string[]; 
 export type LoadState = "loading" | "ready" | "error"
 
 export type EmailType = "job_alert" | "application_received" | "rejection" | "interview_request" | "interview_scheduled" | "assessment" | "recruiter_outreach" | "offer" | "other"
-export type Email = { id: string; subject: string; from: string; fromName: string; received: string; status: "unparsed" | "new" | "done"; type?: EmailType; company?: string | null; role?: string | null; date?: string | null; summary?: string; roleId?: string; thread?: string; foldedInto?: string; dismissed?: boolean }
+export type Email = { id: string; subject: string; from: string; fromName: string; received: string; status: "unparsed" | "new" | "done"; type?: EmailType; company?: string | null; role?: string | null; date?: string | null; summary?: string; roleId?: string; thread?: string; foldedInto?: string; dismissed?: boolean
+  // Written by jobs/mail.mjs and jobs/link.mjs: the text, Mail's message id (for Open in Mail), whether you replied,
+  // and whether a later "Canceled:" email cancelled this booking.
+  body?: string; messageId?: string; replied?: boolean; cancelled?: boolean }
 // A Calendar event about the search (jobs/calendar.mjs): on a card when roleId is set; company is the card's, or
 // the one an attendee's job mail is about.
 export type CalEvent = { id: string; title: string; start: string; calendar: string; roleId?: string; company?: string }
