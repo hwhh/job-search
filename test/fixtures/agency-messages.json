@@ -78,7 +78,7 @@
   {
     "account": "Exchange",
     "mailbox": "Inbox",
-    "from": "Jordan Lee <jordan@northvale.example>",
+    "from": "Jordan Lee <jlee@northvale.example>",
     "subject": "Invitation: Alex and Jordan Lee @ Fri",
     "minutesAgo": 400,
     "content": "Jordan Lee invited you to a 30-minute call on Friday at 11am ET."
@@ -86,9 +86,52 @@
   {
     "account": "Exchange",
     "mailbox": "Inbox",
-    "from": "Jordan Lee <jordan@northvale.example>",
+    "from": "Jordan Lee <jlee@northvale.example>",
     "subject": "Canceled: Alex and Jordan Lee",
     "minutesAgo": 300,
     "content": "Jordan Lee canceled the call on Friday."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Riley Chen <riley@kestrel.example>",
+    "subject": "Staff role at Kestrel",
+    "minutesAgo": 200,
+    "content": "Hi Alex, I'm the in-house recruiter at Kestrel Labs. Saw you're talking to our hiring manager."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Chris Ode <chris@kestrel.example>",
+    "subject": "Lunch?",
+    "minutesAgo": 150,
+    "content": "Team lunch Friday?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "sam@family.example"
+    ],
+    "subject": "Re: the offer on the house",
+    "minutesAgo": 3000,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Sam Family <sam@family.example>",
+    "subject": "Pick up milk",
+    "minutesAgo": 140,
+    "content": "And bread."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Pat Kim <pat@gmail.com>",
+    "subject": "Invitation: Pat's birthday dinner @ Sat 7pm",
+    "minutesAgo": 130,
+    "content": "Dinner at 7."
   }
 ]

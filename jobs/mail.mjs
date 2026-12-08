@@ -6,19 +6,23 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { promisify } from "node:util"
 import * as db from "../server/db.mjs"
+import { CANCEL, INVITE, SERVICE, sameCompany, topic } from "./keys.mjs"
 import { config } from "./llm.mjs"
 
 const { lookbackDays, reader, skipMailboxes, backfillOnlyMailboxes } = config.mail
 const ROOT = new URL("..", import.meta.url).pathname
 
-// Job mail: ATS, LinkedIn and booking-tool senders, a subject that reads like hiring or a calendar invite, or a
-// sender already in your job mail (knownContacts). Everything else is ignored; the model sorts out the rest.
+// Job mail: ATS, LinkedIn and booking-tool senders, a subject that reads like hiring, a calendar invite from a
+// work address (personal invites from webmail stay out), or a sender already in your job mail (knownContacts).
+// Everything else is ignored; the model sorts out the rest.
 const JOB_SENDER = /linkedin\.com|greenhouse|ashbyhq|lever\.co|myworkday|workday|smartrecruiters|icims|gem\.com|goodtime|calendly|cal\.com|hire|talent|recruit|careers|jobs/i
-const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|roles?\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)|^(updated )?invitation:|^(canceled|cancelled|new event|accepted|declined):/i
-// Senders that are a service, not a person, and webmail domains shared by everyone: never "known" by domain.
-const SERVICE = /no-?reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|linkedin\.com$|greenhouse|ashbyhq|lever\.co|workday|cal\.com$|calendly/i
+const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|roles?\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)/i
+// Mail you sent with one of these subjects makes its recipients known: words that rarely mean anything but a job.
+const SENT_JOB = /interview|recruit|hiring|roles?\b|position|opportunit|engineer|candida|onsite|phone screen/i
 const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|mac|aol|proton|protonmail|privaterelay\.appleid)\.(com|me|co\.uk)$/i
 const NOT_JOB = new Set(["job_alert", "other"])
+const domainOf = (address) => address.split("@")[1] ?? ""
+const isInvite = (from, subject) => (INVITE.test(topic(subject)) || CANCEL.test(topic(subject))) && !WEBMAIL.test(domainOf(from))
 
 // Mail gives "Jane Doe via LinkedIn <messages-noreply@linkedin.com>", "a@b.com (Name)" or a bare address.
 const parseSender = (s) => {
@@ -27,29 +31,26 @@ const parseSender = (s) => {
   return { from, fromName }
 }
 
-// People you already have job mail with, so their next email counts even when it doesn't say "role". A
-// recruiter's whole firm counts (agencies write from several addresses), unless it is webmail; an employer's
-// domain doesn't, or all of its staff mail would be read.
+// People you already have job mail with, so their next email counts even when it doesn't say "role". An agency's
+// whole firm counts (its recruiters write from several addresses): a recruiter whose firm is not the company they
+// write about. An employer's domain never does, or all of its staff mail would be read.
 function knownContacts() {
   const known = new Set()
   for (const e of db.all("emails")) {
-    if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from)) continue
+    if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from) || /linkedin\.com$/i.test(e.from)) continue
     known.add(e.from)
-    const domain = e.from.split("@")[1]
-    if (e.type === "recruiter_outreach" && domain && !WEBMAIL.test(domain)) known.add(domain)
+    const domain = domainOf(e.from)
+    if (e.type === "recruiter_outreach" && e.company && !WEBMAIL.test(domain) && !sameCompany(domain.split(".")[0], e.company)) known.add(domain)
   }
   return known
 }
-
-// "Re: Fwd: Staff role" and "staff role" are one conversation.
-const topic = (s) => (s ?? "").replace(/^\s*((re|fwd?|fw|aw)\s*:\s*)+/i, "").trim().toLowerCase()
 
 // Gmail's "All Mail" is the only home of archived Gmail, but Mail takes minutes to search it, so only the
 // one-off backfill reads it (backfillOnlyMailboxes); copies in other folders share a key and are stored once.
 async function readMail(days, backfill, known) {
   const since = new Date(Date.now() - days * 864e5).toISOString()
   const skip = backfill ? skipMailboxes : [...skipMailboxes, ...backfillOnlyMailboxes]
-  const arg = JSON.stringify({ since, sender: JOB_SENDER.source, subject: JOB_SUBJECT.source, skip, known: [...known] })
+  const arg = JSON.stringify({ since, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: SENT_JOB.source, skip, known: [...known] })
   const [cmd, ...args] = reader
   const { stdout } = await promisify(execFile)(cmd, [...args, arg], { cwd: ROOT, maxBuffer: 256 * 2 ** 20, timeout: 60 * 60_000 })
   return { since, ...JSON.parse(stdout) }
@@ -58,8 +59,8 @@ async function readMail(days, backfill, known) {
 async function syncMail(days, backfill) {
   const known = knownContacts()
   const { since, mine, messages, sent, errors } = await readMail(days, backfill, known)
-  for (const s of sent) s.to.forEach((a) => known.add(a))
-  const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || known.has(from) || known.has(from.split("@")[1])
+  for (const s of sent) if (SENT_JOB.test(s.subject)) s.to.forEach((a) => known.add(a))
+  const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || isInvite(from, subject) || known.has(from) || known.has(domainOf(from))
   const own = new Set(mine.map((a) => a.toLowerCase()))
   const cutoff = Date.now() - lookbackDays * 864e5
   // You replied to an email when Mail flags it so, or when you sent mail on that topic to its sender after it

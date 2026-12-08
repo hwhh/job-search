@@ -113,7 +113,9 @@ test("mail backfill files confirmations on existing cards and never creates one"
 })
 
 // Proves an agency recruiter's conversation (by email and on LinkedIn) lands on the client's card even where an
-// email names only the agency, a "Canceled:" invite cancels the booking before it, a colleague at that agency is picked up although the subject has no job words, personal mail is not,
+// email names only the agency, a "Canceled:" invite cancels the booking before it, a colleague at that agency is
+// picked up although the subject has no job words, while an employer's staff, personal mail, personal invites and
+// people you wrote to about something else are not,
 // replies are detected from Sent mail, Mail's replied flag and LinkedIn's "Message replied", and LinkedIn
 // repeats about one company leave one Inbox item.
 test("agency conversations join the client's card, and replies are detected", () => {
@@ -130,14 +132,14 @@ test("agency conversations join the client's card, and replies are detected", ()
 
   const by = Object.fromEntries(rows("emails").map((e) => [e.subject, e]))
   assert.ok(by["Quick catch up"], "a colleague at a known recruiting firm is read without job words")
-  assert.equal(by["Dinner on Saturday"], undefined, "personal mail is not stored")
+  for (const s of ["Dinner on Saturday", "Lunch?", "Pick up milk", "Invitation: Pat's birthday dinner @ Sat 7pm"]) assert.equal(by[s], undefined, `not job mail: ${s}`)
   for (const s of ["Staff role for you", "Re: Staff role for you", "Staff Engineer @ Kestrel between Sam Reyes and Alex"]) assert.equal(by[s].roleId, "r-kestrel", s)
   assert.equal(by["Staff role for you"].thread, by["Re: Staff role for you"].thread, "one conversation")
   assert.equal(by["Staff role in New York"].thread, by["Staff role for you"].thread, "the same recruiter on LinkedIn is the same conversation")
   assert.equal(by["Staff role in New York"].roleId, "r-kestrel")
   assert.equal(by["Invitation: Alex and Jordan Lee @ Fri"].cancelled, true, "a later \"Canceled:\" cancels the booking")
   assert.equal(by["Quick catch up"].roleId, undefined, "another recruiter's conversation stays a suggestion")
-  assert.deepEqual(rows("roles")[0].activity.map((a) => a.summary.split(" ")[0]), ["Sam", "Sam", "Sam", "Call"])
+  assert.deepEqual(rows("roles")[0].activity.map((a) => a.summary.split(" ")[0]), ["Sam", "Sam", "Sam", "Call", "Riley"])
 
   assert.equal(by["Staff role for you"].replied, true, "replied from Sent mail")
   assert.equal(by["Re: Staff role for you"].replied, false, "their answer is still waiting for you")
@@ -145,4 +147,33 @@ test("agency conversations join the client's card, and replies are detected", ()
   assert.equal(by["Platform role at Orchid"].replied, true, "LinkedIn says they answered your reply")
   assert.equal(by["Platform role at Orchid"].foldedInto, by["Message replied: Platform role at Orchid"].id)
   assert.ok(rows("emails").every((e) => e.messageId !== undefined), "Mail's message id is kept for Open in Mail")
+})
+
+// Proves mail never joins another company's card through a shared mailbox name ("Hiring Team"), a cancellation
+// cancels only the event it names, and one person's separate bookings or pitches for different companies each
+// keep their own Inbox item.
+test("unrelated mail stays off a card, and cancellations and folds stay scoped", () => {
+  const { put, rows, run } = workspace()
+  put("roles", "r-acme", { company: "Acme", title: "Staff Engineer", stage: "screen" })
+  const email = (id, at, from, fromName, subject, type, company) =>
+    put("emails", id, { subject, from, fromName, received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: type === "other" ? "done" : "new", type, company, summary: subject })
+  email("acme", 1, "hiring@acme.example", "Hiring Team", "Your Acme interview", "interview_request", "Acme")
+  email("beta", 2, "hiring@beta.example", "Hiring Team", "Update from Beta", "rejection", "Beta")
+  email("gamma", 2, "donotreply@icims.example", "Talent Acquisition", "Thanks for applying to Gamma", "application_received", "Gamma")
+  email("part1", 3, "jane@acme.example", "Jane Doe", "Invitation: Acme onsite part 1 @ Tue", "interview_scheduled", "Acme")
+  email("part2", 4, "jane@acme.example", "Jane Doe", "Invitation: Acme onsite part 2 @ Wed", "interview_scheduled", "Acme")
+  email("cancel2", 5, "jane@acme.example", "Jane Doe", "Canceled: Acme onsite part 2 @ Wed", "other", "Acme")
+  email("zeta", 6, "jane@acme.example", "Jane Doe", "Intro to my friend at Zeta", "recruiter_outreach", "Zeta")
+  email("delta", 3, "inmail-hit-reply@linkedin.com", "Lee Park via LinkedIn", "Platform role at Delta", "recruiter_outreach", "Delta")
+  email("echo", 4, "inmail-hit-reply@linkedin.com", "Lee Park via LinkedIn", "Platform role at Echo", "recruiter_outreach", "Echo")
+  run("link")
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.equal(by.acme.roleId, "r-acme")
+  for (const id of ["beta", "gamma", "zeta"]) assert.deepEqual([by[id].roleId, by[id].status], [undefined, "new"], id)
+  assert.notEqual(by.beta.thread, by.acme.thread, "a shared mailbox name is not a person")
+  assert.equal(by.part2.cancelled, true)
+  assert.equal(by.part1.cancelled, undefined, "a cancellation names its event")
+  assert.deepEqual([by.part1.status, by.part2.status], ["new", "new"], "two bookings are two Inbox items")
+  assert.deepEqual([by.delta.status, by.echo.status], ["new", "new"], "pitches for two companies are two Inbox items")
+  assert.deepEqual(rows("roles")[0].activity.map((a) => a.emailId), ["acme", "part1", "part2"], "the cancellation itself is not activity")
 })

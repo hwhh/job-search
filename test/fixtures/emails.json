@@ -250,6 +250,13 @@
       "role": null,
       "date": null,
       "summary": "Jordan Lee canceled Friday's call."
+    },
+    "Staff role at Kestrel": {
+      "type": "recruiter_outreach",
+      "company": "Kestrel Labs",
+      "role": "Staff Engineer",
+      "date": null,
+      "summary": "Riley Chen, Kestrel's in-house recruiter, says hello."
     }
   }
 }
