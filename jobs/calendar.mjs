@@ -64,7 +64,9 @@ for (const event of events) {
   const person = event.attendees.map((a) => a.toLowerCase()).find((a) => people.has(a))
   if (!role && !person && !INTERVIEW.test(event.title)) continue
   const company = role?.company || (person && people.get(person))
-  const id = createHash("sha1").update(`${event.calendar}|${event.title}|${event.start}`).digest("hex").slice(0, 24)
+  // One meeting invited to two accounts sits in two calendars: stored once.
+  const id = createHash("sha1").update(`${event.title}|${event.start}`).digest("hex").slice(0, 24)
+  if (kept.has(id)) continue
   kept.set(id, { title: event.title, start: event.start, calendar: event.calendar, ...(role ? { roleId: role.id } : {}), ...(company ? { company } : {}) })
   if (role) linked++
 }

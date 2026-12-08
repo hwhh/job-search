@@ -47,6 +47,7 @@ test("calendar events land on the right card; personal events are never stored",
     "Coffee": "-", // so is a contact on two cards
   })
   assert.equal(rows("events").find((e) => e.title === "Alex and Casey Park").company, "Juniper", "under the company their mail is about")
+  assert.equal(rows("events").filter((e) => e.title === "Alex and Sam Reyes").length, 1, "one meeting in two calendars is stored once")
   // Not stored: a dentist, a friend on webmail (not Proton Labs), a friend whose mail is not about a job, a title
   // naming two companies, and a parcel naming a company with no attendees.
 
