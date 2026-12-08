@@ -44,6 +44,8 @@ export type LoadState = "loading" | "ready" | "error"
 
 export type EmailType = "job_alert" | "application_received" | "rejection" | "interview_request" | "interview_scheduled" | "assessment" | "recruiter_outreach" | "offer" | "other"
 export type Email = { id: string; subject: string; from: string; fromName: string; received: string; status: "unparsed" | "new" | "done"; type?: EmailType; company?: string | null; role?: string | null; date?: string | null; summary?: string; roleId?: string; thread?: string; foldedInto?: string; dismissed?: boolean }
+// A Calendar event about the pipeline (jobs/calendar.mjs): on a card when roleId is set.
+export type CalEvent = { id: string; title: string; start: string; calendar: string; roleId?: string; company?: string }
 export type MailMeta = { syncedAt?: string; scanned?: number; added?: number; errors?: string[] }
 export type Research = { id: string; company: string; about?: string; summary: string; stages: { name: string; format: string; focus: string }[]; focusAreas: string[]; tips: string[]; sources: { title: string; url: string }[]; confidence: "high" | "medium" | "low"; researchedAt: number; model: string }
 

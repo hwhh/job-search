@@ -4,19 +4,19 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { KIND, agendaItems, monthDays, type AgendaItem } from "@/lib/agenda"
 import { dayKey, parseDay } from "@/lib/dates"
-import type { Email, Role } from "@/lib/store"
+import type { CalEvent, Email, Role } from "@/lib/store"
 import { TONE } from "@/lib/tone"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const CELL_ITEMS = 2
 
 // Month grid of interviews, next steps, follow-ups and dated emails; pick a day to see its list.
-export function CalendarView({ roles, emails, onOpenRole, seek }: { roles: Role[]; emails: Email[]; onOpenRole: (id: string) => void; seek?: { day: string } }) {
+export function CalendarView({ roles, emails, events, onOpenRole, seek }: { roles: Role[]; emails: Email[]; events: CalEvent[]; onOpenRole: (id: string) => void; seek?: { day: string } }) {
   const todayKey = dayKey(new Date())
   // Opened from quick search (App remounts this view per pick): start on that item's day.
   const [picked, setPicked] = useState(seek?.day ?? todayKey)
   const [month, setMonth] = useState(() => new Date(parseDay(picked).getFullYear(), parseDay(picked).getMonth(), 1))
-  const items = useMemo(() => agendaItems(roles, emails), [roles, emails])
+  const items = useMemo(() => agendaItems(roles, emails, events), [roles, emails, events])
   const byDay = useMemo(() => {
     const m = new Map<string, AgendaItem[]>()
     for (const it of items) m.set(it.day, [...(m.get(it.day) ?? []), it])
@@ -83,7 +83,7 @@ export function CalendarView({ roles, emails, onOpenRole, seek }: { roles: Role[
               <DayList items={carried} onOpenRole={onOpenRole} />
             </section>
           )}
-          <p className="text-xs text-muted-foreground">Interviews come from parsed Mail, so a booking only appears once its email is read. Calendar events are not read.</p>
+          <p className="text-xs text-muted-foreground">Interviews come from your Calendar (read hourly: only events about your search) and from parsed Mail.</p>
         </CardContent>
       </Card>
     </div>

@@ -1,0 +1,14 @@
+{
+  "events": [
+    { "calendar": "Work", "title": "Alex and Sam Reyes", "inDays": 2, "attendees": ["sam@northvale.example", "alex@example.com"] },
+    { "calendar": "Work", "title": "Catch up", "inDays": 3, "attendees": ["riley@kestrel.example"] },
+    { "calendar": "Home", "title": "Orbit Mobility onsite", "inDays": 5, "attendees": [] },
+    { "calendar": "Home", "title": "Phone screen", "inDays": 1, "attendees": [] },
+    { "calendar": "Home", "title": "Dental checkup", "inDays": 4, "attendees": ["dr.lee@smileclinic.example"] },
+    { "calendar": "Home", "title": "Dinner", "inDays": 2, "attendees": ["pat@proton.me"] },
+    { "calendar": "Home", "title": "Tidewater intro", "inDays": 6, "attendees": ["kim@tidewater.example"] },
+    { "calendar": "Home", "title": "Coffee", "inDays": 7, "attendees": ["jo@both.example"] },
+    { "calendar": "Work", "title": "Kestrel Labs and Orbit Mobility mixer", "inDays": 8, "attendees": [] },
+    { "calendar": "Shared", "title": "Kestrel Labs final round", "inDays": 9, "attendees": [] }
+  ]
+}

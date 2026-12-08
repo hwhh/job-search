@@ -69,7 +69,18 @@
   "everyMinutes": {
     "scan": 1440,
     "sync": 15,
-    "research": 1440
+    "research": 1440,
+    "calendar": 60
+  },
+  "calendar": {
+    "pastDays": 30,
+    "aheadDays": 60,
+    "reader": [
+      "osascript",
+      "-l",
+      "JavaScript",
+      "jobs/calendar-app.js"
+    ]
   },
   "research": {
     "maxPerRun": 4,

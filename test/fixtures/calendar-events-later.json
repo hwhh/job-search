@@ -1,0 +1,8 @@
+{
+  "failing": ["Shared"],
+  "events": [
+    { "calendar": "Work", "title": "Alex and Sam Reyes", "inDays": 2, "attendees": ["sam@northvale.example", "alex@example.com"] },
+    { "calendar": "Work", "title": "Catch up", "inDays": 3, "attendees": ["riley@kestrel.example"] },
+    { "calendar": "Home", "title": "Orbit Mobility onsite", "inDays": 6, "attendees": [] }
+  ]
+}
