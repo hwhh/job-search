@@ -11,9 +11,14 @@ import { config } from "./llm.mjs"
 const { lookbackDays, reader, skipMailboxes, backfillOnlyMailboxes } = config.mail
 const ROOT = new URL("..", import.meta.url).pathname
 
-// Job mail: ATS and LinkedIn senders, or a subject that reads like hiring. Everything else is ignored.
-const JOB_SENDER = /linkedin\.com|greenhouse|ashbyhq|lever\.co|myworkday|workday|smartrecruiters|icims|gem\.com|goodtime|calendly|hire|talent|recruit|careers|jobs/i
-const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|role\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)/i
+// Job mail: ATS, LinkedIn and booking-tool senders, a subject that reads like hiring or a calendar invite, or a
+// sender already in your job mail (knownContacts). Everything else is ignored; the model sorts out the rest.
+const JOB_SENDER = /linkedin\.com|greenhouse|ashbyhq|lever\.co|myworkday|workday|smartrecruiters|icims|gem\.com|goodtime|calendly|cal\.com|hire|talent|recruit|careers|jobs/i
+const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|roles?\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)|^(updated )?invitation:|^(canceled|cancelled|new event|accepted|declined):/i
+// Senders that are a service, not a person, and webmail domains shared by everyone: never "known" by domain.
+const SERVICE = /no-?reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|linkedin\.com$|greenhouse|ashbyhq|lever\.co|workday|cal\.com$|calendly/i
+const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|mac|aol|proton|protonmail|privaterelay\.appleid)\.(com|me|co\.uk)$/i
+const NOT_JOB = new Set(["job_alert", "other"])
 
 // Mail gives "Jane Doe via LinkedIn <messages-noreply@linkedin.com>", "a@b.com (Name)" or a bare address.
 const parseSender = (s) => {
@@ -22,33 +27,61 @@ const parseSender = (s) => {
   return { from, fromName }
 }
 
+// People you already have job mail with, so their next email counts even when it doesn't say "role". A
+// recruiter's whole firm counts (agencies write from several addresses), unless it is webmail; an employer's
+// domain doesn't, or all of its staff mail would be read.
+function knownContacts() {
+  const known = new Set()
+  for (const e of db.all("emails")) {
+    if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from)) continue
+    known.add(e.from)
+    const domain = e.from.split("@")[1]
+    if (e.type === "recruiter_outreach" && domain && !WEBMAIL.test(domain)) known.add(domain)
+  }
+  return known
+}
+
+// "Re: Fwd: Staff role" and "staff role" are one conversation.
+const topic = (s) => (s ?? "").replace(/^\s*((re|fwd?|fw|aw)\s*:\s*)+/i, "").trim().toLowerCase()
+
 // Gmail's "All Mail" is the only home of archived Gmail, but Mail takes minutes to search it, so only the
 // one-off backfill reads it (backfillOnlyMailboxes); copies in other folders share a key and are stored once.
-async function readMail(days, backfill) {
+async function readMail(days, backfill, known) {
   const since = new Date(Date.now() - days * 864e5).toISOString()
   const skip = backfill ? skipMailboxes : [...skipMailboxes, ...backfillOnlyMailboxes]
-  const arg = JSON.stringify({ since, sender: JOB_SENDER.source, subject: JOB_SUBJECT.source, skip })
+  const arg = JSON.stringify({ since, sender: JOB_SENDER.source, subject: JOB_SUBJECT.source, skip, known: [...known] })
   const [cmd, ...args] = reader
   const { stdout } = await promisify(execFile)(cmd, [...args, arg], { cwd: ROOT, maxBuffer: 256 * 2 ** 20, timeout: 60 * 60_000 })
   return { since, ...JSON.parse(stdout) }
 }
 
 async function syncMail(days, backfill) {
-  const { since, mine, messages, errors } = await readMail(days, backfill)
+  const known = knownContacts()
+  const { since, mine, messages, sent, errors } = await readMail(days, backfill, known)
+  for (const s of sent) s.to.forEach((a) => known.add(a))
+  const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || known.has(from) || known.has(from.split("@")[1])
   const own = new Set(mine.map((a) => a.toLowerCase()))
   const cutoff = Date.now() - lookbackDays * 864e5
+  // You replied to an email when Mail flags it so, or when you sent mail on that topic to its sender after it
+  // arrived (a reply from your phone or the web leaves no flag in Mail).
+  const answered = (from, subject, received) => sent.some((s) => s.at > received && s.to.includes(from) && topic(s.subject) === topic(subject))
   let added = 0
   for (const m of messages) {
     const { from, fromName } = parseSender(m.from ?? "")
-    if (own.has(from) || m.received < since || (!JOB_SENDER.test(from) && !JOB_SUBJECT.test(m.subject ?? ""))) continue
-    // Mail has no stable id for Exchange mail, so sender + time + subject is the key: one email in two
-    // folders, or moved to Deleted Items later, is stored once.
+    if (own.has(from) || m.received < since || !isJob(from, m.subject)) continue
+    // Mail's own ids change when mail moves, so sender + time + subject is the key: one email in two folders,
+    // or moved to Deleted Items later, is stored once.
     const id = createHash("sha1").update(`${from}|${m.received}|${m.subject}`).digest("hex").slice(0, 24)
-    if (db.get("emails", id)) continue
+    const replied = !!m.replied || answered(from, m.subject, m.received)
+    const stored = db.get("emails", id)
+    if (stored) {
+      if ((replied && !stored.replied) || (m.messageId && !stored.messageId)) db.patch("emails", id, { replied: replied || !!stored.replied, messageId: stored.messageId || m.messageId })
+      continue
+    }
     db.set("emails", id, {
       subject: m.subject ?? "", from, fromName, received: m.received,
       body: (m.content ?? "").replace(/\n{3,}/g, "\n\n").slice(0, 8000),
-      mailbox: `${m.account}/${m.mailbox}`, status: "unparsed",
+      mailbox: `${m.account}/${m.mailbox}`, messageId: m.messageId ?? "", replied, status: "unparsed",
       ...(Date.parse(m.received) < cutoff ? { backfill: true } : {}),
     })
     added++

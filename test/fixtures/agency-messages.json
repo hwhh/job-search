@@ -1,0 +1,94 @@
+[
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Sam Reyes <sam@northvale.example>",
+    "subject": "Staff role for you",
+    "minutesAgo": 4320,
+    "content": "Hi Alex,\n\nI'm Sam at Northvale, a recruiting firm. One of my clients is hiring a Staff Engineer in New York, $250k base. Open to a chat?\n\nSam"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "sam@northvale.example"
+    ],
+    "subject": "Re: Staff role for you",
+    "minutesAgo": 2880,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Sam Reyes <sam@northvale.example>",
+    "subject": "Re: Staff role for you",
+    "minutesAgo": 1440,
+    "content": "Great. The client is Kestrel Labs; I've booked you a call with their hiring manager.\n\nSam"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Cal.com <hello@cal.com>",
+    "subject": "Staff Engineer @ Kestrel between Sam Reyes and Alex",
+    "minutesAgo": 1300,
+    "content": "Your call with Sam Reyes about Staff Engineer @ Kestrel is booked for Dec 20 at 2pm ET."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Deleted Items",
+    "from": "Jordan Lee <jordan@northvale.example>",
+    "subject": "Quick catch up",
+    "minutesAgo": 600,
+    "replied": true,
+    "content": "Hi Alex, Jordan here, Sam's colleague at Northvale. I have two more clients you might like. Free Friday?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Pat Kim <pat@gmail.com>",
+    "subject": "Dinner on Saturday",
+    "minutesAgo": 500,
+    "content": "Still on for Saturday?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dana Wu via LinkedIn <inmail-hit-reply@linkedin.com>",
+    "subject": "Platform role at Orchid",
+    "minutesAgo": 5000,
+    "content": "Dana Wu\nRecruiter at Orchid\n\nWe're hiring a platform engineer. Interested?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dana Wu via LinkedIn <hit-reply@linkedin.com>",
+    "subject": "Message replied: Platform role at Orchid",
+    "minutesAgo": 100,
+    "content": "Dana Wu\n\nThanks for getting back to me! Does Thursday work?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Sam Reyes via LinkedIn <inmail-hit-reply@linkedin.com>",
+    "subject": "Staff role in New York",
+    "minutesAgo": 4000,
+    "content": "Sam Reyes\nRecruiter at Northvale\n\nHi Alex, sent you an email about a Staff role too."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Jordan Lee <jordan@northvale.example>",
+    "subject": "Invitation: Alex and Jordan Lee @ Fri",
+    "minutesAgo": 400,
+    "content": "Jordan Lee invited you to a 30-minute call on Friday at 11am ET."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Jordan Lee <jordan@northvale.example>",
+    "subject": "Canceled: Alex and Jordan Lee",
+    "minutesAgo": 300,
+    "content": "Jordan Lee canceled the call on Friday."
+  }
+]

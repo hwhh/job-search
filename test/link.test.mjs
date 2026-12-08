@@ -21,10 +21,10 @@ const subjectId = {
 const dirs = []
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-function workspace() {
+function workspace(mailFile = "mail-messages.json") {
   const dir = mkdtempSync(join(tmpdir(), "job-search-test-"))
   dirs.push(dir)
-  writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs")], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs"), mailFile], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
   const db = new DatabaseSync(join(dir, "jobs.db"))
   db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
   return {
@@ -110,4 +110,39 @@ test("mail backfill files confirmations on existing cards and never creates one"
   const live = rows("emails").find((e) => e.id === "stripe-live")
   assert.equal(live.status, "done", "a confirmation for a card you have leaves the Inbox")
   assert.ok(rows("roles").find((r) => r.id === "r-stripe").activity.some((a) => a.emailId === "stripe-live"), "and is on the card's activity")
+})
+
+// Proves an agency recruiter's conversation (by email and on LinkedIn) lands on the client's card even where an
+// email names only the agency, a "Canceled:" invite cancels the booking before it, a colleague at that agency is picked up although the subject has no job words, personal mail is not,
+// replies are detected from Sent mail, Mail's replied flag and LinkedIn's "Message replied", and LinkedIn
+// repeats about one company leave one Inbox item.
+test("agency conversations join the client's card, and replies are detected", () => {
+  const { put, rows, run } = workspace("agency-messages.json")
+  const sync = () => (run("mail"), run("parse"), run("link"))
+  put("roles", "r-kestrel", { company: "Kestrel Labs", title: "Staff Engineer", stage: "screen" })
+  sync()
+  const subjects = () => rows("emails").map((e) => e.subject)
+  assert.ok(!subjects().includes("Quick catch up"), "first sync: the colleague's firm is not known yet")
+  sync() // now Northvale is a recruiter firm in your job mail
+  const before = JSON.stringify(rows("emails"))
+  sync()
+  assert.equal(JSON.stringify(rows("emails")), before, "re-running changes nothing")
+
+  const by = Object.fromEntries(rows("emails").map((e) => [e.subject, e]))
+  assert.ok(by["Quick catch up"], "a colleague at a known recruiting firm is read without job words")
+  assert.equal(by["Dinner on Saturday"], undefined, "personal mail is not stored")
+  for (const s of ["Staff role for you", "Re: Staff role for you", "Staff Engineer @ Kestrel between Sam Reyes and Alex"]) assert.equal(by[s].roleId, "r-kestrel", s)
+  assert.equal(by["Staff role for you"].thread, by["Re: Staff role for you"].thread, "one conversation")
+  assert.equal(by["Staff role in New York"].thread, by["Staff role for you"].thread, "the same recruiter on LinkedIn is the same conversation")
+  assert.equal(by["Staff role in New York"].roleId, "r-kestrel")
+  assert.equal(by["Invitation: Alex and Jordan Lee @ Fri"].cancelled, true, "a later \"Canceled:\" cancels the booking")
+  assert.equal(by["Quick catch up"].roleId, undefined, "another recruiter's conversation stays a suggestion")
+  assert.deepEqual(rows("roles")[0].activity.map((a) => a.summary.split(" ")[0]), ["Sam", "Sam", "Sam", "Call"])
+
+  assert.equal(by["Staff role for you"].replied, true, "replied from Sent mail")
+  assert.equal(by["Re: Staff role for you"].replied, false, "their answer is still waiting for you")
+  assert.equal(by["Quick catch up"].replied, true, "Mail's replied flag")
+  assert.equal(by["Platform role at Orchid"].replied, true, "LinkedIn says they answered your reply")
+  assert.equal(by["Platform role at Orchid"].foldedInto, by["Message replied: Platform role at Orchid"].id)
+  assert.ok(rows("emails").every((e) => e.messageId !== undefined), "Mail's message id is kept for Open in Mail")
 })
