@@ -33,6 +33,7 @@ test("calendar events land on the right card; personal events are never stored",
   put("roles", "r-virgin", { company: "Virgin Rockets", stage: "applied" }) // shares its first word with an ISP
   put("roles", "r-bluesky", { company: "Bluesky Labs", stage: "applied" }) // its domain ends like an ISP's (sky.com)
   put("roles", "r-den", { company: "Den Labs", stage: "applied" }) // a first word too short to be a domain
+  put("roles", "r-free", { company: "Free Labs", stage: "applied" }) // free.fr is personal mail; free.ai is this company
   // An agency recruiter whose mail is on the client's card, someone writing about two cards, and a closed card's contact.
   const mail = (from, more) => ({ from, type: "recruiter_outreach", received: "2026-01-01T00:00:00Z", ...more })
   put("emails", "e1", mail("sam@northvale.example", { roleId: "r-kestrel" }))
@@ -58,6 +59,7 @@ test("calendar events land on the right card; personal events are never stored",
     "Coffee": "-", // so is a contact on two cards
     "Alex, Sam and Zed": "r-kestrel", // an attendee on the card beats another at a company's domain
     "Intro": "r-bluesky",
+    "Catch-up call": "r-free",
   })
   assert.equal(rows("events").find((e) => e.title === "Alex and Casey Park").company, "Juniper", "under the company their mail is about")
   assert.equal(rows("events").filter((e) => e.title === "Alex and Sam Reyes").length, 1, "one meeting in two calendars is stored once")
