@@ -14,9 +14,9 @@ export const sameCompany = (a, b) => {
 // Mail keys shared by mail.mjs and link.mjs.
 // A service sends this, not a person: an ATS, a booking tool, a no-reply or team address.
 export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly/i
-// A personal mailbox provider or ISP, on any country domain ("yahoo.fr", "virgin.net"): its domain says nothing
-// about a company.
-export const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|yandex|fastmail|hey|duck|privaterelay\.appleid|att|verizon|comcast|sbcglobal|bellsouth|cox|charter|optonline|earthlink|virgin|virginmedia|sky|btinternet|talktalk|free|orange|wanadoo|t-online|libero|telus|shaw|rogers|bigpond)\.[a-z]{2,4}(\.[a-z]{2})?$/i
+// A personal mailbox: a mail provider's or ISP's consumer domain, listed exactly so the companies' own domains
+// (att.com, a "mail.dev" startup) are not one. Its domain says nothing about a company.
+export const WEBMAIL = /^(gmail\.com|googlemail\.com|(outlook|hotmail|live|yahoo|aol|gmx|yandex)\.(com|co\.uk|[a-z]{2})|msn\.com|ymail\.com|icloud\.com|me\.com|mac\.com|proton\.me|protonmail\.(com|ch)|pm\.me|web\.de|mail\.com|zohomail\.com|fastmail\.(com|fm)|hey\.com|duck\.com|privaterelay\.appleid\.com|att\.net|verizon\.net|comcast\.net|sbcglobal\.net|bellsouth\.net|cox\.net|charter\.net|optonline\.net|earthlink\.net|virgin\.net|virginmedia\.com|sky\.com|btinternet\.com|talktalk\.net|free\.fr|orange\.fr|wanadoo\.fr|t-online\.de|libero\.it|telus\.net|shaw\.ca|bigpond\.(com|net\.au))$/i
 // Calendar mail: Google, Outlook, Calendly and Cal.com invites, updates, replies and cancellations.
 export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|declined)( event)?:/i
 export const CANCEL = /^(canceled|cancelled)( event)?( with note)?:/i

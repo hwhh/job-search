@@ -185,6 +185,22 @@
       "attendees": [
         "bo@virgin.net"
       ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Intro",
+      "inDays": 12,
+      "attendees": [
+        "ann@bluesky.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Dinner party",
+      "inDays": 13,
+      "attendees": [
+        "lee@den.example"
+      ]
     }
   ]
 }
