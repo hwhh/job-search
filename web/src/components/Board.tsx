@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { dayKey, daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
 import { STAGES } from "@/lib/model"
-import { EMAIL_LABEL, LINKEDIN_MESSAGES, STALE_DAYS, addFromMail, cleanBody, dismissMail, isLinkedIn, mailLink, mailSuggestions, type Hidden, type Suggestion } from "@/lib/mail"
+import { EMAIL_LABEL, LINKEDIN_MESSAGES, STALE_DAYS, addFromMail, cleanBody, dismissMail, fromPerson, isLinkedIn, mailLink, mailSuggestions, senderName, type Hidden, type Suggestion } from "@/lib/mail"
 import { patchDoc, type Email, type Role, type Stage } from "@/lib/store"
 import { EMAIL_TONE, STAGE_TONE, TONE, chip } from "@/lib/tone"
 
@@ -55,7 +55,7 @@ export function PipelineBoard({ roles, emails, onOpenRole, onAdd }: { roles: Rol
             <span className="font-normal text-muted-foreground">· {fromMail.length} with no card yet</span>
             {hidden.length > 0 && (
               <Button variant="ghost" size="xs" className="ml-auto font-normal text-muted-foreground" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}
-                title={`Replied to, dismissed, or quiet for over ${STALE_DAYS} days`}>
+                title={`Replied to, dismissed, or quiet for ${STALE_DAYS} days or more`}>
                 {showHidden ? "Hide handled" : `Show ${hidden.length} handled`}
               </Button>
             )}
@@ -112,9 +112,9 @@ function MailSuggestion({ group: g, onError }: { group: Suggestion; onError: (m:
         <span className="ml-auto shrink-0 text-xs text-muted-foreground">{shortDate(dayKey(new Date(e.received)))}</span>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-        {g.hidden ? <span className="font-medium text-muted-foreground">{HIDDEN_LABEL[g.hidden]}</span>
-          : <span className={`font-medium ${TONE.amber.text}`}>Awaiting your reply</span>}
-        <span className="text-muted-foreground">· {e.fromName.replace(/\s+via LinkedIn$/i, "")}{isLinkedIn(e) ? " on LinkedIn" : ""}</span>
+        {g.hidden ? <span className="font-medium text-muted-foreground">{HIDDEN_LABEL[g.hidden]} ·</span>
+          : fromPerson(e) && <span className={`font-medium ${TONE.amber.text}`}>Awaiting your reply ·</span>}
+        <span className="text-muted-foreground">{senderName(e)}{isLinkedIn(e) ? " on LinkedIn" : ""}</span>
       </div>
       <p className="line-clamp-2 text-xs text-muted-foreground">{e.summary || e.subject}</p>
       <div className="flex flex-wrap gap-1">
@@ -140,7 +140,7 @@ function MailSuggestion({ group: g, onError }: { group: Suggestion; onError: (m:
                 {mailLink(m) && <a href={mailLink(m)} className="inline-flex items-center gap-1 underline underline-offset-2">Open in Mail<ExternalLink className="size-3" /></a>}
                 {isLinkedIn(m) && <a href={LINKEDIN_MESSAGES} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2">LinkedIn messages<ExternalLink className="size-3" /></a>}
               </div>
-              <p className="whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 leading-relaxed">{cleanBody(m.body) || m.summary}</p>
+              <p className="whitespace-pre-wrap break-words rounded-md bg-muted/50 p-2 leading-relaxed">{cleanBody(m.body) || m.summary || m.subject}</p>
             </li>
           ))}
         </ol>

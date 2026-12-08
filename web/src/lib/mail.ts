@@ -42,7 +42,11 @@ export const inboxGroups = (emails: Email[]) => groupBy(emails, (e) => e.type ??
 
 // A conversation (one person, by email or on LinkedIn, from jobs/link.mjs), or one company's mail from a service.
 const person = (e: Email) => (e.thread && !e.thread.startsWith("email:") ? e.thread : "")
-const personName = (e: Email) => e.fromName.replace(/\s+via LinkedIn$/i, "")
+// Mail from a person, so there is someone to answer (not a job site's confirmation).
+export const fromPerson = (e: Email) => !!person(e)
+export const senderName = (e: Email) => e.fromName.replace(/\s+via LinkedIn$/i, "") || e.from
+// What a group of emails is about: the company any of them names, else the person writing.
+const nameFor = (emails: Email[]) => emails.find((e) => e.company)?.company || senderName(emails[0])
 export const isLinkedIn = (e: Email) => LINKEDIN.test(e.from)
 
 // Why a suggestion is out of the way: you answered the newest email, you dismissed it, or nothing happened for weeks.
@@ -50,7 +54,7 @@ export const STALE_DAYS = 21
 export type Hidden = "replied" | "dismissed" | "stale"
 export type Suggestion = MailGroup & { hidden?: Hidden }
 const hiddenWhy = (newest: Email): Hidden | undefined =>
-  newest.dismissed ? "dismissed" : newest.replied ? "replied" : daysSince(Date.parse(newest.received)) > STALE_DAYS ? "stale" : undefined
+  newest.dismissed ? "dismissed" : newest.replied ? "replied" : daysSince(Date.parse(newest.received)) >= STALE_DAYS ? "stale" : undefined
 
 // Mail that says you are (or could be) in a process with no open card: one suggestion per conversation, named after
 // the company it is about, or the recruiter when they haven't said. A company that rejected you after its newest
@@ -60,16 +64,16 @@ const SUGGEST: EmailType[] = ["application_received", "recruiter_outreach", "int
 export function mailSuggestions(emails: Email[], roles: Role[]): Suggestion[] {
   const open = roles.filter((r) => r.stage !== "closed")
   const rejections = emails.filter((e) => e.type === "rejection")
-  const candidates = emails.filter((e) => SUGGEST.includes(e.type!) && !e.roleId && (e.company || person(e)) && !open.some((r) => sameCompany(r.company, e.company)))
+  const candidates = emails.filter((e) => SUGGEST.includes(e.type!) && !e.roleId && !e.cancelled && (e.company || person(e)) && !open.some((r) => sameCompany(r.company, e.company)))
   const groups: (MailGroup & { person: string })[] = []
   for (const e of [...candidates].sort(byNewest)) {
     const p = person(e)
     const g = groups.find((x) => (p ? x.person === p : !x.person && sameCompany(x.name, e.company)))
     if (g) g.emails.push(e)
-    else groups.push({ key: e.id, name: e.company || personName(e), person: p, emails: [e] })
+    else groups.push({ key: e.id, name: e.company || senderName(e), person: p, emails: [e] })
   }
   return groups
-    .map(({ person: _, ...g }) => ({ ...g, name: g.emails.find((e) => e.company)?.company || g.name }))
+    .map(({ person: _, ...g }) => ({ ...g, name: nameFor(g.emails) }))
     .filter((g) => !rejections.some((r) => sameCompany(r.company, g.name) && r.received > g.emails[0].received))
     .map((g) => ({ ...g, hidden: hiddenWhy(g.emails[0]) }))
 }
@@ -83,15 +87,15 @@ function stageFor(emails: Email[]): Stage {
   return "shortlist"
 }
 
-// Makes the card for a group of emails and links them to it. The id comes from the newest email, so adding
-// the same suggestion twice (two clicks, or from the Inbox and the board) writes one card.
+// Makes the card for a group of emails and links them to it, named as the suggestion is. The id comes from the
+// newest email, so adding the same suggestion twice (two clicks, or from the Inbox and the board) writes one card.
 export async function addFromMail(emails: Email[]) {
-  const e = [...emails].sort(byNewest)[0]
+  const sorted = [...emails].sort(byNewest), e = sorted[0]
   const id = `r-email-${e.id}`
   const stage = stageFor(emails)
   const at = Date.parse(e.received)
   await saveDoc("roles", id, {
-    company: e.company, title: e.role ?? "", stage, stageAt: at, updated: Date.now(),
+    company: nameFor(sorted), title: e.role ?? "", stage, stageAt: at, updated: Date.now(),
     source: e.type === "recruiter_outreach" ? "Recruiter" : LINKEDIN.test(e.from) ? "LinkedIn" : "Career site",
     ...(e.type !== "application_received" ? { next: (e.summary ?? e.subject).slice(0, 80), ...(e.date ? { nextDate: e.date } : {}) } : {}),
   })
@@ -104,4 +108,4 @@ export const dismissMail = (emails: Email[], dismissed = true) => Promise.all(em
 export const mailLink = (e: Email) => (e.messageId ? `message://%3c${encodeURIComponent(e.messageId.replace(/^<|>$/g, ""))}%3e` : "")
 export const LINKEDIN_MESSAGES = "https://www.linkedin.com/messaging/"
 // Email text as Mail gives it, without the invisible padding characters newsletters and LinkedIn add.
-export const cleanBody = (s?: string) => (s ?? "").replace(/[\u034f\u200b-\u200d\u00ad\ufeff\ufffc]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+export const cleanBody = (s?: string) => (s ?? "").replace(/[\u034f\u180e\u200b-\u200f\u2060\u00ad\ufeff\ufffc]/g, "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
