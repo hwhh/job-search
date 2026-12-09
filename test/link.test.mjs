@@ -1,14 +1,10 @@
 // End to end through the real jobs, as sync.mjs and `npm run mail:backfill` run them, each on a throwaway
 // data folder with only the process boundaries faked: the model CLI and the Mail app.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
-import { after, test } from "node:test"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import { fixture, workspace } from "./workspace.mjs"
 
-const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url).pathname
 const fixtures = JSON.parse(readFileSync(fixture("emails.json")))
 // Mail-app fixture subjects by short name, so assertions can name the email they check.
 const subjectId = {
@@ -17,22 +13,6 @@ const subjectId = {
   "Thank you for your application": "AAMk-palantir", "": "AAMk-malformed", "Your weekly digest": "AAMk-news",
   "Thank you for applying to Figma": "AAMk-figma", "Update on your application to Plaid": "AAMk-plaid-no",
   "Re: Thanks for applying to Plaid!": "AAMk-myreply", "Update on your Stripe application": "AAMk-stripe-no",
-}
-const dirs = []
-after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
-
-function workspace(mailFile = "mail-messages.json") {
-  const dir = mkdtempSync(join(tmpdir(), "job-search-test-"))
-  dirs.push(dir)
-  writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs"), mailFile], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
-  const db = new DatabaseSync(join(dir, "jobs.db"))
-  db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
-  return {
-    put: (collection, id, data) => db.prepare("INSERT OR REPLACE INTO docs VALUES (?, ?, ?, 0)").run(collection, id, JSON.stringify(data)),
-    del: (collection, id) => db.prepare("DELETE FROM docs WHERE collection = ? AND id = ?").run(collection, id),
-    rows: (collection) => db.prepare("SELECT id, data FROM docs WHERE collection = ? ORDER BY id").all(collection).map((r) => ({ id: r.id, ...JSON.parse(r.data) })),
-    run: (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" }),
-  }
 }
 
 // Proves LinkedIn mail lands on the existing card, repeats of one thread leave one Inbox item, re-running

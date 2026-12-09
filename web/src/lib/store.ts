@@ -92,7 +92,7 @@ async function getJson<T>(path: string): Promise<T> {
   return r.json()
 }
 
-function useRemote<T>(path: string, initial: T) {
+export function useRemote<T>(path: string, initial: T) {
   const [value, setValue] = useState<T>(initial)
   const [state, setState] = useState<LoadState>("loading")
   useEffect(() => {
