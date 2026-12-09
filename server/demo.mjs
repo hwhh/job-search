@@ -52,7 +52,7 @@ const events = {
 
 const emails = {
   "demo-e1": { subject: "Interview confirmed: Northwind Labs onsite", from: "no-reply@example-ats.com", fromName: "Northwind Labs Recruiting", received: iso(-1), type: "interview_scheduled", company: "Northwind Labs", date: day(2), summary: "Onsite confirmed: system design then coding. Review the prep notes.", status: "new", roleId: "demo-1" },
-  "demo-e2": { subject: "Quick chat about a Senior Engineer role?", from: "jordan@example.com", fromName: "Jordan Lee", received: iso(-0.2), type: "recruiter_outreach", company: "Marlow Systems", summary: "Recruiter at Marlow Systems asks for a call about a senior backend role.", status: "new" },
+  "demo-e2": { subject: "Quick chat about a Senior Engineer role?", from: "jordan@marlowsystems.example", fromName: "Jordan Lee", received: iso(-0.2), type: "recruiter_outreach", company: "Marlow Systems", summary: "Recruiter at Marlow Systems asks for a call about a senior backend role.", status: "new" },
   "demo-e3": { subject: "Your take-home for Helio AI", from: "talent@example.com", fromName: "Helio AI Talent", received: iso(-2), type: "assessment", company: "Helio AI", date: day(3), summary: "Take-home due in 3 days; 90 minutes, Python or TypeScript.", status: "new", roleId: "demo-3" },
   "demo-e4": { subject: "Thanks for applying to Ledgerline", from: "no-reply@example-ats.com", fromName: "Ledgerline", received: iso(-2), type: "application_received", company: "Ledgerline", summary: "Application received for Senior Software Engineer.", status: "done", roleId: "demo-5" },
   // An agency recruiter writing about a company on the board, and a LinkedIn message: both wait on you.

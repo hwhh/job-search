@@ -74,13 +74,18 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   assert.deepEqual([g.reply.map((r) => r.name), g.checkLinkedin.map((r) => r.name)], [["Pat Kim", "Acme"], ["Sam Reyes", "Priya Shah"]])
 })
 
-// Each reply rule on its own, so each fails alone when it breaks.
-const replyNames = (...extra) => {
+// The seed plus a few more docs, so each rule is proved on its own and fails alone when it breaks.
+function graphWith({ emails = [], events = [], roles = [] } = {}) {
   const { put, run } = workspace()
   seed(put)
-  for (const [id, days, from, fromName, subject, type, company] of extra) put("emails", id, { subject, from, fromName, received: ago(days), status: "new", type, company, summary: subject })
-  return graph(run).reply.map((r) => r.name)
+  for (const { id, days, ...e } of emails) put("emails", id, { status: "new", summary: e.subject, ...e, received: ago(days) })
+  for (const { id, ...ev } of events) put("events", id, ev)
+  for (const { id, ...r } of roles) put("roles", id, r)
+  return graph(run)
 }
+const email = (id, days, from, fromName, subject, type, company, more = {}) => ({ id, days, from, fromName, subject, type, company, ...more })
+const replyNames = (...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).reply.map((r) => r.name)
+const statusOf = (g, name) => g.status.find((s) => s.name === name)
 
 test("graph: an ATS no-reply interview request asks for a reply", () => {
   assert.ok(replyNames().includes("Acme"))
@@ -97,6 +102,67 @@ test("graph: an invite or booking confirmation alone asks for nothing", () => {
     ["booked", 1, "notifications@calendly.com", "Dana Fox via Calendly", "Appointment booked", "interview_scheduled", null],
   )
   assert.ok(!names.includes("Jane Doe") && !names.includes("Dana Fox"), names.join(", "))
+})
+
+test("graph: a model field of the wrong type is ignored, and the rest still shows", () => {
+  const g = graphWith({ emails: [email("bad-obj", 1, "x@odd.example", { a: 1 }, ["x"], {}, { name: "Odd Co" })] })
+  assert.ok(g.reply.some((r) => r.name === "Pat Kim") && g.status.length > 0)
+})
+
+test("graph: agency mail on a card advances the employer, not the agency", () => {
+  const g = graphWith({ emails: [email("agency-fennel", 1, "dana@brightpath.example", "Dana Fox", "Interview with the team", "interview_request", "Brightpath", { roleId: "r-applied" })] })
+  assert.deepEqual([statusOf(g, "Fennel Works").status, statusOf(g, "Fennel Works").agencies, statusOf(g, "Brightpath")], ["in_process", [{ name: "Dana Fox", firm: "brightpath.example" }], undefined])
+})
+
+test("graph: a later rejection from the same counterparty closes the ask", () => {
+  assert.ok(!replyNames(["acme-no", 1, "no-reply@greenhouse.io", "Acme", "Update on your application", "rejection", "Acme"]).includes("Acme"))
+})
+
+test("graph: a later booking on the same card closes the ask, from any sender", () => {
+  const names = replyNames(
+    ["bb", 2, "pat@bloomberg.example", "Pat Kim", "Interview for the platform team", "interview_request", "Bloomberg LP", { roleId: "r-bb" }],
+    ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_scheduled", null, { roleId: "r-bb" }],
+  )
+  assert.ok(!names.includes("Pat Kim"), names.join(", "))
+})
+
+test("graph: a dismissed LinkedIn row goes, and a newer message brings it back", () => {
+  const priya = ["priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "other", null, { status: "done", dismissed: true }]
+  const linkedin = (...extra) => graphWith({ emails: [priya, ...extra].map((x) => email(...x)) }).checkLinkedin.map((r) => r.name)
+  assert.deepEqual(linkedin(), [])
+  assert.deepEqual(linkedin(["priya2", 0.5, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah sent you a new message", "other", null, { status: "done" }]), ["Priya Shah"])
+})
+
+test("graph: after a rejection only newer evidence counts, so a later pitch is a lead", () => {
+  const g = graphWith({ emails: [
+    email("pc-offer", 10, "no-reply@pinecrest.example", "Pinecrest", "Your offer", "offer", "Pinecrest"),
+    email("pc-no", 5, "no-reply@pinecrest.example", "Pinecrest", "Offer withdrawn", "rejection", "Pinecrest"),
+    email("pc-pitch", 1, "robin@pinecrest.example", "Robin Hale", "Another team is hiring", "recruiter_outreach", "Pinecrest"),
+  ] })
+  assert.equal(statusOf(g, "Pinecrest").status, "lead")
+})
+
+test("graph: upcoming keeps dismissed confirmations and marks requested dates", () => {
+  const g = graphWith({ emails: [
+    email("lark-int", 1, "no-reply@larkspur.example", "Larkspur", "Interview confirmed", "interview_scheduled", "Larkspur", { date: "2026-12-16", dismissed: true }),
+    email("fennel-req", 1, "no-reply@fennel.example", "Fennel Works", "Pick a slot by the 17th", "interview_request", "Fennel Works", { date: "2026-12-17" }),
+  ] })
+  const row = (id) => g.upcoming.find((u) => u.id === id)
+  assert.deepEqual([!!row("email-lark-int"), row("email-lark-int")?.proposed, row("email-fennel-req")?.proposed], [true, undefined, true])
+})
+
+test("graph: an all-day event stays upcoming for its whole day", () => {
+  const g = graphWith({ events: [{ id: "ev-allday", title: "Take-home due", start: "2026-12-09T05:00:00.000Z", calendar: "Work", roleId: "r-offer" }] })
+  assert.ok(g.upcoming.some((u) => u.id === "event-ev-allday"))
+})
+
+test("graph: an in-house recruiter at a lookalike domain is not an agency; a real agency is", () => {
+  const g = graphWith({ roles: [{ id: "r-marlow", company: "Marlow Systems", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }], emails: [
+    email("m-hq", 2, "talent@marlowhq.example", "Jordan Lee", "Platform role", "recruiter_outreach", "Marlow"),
+    email("m-join", 2, "kit@joinmarlow.example", "Kit Bell", "Platform role", "recruiter_outreach", "Marlow"),
+    email("m-agency", 2, "dana@brightpath.example", "Dana Fox", "Marlow is hiring", "recruiter_outreach", "Marlow Systems"),
+  ] })
+  assert.deepEqual(statusOf(g, "Marlow Systems").agencies, [{ name: "Dana Fox", firm: "brightpath.example" }])
 })
 
 test("graph --counts: integers only, no names, never writes", () => {

@@ -70,11 +70,14 @@ function ReplyCard({ graph, mail }: { graph: Graph; mail: MailMeta | null }) {
           <section className="grid pt-2">
             <button className={fold} aria-expanded={linkedin} onClick={() => setLinkedin((o) => !o)}>Check LinkedIn ({graph.checkLinkedin.length})</button>
             {linkedin && graph.checkLinkedin.map((r) => (
-              <a key={r.key} href={LINKEDIN_MESSAGES} target="_blank" rel="noreferrer" className="flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-                <span className="truncate">{r.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{r.newest.subject}</span>
-                <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(r.newest.received)}</span>
-              </a>
+              <div key={r.key} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted">
+                <a href={LINKEDIN_MESSAGES} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span className="truncate">{r.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{r.newest.subject}</span>
+                  <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(r.newest.received)}</span>
+                </a>
+                <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => handled(r)}><Check />Handled</Button>
+              </div>
             ))}
           </section>
         )}
@@ -101,7 +104,7 @@ function UpcomingCard({ graph, onOpenRole }: { graph: Graph; onOpenRole: (id: st
                   <span className="grid text-sm font-semibold tabular-nums">{day}<span className="text-xs font-normal text-muted-foreground">{u.timed ? eventTime(u.start) : relDays(daysUntil(u.start))}</span></span>
                   <span className="grid">
                     <span className="text-sm font-medium">{u.title}</span>
-                    <span className="text-xs text-muted-foreground">from {u.source}</span>
+                    <span className="text-xs text-muted-foreground">{u.proposed ? "requested, " : ""}from {u.source}</span>
                   </span>
                 </button>
               </li>

@@ -11,4 +11,5 @@ test("mail reads intros, availability requests and candidate-search agencies, an
   assert.ok(subjects.includes("Zenith - Availability Request"), "an availability request")
   assert.ok(subjects.includes("Quick hello"), "a sender at a candidate-search firm")
   assert.ok(!subjects.includes("Dinner Saturday?"), "personal mail stays out")
+  assert.ok(!subjects.includes("Availability for your MRI"), "medical mail stays out")
 })

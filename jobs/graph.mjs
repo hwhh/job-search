@@ -17,6 +17,9 @@ const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_proces
 const TYPE_STATUS = { recruiter_outreach: "lead", application_received: "applied", interview_request: "in_process", interview_scheduled: "in_process", assessment: "in_process", offer: "offer" }
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
+// Model output can be any JSON: a field that should be text and isn't counts as absent.
+const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "title", "calendar"]
+const clean = (doc) => Object.fromEntries(Object.entries(doc).filter(([k, v]) => !TEXT.includes(k) || typeof v === "string"))
 const time = (s) => (typeof s === "string" ? Date.parse(s) : NaN)
 const iso = (t) => new Date(t).toISOString()
 // Local YYYY-MM-DD, the shape of parsed email dates.
@@ -38,6 +41,13 @@ const firmOf = (e) => {
   return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
 }
 
+// The company's own domain, not an agency's: "marlowhq.example" for "Marlow", or a label containing its key
+// ("joinmarlow.example").
+const ownDomain = (domain, names) => names.some((name) => {
+  const key = companyKey(name).replace(/-/g, "")
+  return sameFirm(domain, name) || (key.length >= 3 && domain.split(".").slice(0, -1).some((label) => label.replace(/[^a-z0-9]/g, "").includes(key)))
+})
+
 // The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
 function counterparty(e) {
   const person = personName(e)
@@ -53,19 +63,22 @@ function replies(emails, now) {
   // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
   const pitch = (e) => e.type === "recruiter_outreach" && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
   const ask = (e) => linkedinMessage(e) || ASK_TYPES.has(e.type) || pitch(e)
-  // A booking or confirmation is never an ask, but it is grouped so it closes an earlier ask from the same counterparty.
+  // A booking, confirmation or rejection is never an ask, but it is grouped so it closes an earlier ask from the same counterparty.
   const grouped = emails.filter((e) => {
     const t = time(e.received)
     if (e.status === "unparsed" || e.backfill || !(t > now - 30 * DAY && t <= now) || !(e.from ?? "").includes("@")) return false
-    return ask(e) || e.type === "interview_scheduled"
+    return ask(e) || e.type === "interview_scheduled" || e.type === "rejection"
   })
+  // A booking about the same card closes an ask even from another sender (a generic Cal.com address).
+  const booked = grouped.filter((x) => x.type === "interview_scheduled" && x.roleId)
+  const bookedAfter = (roleId, e) => !!roleId && booked.some((x) => x.roleId === roleId && time(x.received) > time(e.received))
   // The old Inbox's Done button set status "done" on an ask that link.mjs had not folded.
   const answered = (e) => e.replied || e.dismissed || (e.status === "done" && !e.foldedInto && (ASK_TYPES.has(e.type) || e.type === "recruiter_outreach"))
   const reply = [], checkLinkedin = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
     const [e] = list.sort((a, b) => time(b.received) - time(a.received))
-    if (!ask(e) || answered(e)) continue
     const firm = list.map(firmOf).find(Boolean), company = list.find((x) => x.company)?.company, roleId = list.find((x) => x.roleId)?.roleId
+    if (!ask(e) || answered(e) || bookedAfter(roleId, e)) continue
     const linkedin = isLinkedIn(e)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin }
     const row = { key, name: counterparty(e).name, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), emailIds: list.map((x) => x.id), newest }
@@ -105,13 +118,16 @@ function statuses(roles, emails, events) {
   }
   for (const e of emails) {
     const t = time(e.received)
-    const n = e.type && e.type !== "other" && e.type !== "job_alert" && nodeFor(e.company)
+    // link.mjs puts agency mail that names only the agency on the client's card: the card wins over the parsed name.
+    const n = e.type && e.type !== "other" && e.type !== "job_alert" && ((e.roleId && byRole.get(e.roleId)) || nodeFor(e.company))
     if (!n) continue
     if (e.type === "rejection") n.rejections.push(t)
     else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
     if (!n.roles.length && e.role) n.titles.add(e.role)
     const firm = firmOf(e)
-    if (firm && !sameFirm(firm, n.name)) {
+    // The email's company counts as this company's name only when it is one (an agency names itself on agency mail).
+    const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
+    if (firm && !ownDomain(firm, names)) {
       const name = personName(e) || firm.split(".")[0]
       n.agencies.set(`${name}|${firm}`, { name, firm })
     }
@@ -122,9 +138,11 @@ function statuses(roles, emails, events) {
     if (n && !Number.isNaN(t)) n.evidence.push({ status: "in_process", t })
   }
   return [...new Set(nodes.values())].map((n) => {
-    const positive = Math.max(-Infinity, ...n.evidence.map((x) => x.t))
+    // Only what came after the latest rejection counts: a later pitch is a lead, not a revived offer.
+    const rejected = Math.max(-Infinity, ...n.rejections)
+    const after = n.evidence.filter((x) => x.t > rejected)
     const closed = n.roles.length > 0 && n.roles.every((r) => r.stage === "closed")
-    const status = closed || n.rejections.some((t) => t > positive) || !n.evidence.length ? "rejected" : RANK[Math.max(...n.evidence.map((x) => RANK.indexOf(x.status)))]
+    const status = closed || !after.length ? "rejected" : RANK[Math.max(...after.map((x) => RANK.indexOf(x.status)))]
     const last = Math.max(0, ...n.evidence.map((x) => x.t), ...n.rejections)
     return { key: n.key, name: n.name, status, roleIds: n.roles.map((r) => r.id), titles: [...n.titles], agencies: [...n.agencies.values()], last: iso(last) }
   }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.last.localeCompare(a.last))
@@ -138,24 +156,27 @@ function upcoming(roles, emails, events, now) {
     const t = time(ev.start)
     return Number.isNaN(t) ? [] : [{ ev, t, day: dayKey(t), company: roleOf(ev.roleId)?.company ?? ev.company }]
   })
-  const out = booked.filter((b) => b.t >= now && b.t < end).map(({ ev, t, company }) => ({
+  // An all-day event (local midnight, as agenda.ts shows it) stays listed for its whole day.
+  const allDay = (t) => new Date(t).getHours() === 0 && new Date(t).getMinutes() === 0
+  const out = booked.filter((b) => (allDay(b.t) ? b.t + DAY > now : b.t >= now) && b.t < end).map(({ ev, t, company }) => ({
     id: `event-${ev.id}`, start: ev.start, timed: true, title: titled(company, ev.title ?? ""), ...(company ? { company } : {}), ...(ev.roleId ? { roleId: ev.roleId } : {}), source: "calendar", detail: ev.calendar, sort: t,
   }))
   const seen = new Set()
-  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !e.dismissed && dayTime(e.date) >= today && dayTime(e.date) < last)
+  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && dayTime(e.date) >= today && dayTime(e.date) < last)
   for (const e of mail.sort((a, b) => time(b.received) - time(a.received))) {
     const k = `${e.date}|${companyKey(e.company) || e.from}`
     if (seen.has(k) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
     seen.add(k)
-    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", detail: e.subject ?? "", sort: dayTime(e.date) })
+    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
   }
   return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
 }
 
 export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.now()) {
   // Mail with no readable received time is skipped everywhere.
-  const mail = emails.filter((e) => !Number.isNaN(time(e.received)))
-  return { version: 1, now: iso(now), ...replies(mail, now), status: statuses(roles, mail, events), upcoming: upcoming(roles, mail, events, now) }
+  const mail = emails.map(clean).filter((e) => !Number.isNaN(time(e.received)))
+  const [cards, booked] = [roles.map(clean), events.map(clean)]
+  return { version: 1, now: iso(now), ...replies(mail, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)
