@@ -147,6 +147,13 @@ test("agency conversations join the client's card, and replies are detected", ()
   assert.equal(by["Quick catch up"].replied, true, "Mail's replied flag")
   assert.equal(by["Platform role at Orchid"].replied, true, "LinkedIn says they answered your reply")
   assert.equal(by["Platform role at Orchid"].foldedInto, by["Message replied: Platform role at Orchid"].id)
+  // Wider ingest: intro threads, Paraform and group-calendar senders; any later sent mail or an accepted invite is a reply.
+  for (const s of ["Alex<>Sam", "Invitation: Hiring Manager Interview @ Thu", "Your call with Riley is confirmed"]) assert.ok(by[s], `stored: ${s}`)
+  for (const s of ["quick call?", "Please DocuSign: Lease agreement"]) assert.equal(by[s], undefined, `not job mail: ${s}`)
+  assert.equal(by["Alex<>Sam"].replied, true, "replied by Sent mail")
+  assert.equal(by["Next steps"].replied, true, "any later sent mail to the sender counts, whatever its subject")
+  assert.equal(by["Following up on next steps"].replied, false, "arrived after your last sent mail to them")
+  assert.equal(by["Invitation: Orbit onsite @ Tue"].replied, true, "an accepted invite is replied")
   assert.ok(rows("emails").every((e) => e.messageId !== undefined), "Mail's message id is kept for Open in Mail")
 })
 

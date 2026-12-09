@@ -190,5 +190,113 @@
     "subject": "Your X-ray results",
     "minutesAgo": 100,
     "content": "All clear."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Sam Park <sam@brightpath.example>",
+    "subject": "Alex<>Sam",
+    "minutesAgo": 90,
+    "content": "Hi Alex, Sam here. Wanted to introduce a few teams."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "sam@brightpath.example"
+    ],
+    "subject": "Re: Alex<>Sam",
+    "minutesAgo": 80,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Calendar <c_xyz@group.calendar.google.com>",
+    "subject": "Invitation: Hiring Manager Interview @ Thu",
+    "minutesAgo": 70,
+    "content": "Join with Google Meet."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Paraform <booking@paraform.example>",
+    "subject": "Your call with Riley is confirmed",
+    "minutesAgo": 60,
+    "content": "Your call is Thursday at 3pm."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dana Wu <dana@ridgeline.example>",
+    "subject": "Next steps",
+    "minutesAgo": 500,
+    "content": "Hi Alex, can we talk about next steps?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "dana@ridgeline.example"
+    ],
+    "subject": "Lunch plans",
+    "minutesAgo": 400,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dana Wu <dana@ridgeline.example>",
+    "subject": "Following up on next steps",
+    "minutesAgo": 300,
+    "content": "Any update?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Lee Orbit <lee@orbit.example>",
+    "subject": "Invitation: Orbit onsite @ Tue",
+    "minutesAgo": 65,
+    "content": "Calendar invite."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "assistant@orbit.example"
+    ],
+    "subject": "Accepted: Orbit onsite @ Tue",
+    "minutesAgo": 64,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Pat Kim <pat@gmail.com>",
+    "subject": "quick call?",
+    "minutesAgo": 55,
+    "content": "Free for a call?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "pat@gmail.com"
+    ],
+    "subject": "Re: quick call?",
+    "minutesAgo": 50,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "DocuSign <dse@docusign.net>",
+    "subject": "Please DocuSign: Lease agreement",
+    "minutesAgo": 45,
+    "content": "Review and sign."
   }
 ]
