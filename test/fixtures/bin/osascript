@@ -14,6 +14,7 @@ if (args[0] !== "-l" || args[1] !== "JavaScript" || !existsSync(args[2])) {
   process.exit(1)
 }
 const { mailbox, messageId } = JSON.parse(args[3])
+if (messageId === "<silent@mail.example>") process.exit(1) // fails with nothing on stderr
 if (mailbox !== "Work/Inbox" || messageId !== "<held@mail.example>") {
   console.error(`execution error: no message ${messageId} in ${mailbox}`)
   process.exit(1)

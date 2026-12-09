@@ -26,8 +26,8 @@ export function ReplyDraft({ email }: { email: Email }) {
     setMailFailed(false)
     draftReply(email.id, hint).then((r) => setText(r.text), (e) => setError(e.message)).finally(() => setBusy(false))
   }
-  const start = () => { setOpen(true); draft() }
-  const copy = async () => {
+  const start = () => { setOpen(true); if (!text) draft() }
+  const send = async () => {
     setError("")
     setMailFailed(false)
     try {
@@ -37,13 +37,16 @@ export function ReplyDraft({ email }: { email: Email }) {
     }
     if (!inMail) return setNote("Copied.")
     setNote("Copied. Opening the reply in Mail: paste it there and send.")
-    openReply(email.id).catch((e) => { setNote(""); setMailFailed(true); setError(`The text is on your clipboard, but ${e.message}`) })
+    await openReply(email.id).catch((e) => { setNote(""); setMailFailed(true); setError(`The text is on your clipboard, but ${e.message}`) })
   }
+
+  const copy = () => { setBusy(true); return send().finally(() => setBusy(false)) }
 
   if (!open) return <Button size="xs" variant="outline" className="w-fit" onClick={start}><MessageSquareText />Draft reply</Button>
   return (
     <div className="grid gap-2 rounded-md border bg-muted/30 p-2">
-      <Textarea aria-label="Reply draft" className="min-h-32 text-sm" value={text} disabled={busy && !text} placeholder={busy ? "Drafting…" : ""} onChange={(e) => setText(e.target.value)} />
+      <p className="truncate text-xs text-muted-foreground">Replying to {senderName(email)}: {email.subject || "(no subject)"}</p>
+      <Textarea aria-label="Reply draft" className="min-h-32 text-sm" value={text} disabled={busy} placeholder={busy ? "Drafting…" : ""} onChange={(e) => setText(e.target.value)} />
       <div className="flex flex-wrap items-center gap-1.5">
         <Input aria-label="What this reply should do" placeholder="Steer it: say yes to Tuesday, ask about pay…" maxLength={300} className="h-7 min-w-48 flex-1 text-xs" value={hint} disabled={busy} onChange={(e) => setHint(e.target.value)} />
         <Button size="xs" variant="outline" disabled={busy} onClick={draft}>{busy ? "Drafting…" : "Redraft"}</Button>

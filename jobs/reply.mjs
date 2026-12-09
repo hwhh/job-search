@@ -23,8 +23,12 @@ function conversation(target) {
   const earlier = db.all("emails")
     .filter((e) => e.id !== target.id && e.thread === target.thread && e.roleId === target.roleId && e.received <= target.received)
     .sort((a, b) => a.received.localeCompare(b.received))
-  const named = target.company ? target : [...earlier].reverse().find((e) => e.company)
-  const same = target.roleId || !named ? earlier : earlier.filter((e) => !e.company || sameCompany(e.company, named.company))
+  if (target.roleId) return [...earlier.slice(-(KEPT - 1)), target]
+  // A mail that names no company belongs to the nearest earlier one that does.
+  let seen
+  const owner = earlier.map((e) => (seen = e.company || seen))
+  const company = target.company || seen
+  const same = earlier.filter((e, i) => !owner[i] || sameCompany(owner[i], company))
   return [...same.slice(-(KEPT - 1)), target]
 }
 
@@ -60,7 +64,7 @@ function open(target) {
   try {
     execFileSync("osascript", ["-l", "JavaScript", "jobs/mail-reply.js", JSON.stringify({ mailbox: target.mailbox, messageId: target.messageId })], { cwd: ROOT, timeout: 60_000, stdio: "pipe" })
   } catch (e) {
-    throw new Error(`Mail couldn't open a reply to this message in ${target.mailbox} (it may have moved): ${e.stderr || e.message}`)
+    throw new Error(`Mail couldn't open a reply to this message in ${target.mailbox} (it may have moved): ${String(e.stderr ?? "").trim() || e.message}`)
   }
   return { opened: true }
 }

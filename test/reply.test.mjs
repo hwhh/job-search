@@ -91,6 +91,25 @@ test("off a card, an older mail naming another company is left out", () => {
   assert.ok(!prompt.includes("The candidate's card"), "no card")
 })
 
+test("off a card, another company's pitch and its company-less follow-up are left out", () => {
+  const w = workspace()
+  const kim = { thread: "person:kim-ho", from: "kim@mail.example", fromName: "Kim Ho" }
+  w.put("emails", "k-ancient", mail(8, "Hello", "ANCIENT-BODY", kim))
+  w.put("emails", "k-orchid", mail(10, "About Orchid", "ORCHID-PITCH-BODY", { ...kim, company: "Orchid" }))
+  w.put("emails", "k-orchid-more", mail(12, "Re: About Orchid", "ORCHID-FOLLOWUP-BODY", kim))
+  w.put("emails", "k-pitch", mail(14, "About Kestrel", "KESTREL-PITCH-BODY", { ...kim, company: "Kestrel Labs" }))
+  assert.equal(w.run("draft", "k-pitch").code, 0)
+  const [first] = w.prompts()
+  assert.ok(first.includes("ANCIENT-BODY"), "a mail before any named company")
+  for (const left of ["ORCHID-PITCH-BODY", "ORCHID-FOLLOWUP-BODY"]) assert.ok(!first.includes(left), left)
+  w.put("emails", "k-more", mail(15, "Re: About Kestrel", "KESTREL-FOLLOWUP-BODY", kim))
+  w.put("emails", "k-target", mail(16, "Call?", "KIM-TARGET-BODY", { ...kim, company: "Kestrel Labs" }))
+  assert.equal(w.run("draft", "k-target").code, 0)
+  const second = w.prompts()[1]
+  for (const kept of ["KIM-TARGET-BODY", "KESTREL-FOLLOWUP-BODY", "KESTREL-PITCH-BODY", "ANCIENT-BODY"]) assert.ok(second.includes(kept), kept)
+  for (const left of ["ORCHID-PITCH-BODY", "ORCHID-FOLLOWUP-BODY"]) assert.ok(!second.includes(left), left)
+})
+
 test("bad requests fail with one line and never reach the model", () => {
   const w = threads()
   w.put("emails", "service", mail(26, "Your application", "SERVICE-BODY", { thread: "email:service" }))
@@ -146,4 +165,6 @@ test("open asks Mail for a reply to exactly that message, and says when Mail can
   const [, [l, js, script, arg]] = w.osascript()
   assert.deepEqual([l, js, script], ["-l", "JavaScript", "jobs/mail-reply.js"])
   assert.deepEqual(JSON.parse(arg), { mailbox: "Work/Inbox", messageId: "<held@mail.example>" })
+  w.put("emails", "silent", mail(26, "Silent", "B", { messageId: "<silent@mail.example>", mailbox: "Work/Inbox" }))
+  failed(w.run("open", "silent"), /\(it may have moved\): \S/)
 })
