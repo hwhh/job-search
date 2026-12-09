@@ -15,7 +15,7 @@ function seed(put) {
   role("r-proc", "Kestrel Labs", "screen")
   role("r-offer", "Cobalt Health", "offer")
   role("r-closed", "Tidewater", "closed")
-  role("r-bb", "Bloomberg", "applied")
+  role("r-hb", "Halberd", "applied")
   const mail = (id, days, from, fromName, subject, type, company, more = {}) =>
     put("emails", id, { subject, from, fromName, received: ago(days), status: "new", type, company, summary: subject, ...more })
   // One recruiter on LinkedIn and by email (the booking tool joins in the tests below).
@@ -27,7 +27,7 @@ function seed(put) {
   mail("priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "other", null, { status: "done" })
   mail("ats-int", 2.5, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Excited to chat, book a time", "interview_request", "Acme")
   mail("ats-ack", 2, "no-reply@greenhouse.io", "Fennel Works", "Thanks for applying", "application_received", "Fennel Works")
-  mail("bb", 2, "pat@bloomberg.example", "Pat Kim", "Interview for the platform team", "interview_request", "Bloomberg LP")
+  mail("hb", 2, "pat@halberd.example", "Pat Kim", "Interview for the platform team", "interview_request", "Halberd LP")
   // With no card, "Quarry, L.P." and "Quarry" are one company only by dropping the legal suffix.
   mail("quarry1", 4, "no-reply@quarry.example", "Quarry", "About your profile", "recruiter_outreach", "Quarry, L.P.")
   mail("quarry2", 3, "no-reply@quarry.example", "Quarry", "Thanks for applying", "application_received", "Quarry")
@@ -58,11 +58,11 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   assert.deepEqual(g.checkLinkedin.map((r) => r.name), ["Priya Shah"])
 
   const status = Object.fromEntries(g.status.map((s) => [s.name, s.status]))
-  assert.deepEqual(status, { Larkspur: "lead", "Fennel Works": "applied", "Kestrel Labs": "in_process", Acme: "in_process", Bloomberg: "in_process", "Cobalt Health": "offer", Tidewater: "rejected", Orchid: "rejected", "Quarry, L.P.": "applied" })
+  assert.deepEqual(status, { Larkspur: "lead", "Fennel Works": "applied", "Kestrel Labs": "in_process", Acme: "in_process", Halberd: "in_process", "Cobalt Health": "offer", Tidewater: "rejected", Orchid: "rejected", "Quarry, L.P.": "applied" })
   assert.deepEqual(g.status.map((s) => s.status), ["offer", "in_process", "in_process", "in_process", "applied", "applied", "lead", "rejected", "rejected"])
   const company = (name) => g.status.find((s) => s.name === name)
   assert.deepEqual(company("Kestrel Labs").agencies, [{ name: "Sam Reyes", firm: "agency.example" }])
-  assert.deepEqual([company("Bloomberg").roleIds, company("Bloomberg").agencies], [["r-bb"], []], "Bloomberg LP mail is the Bloomberg card's")
+  assert.deepEqual([company("Halberd").roleIds, company("Halberd").agencies], [["r-hb"], []], "Halberd LP mail is the Halberd card's")
 
   assert.deepEqual(g.upcoming.map((u) => [u.id, u.timed, u.source]), [["event-ev-kestrel", true, "calendar"], ["email-cobalt-int", false, "email"]])
   assert.equal(g.upcoming[0].title, "Kestrel Labs · Technical interview")
@@ -120,8 +120,8 @@ test("graph: a later rejection from the same counterparty closes the ask", () =>
 
 test("graph: a later booking on the same card closes the ask, from any sender", () => {
   const names = replyNames(
-    ["bb", 2, "pat@bloomberg.example", "Pat Kim", "Interview for the platform team", "interview_request", "Bloomberg LP", { roleId: "r-bb" }],
-    ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_scheduled", null, { roleId: "r-bb" }],
+    ["hb", 2, "pat@halberd.example", "Pat Kim", "Interview for the platform team", "interview_request", "Halberd LP", { roleId: "r-hb" }],
+    ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_scheduled", null, { roleId: "r-hb" }],
   )
   assert.ok(!names.includes("Pat Kim"), names.join(", "))
 })
@@ -238,7 +238,7 @@ test("graph --counts: integers only, no names, never writes", () => {
   assert.deepEqual(stamp(), before, "the DB is unchanged")
   const leaves = (o) => Object.values(o).flatMap((v) => (typeof v === "object" ? leaves(v) : [v]))
   assert.ok(leaves(JSON.parse(out)).every(Number.isInteger))
-  for (const name of ["Sam", "Reyes", "Kestrel", "Bloomberg", "Priya", "Orchid", "Larkspur", "agency"]) assert.ok(!out.includes(name), name)
+  for (const name of ["Sam", "Reyes", "Kestrel", "Halberd", "Priya", "Orchid", "Larkspur", "agency"]) assert.ok(!out.includes(name), name)
 
   const empty = workspace()
   const zero = JSON.parse(empty.run("graph", "--counts"))

@@ -114,7 +114,7 @@ function statuses(roles, emails, events) {
     n.roles.push(r)
     byRole.set(r.id, n)
   }
-  // A name joins the one role company it matches ("Bloomberg Media" -> "Bloomberg"), never a chain of them.
+  // A name joins the one role company it matches ("Halberd Media" -> "Halberd"), never a chain of them.
   const nodeFor = (name) => {
     const key = companyKey(name)
     if (!key) return null
