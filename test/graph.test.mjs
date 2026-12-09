@@ -75,13 +75,13 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
 })
 
 // The seed plus a few more docs, so each rule is proved on its own and fails alone when it breaks.
-function graphWith({ emails = [], events = [], roles = [] } = {}) {
+function graphWith({ emails = [], events = [], roles = [], now = NOW } = {}) {
   const { put, run } = workspace()
   seed(put)
   for (const { id, days, ...e } of emails) put("emails", id, { status: "new", summary: e.subject, ...e, received: ago(days) })
   for (const { id, ...ev } of events) put("events", id, ev)
   for (const { id, ...r } of roles) put("roles", id, r)
-  return graph(run)
+  return JSON.parse(run("graph", "--json", "--now", now))
 }
 const email = (id, days, from, fromName, subject, type, company, more = {}) => ({ id, days, from, fromName, subject, type, company, ...more })
 const replyNames = (...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).reply.map((r) => r.name)
@@ -163,6 +163,49 @@ test("graph: an in-house recruiter at a lookalike domain is not an agency; a rea
     email("m-agency", 2, "dana@brightpath.example", "Dana Fox", "Marlow is hiring", "recruiter_outreach", "Marlow Systems"),
   ] })
   assert.deepEqual(statusOf(g, "Marlow Systems").agencies, [{ name: "Dana Fox", firm: "brightpath.example" }])
+})
+
+test("graph: a booking never answers an assessment, and a cancelled one answers nothing", () => {
+  const names = replyNames(
+    ["quill-test", 3, "no-reply@quill-ats.example", "Quill", "Your take-home", "assessment", "Quill"],
+    ["quill-book", 1, "no-reply@quill-ats.example", "Quill", "Debrief booked", "interview_scheduled", "Quill"],
+    ["acme-book", 1, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Interview booked", "interview_scheduled", "Acme", { cancelled: true }],
+  )
+  assert.ok(names.includes("Quill") && names.includes("Acme"), names.join(", "))
+})
+
+test("graph: a recruiter's rejection for one company leaves their ask for another", () => {
+  const names = replyNames(
+    ["delta-test", 3, "robin@brightpath.example", "Robin Hale", "Delta take-home", "assessment", "Delta"],
+    ["gamma-no", 1, "robin@brightpath.example", "Robin Hale", "Gamma went another way", "rejection", "Gamma"],
+  )
+  assert.ok(names.includes("Robin Hale"), names.join(", "))
+})
+
+test("graph: mail on a card naming another employer gives that employer its own row", () => {
+  const g = graphWith({ emails: [email("alpha", 1, "dana@brightpath.example", "Dana Fox", "Alphawave is hiring", "recruiter_outreach", "Alphawave", { roleId: "r-applied" })] })
+  assert.deepEqual([statusOf(g, "Alphawave")?.status, statusOf(g, "Fennel Works").status], ["lead", "applied"])
+})
+
+test("graph: upcoming drops a dismissed request, and a confirmation beats a request that day", () => {
+  const g = graphWith({ emails: [
+    email("lark-req", 1, "no-reply@larkspur.example", "Larkspur", "Pick a time", "interview_request", "Larkspur", { date: "2026-12-16", dismissed: true }),
+    email("fen-conf", 2, "no-reply@fennel.example", "Fennel Works", "Interview confirmed", "interview_scheduled", "Fennel Works", { date: "2026-12-17" }),
+    email("fen-req", 1, "no-reply@fennel.example", "Fennel Works", "Still need a slot?", "interview_request", "Fennel Works", { date: "2026-12-17" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => /lark|fen/.test(u.id)).map((u) => u.id), ["email-fen-conf"])
+})
+
+test("graph: an all-day event lasts its whole local day across a DST change", () => {
+  // Nov 1 2026 is 25 hours long in New York; 23:30 local is 04:30Z on Nov 2.
+  const g = graphWith({ now: "2026-11-02T04:30:00.000Z", events: [{ id: "ev-dst", title: "Take-home due", start: "2026-11-01T04:00:00.000Z", calendar: "Work", roleId: "r-offer" }] })
+  assert.ok(g.upcoming.some((u) => u.id === "event-ev-dst"))
+})
+
+test("graph: a staffing firm whose name merely contains the company's is an agency", () => {
+  const g = graphWith({ roles: [{ id: "r-sap", company: "SAP", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }],
+    emails: [email("sap-pitch", 2, "pat@asapstaffing.example", "Pat Lane", "SAP is hiring", "recruiter_outreach", "SAP")] })
+  assert.deepEqual(statusOf(g, "SAP").agencies, [{ name: "Pat Lane", firm: "asapstaffing.example" }])
 })
 
 test("graph --counts: integers only, no names, never writes", () => {
