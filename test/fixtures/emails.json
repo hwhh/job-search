@@ -264,6 +264,20 @@
       "role": null,
       "date": null,
       "summary": "Quinn Hart moved your call to 4pm."
+    },
+    "Paraform call booked: Vale Systems": {
+      "type": "interview_scheduled",
+      "company": "Vale Systems",
+      "role": "Staff Engineer",
+      "date": null,
+      "summary": "Call with Vale Systems booked via Paraform."
+    },
+    "Paraform call booked: intro": {
+      "type": "interview_scheduled",
+      "company": null,
+      "role": null,
+      "date": null,
+      "summary": "A Paraform call is booked."
     }
   }
 }

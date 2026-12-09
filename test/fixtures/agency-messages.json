@@ -214,7 +214,7 @@
     "account": "Exchange",
     "mailbox": "Inbox",
     "from": "Calendar <c_xyz@group.calendar.google.com>",
-    "subject": "Invitation: Hiring Manager Interview @ Thu",
+    "subject": "Reminder: Sam and Alex @ Thu 2pm",
     "minutesAgo": 70,
     "content": "Join with Google Meet."
   },
@@ -298,5 +298,62 @@
     "subject": "Please DocuSign: Lease agreement",
     "minutesAgo": 45,
     "content": "Review and sign."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "subject": "Accepted: Panel @ Mon",
+    "minutesAgo": 500,
+    "content": "",
+    "to": [
+      "panel@vector.example"
+    ]
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Casey Bell <casey@vector.example>",
+    "subject": "Invitation: Panel @ Mon",
+    "minutesAgo": 450,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Jamie Ford <jamie@cedar.example>",
+    "subject": "Staff role at Cedar",
+    "minutesAgo": 350,
+    "content": "Hi Alex, are you open to a Staff role at Cedar?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "subject": "Re: Staff role at Cedar",
+    "minutesAgo": 340,
+    "content": "",
+    "to": [
+      "team@cedar.example"
+    ],
+    "cc": [
+      "Jamie@Cedar.example"
+    ]
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Paraform <booking@paraform.example>",
+    "subject": "Paraform call booked: Vale Systems",
+    "minutesAgo": 30,
+    "content": "Your call with Vale Systems is booked."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Paraform <booking@paraform.example>",
+    "subject": "Paraform call booked: intro",
+    "minutesAgo": 20,
+    "content": "Your call is booked."
   }
 ]

@@ -65,14 +65,19 @@ async function syncMail(days, backfill) {
   const known = knownContacts()
   const { since, mine, messages, sent, errors } = await readMail(days, backfill, known)
   for (const s of sent) for (const a of s.to) if (SENT_JOB.test(s.subject) || (SENT_INTRO.test(s.subject) && !WEBMAIL.test(domainOf(a)))) known.add(a)
-  const accepted = new Set(sent.filter((s) => ACCEPTED.test(topic(s.subject))).map((s) => eventTitle(s.subject.replace(/^(re|fwd?|fw):\s*/i, "").replace(ACCEPTED, ""))))
+  // Event title -> when you last accepted it.
+  const accepted = new Map()
+  for (const s of sent.filter((s) => ACCEPTED.test(topic(s.subject)))) {
+    const title = eventTitle(s.subject.replace(/^(re|fwd?|fw):\s*/i, "").replace(ACCEPTED, ""))
+    if (s.at > (accepted.get(title) ?? "")) accepted.set(title, s.at)
+  }
   const acceptedInvite = (from, subject) => !WEBMAIL.test(domainOf(from)) && accepted.has(eventTitle(subject))
   const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || isInvite(from, subject) || acceptedInvite(from, subject) || known.has(from) || known.has(domainOf(from))
   const own = new Set(mine.map((a) => a.toLowerCase()))
   const cutoff = Date.now() - lookbackDays * 864e5
   // You replied to an email when Mail flags it so, when you sent its sender any mail after it arrived (a reply
-  // from your phone or the web leaves no flag in Mail), or, for an invite, when you sent "Accepted: <its title>".
-  const answered = (from, subject, received) => sent.some((s) => s.at > received && s.to.includes(from)) || (INVITE.test(topic(subject)) && accepted.has(eventTitle(subject)))
+  // from your phone or the web leaves no flag in Mail), or, for an invite, when you sent "Accepted: <its title>" after it arrived.
+  const answered = (from, subject, received) => sent.some((s) => s.at > received && s.to.includes(from)) || (INVITE.test(topic(subject)) && accepted.get(eventTitle(subject)) > received)
   let added = 0
   for (const m of messages) {
     const { from, fromName } = parseSender(m.from ?? "")
