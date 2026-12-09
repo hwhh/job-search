@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -38,36 +38,45 @@ async function boot() {
   return {
     write: async (method, id, role) => (await call(method, `roles/${id}`, JSON.stringify(role))).status,
     raw: async (method, id, body) => (await call(method, `roles/${id}`, body)).status,
-    brief: async (id) => {
-      for (let i = 0; i < 200; i++) {
-        const brief = await (await call("GET", `research/${id}`)).json()
-        if (brief) return brief
-        await new Promise((r) => setTimeout(r, 50))
-      }
-      throw new Error(`no brief for ${id} after 10s`)
-    },
+    brief: (id) => until(`a brief for ${id}`, async () => (await call("GET", `research/${id}`)).json()),
+    // The job's own log (data/research.log) says when a run ended without a brief.
+    failed: (company) => until(`a failed run for ${company}`, () => existsSync(join(dir, "data/research.log")) && readFileSync(join(dir, "data/research.log"), "utf8").includes(`research: ${company} failed`)),
   }
 }
 
+async function until(what, check) {
+  for (let i = 0; i < 200; i++) {
+    const found = await check()
+    if (found) return found
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  throw new Error(`no ${what} after 10s`)
+}
+
 // Proves a card is researched when it moves past Applied and at no other time: not while it sits in Applied, not
-// again while its brief is fresh, and not for a write the server rejects or a card with no usable company.
+// again while its brief is fresh or as it moves on through later stages, and not for a write the server rejects
+// or a card with no usable company.
 test("a card that moves past Applied has its company researched once", async () => {
   const api = await boot()
   assert.equal(await api.write("PUT", "a", { company: "Acme", title: "Staff Engineer", stage: "applied" }), 200)
   assert.equal(await api.write("PATCH", "a", { stage: "screen" }), 200)
   assert.equal((await api.brief("acme")).company, "Acme")
 
-  assert.equal(await api.write("PATCH", "a", { stage: "loop" }), 200) // already interviewing
+  // A failed run leaves no brief. Moving on to the next stage is not a new start: the daily batch retries it.
+  assert.equal(await api.write("PUT", "g", { company: "Failing Co", title: "Engineer", stage: "screen" }), 200)
+  await api.failed("Failing Co")
   assert.equal(await api.write("PUT", "b", { company: "Acme", title: "Engineer", stage: "final" }), 200) // brief is fresh
   assert.equal(await api.raw("PATCH", "a", '{"stage": "off'), 400) // malformed body
   assert.equal(await api.write("PATCH", "missing", { company: "Nowhere", stage: "screen" }), 404)
   assert.equal(await api.write("PUT", "c", { title: "No company", stage: "screen" }), 200)
   assert.equal(await api.write("PUT", "d", { company: 42, stage: "screen" }), 200)
+  assert.equal(await api.write("PUT", "h", { company: " - ", stage: "screen" }), 200) // nothing to look up
   assert.equal(await api.write("PUT", "e", { company: "Beta", stage: "applied" }), 200)
   assert.equal(await api.write("PATCH", "e", { stage: "interviewing" }), 200) // not a stage
+  assert.equal(await api.write("PATCH", "g", { stage: "loop" }), 200) // already interviewing
 
   // A card added straight into a later stage counts too. It started last, so the runs above (if any) are done.
   assert.equal(await api.write("PUT", "f", { company: "Gamma Labs", title: "Engineer", stage: "offer" }), 200)
   await api.brief("gamma-labs")
-  assert.deepEqual(readFileSync(asked, "utf8").trim().split("\n").sort(), ["Acme", "Gamma Labs"])
+  assert.deepEqual(readFileSync(asked, "utf8").split("\n").filter(Boolean).sort(), ["Acme", "Failing Co", "Gamma Labs"])
 })
