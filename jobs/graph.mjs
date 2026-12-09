@@ -9,8 +9,8 @@ import { SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm } from 
 const DAY = 864e5
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response|message replied/i
-// Mail from a person of these types waits on your answer.
-const REPLY_TYPES = new Set(["recruiter_outreach", "interview_request", "assessment", "offer", "interview_scheduled"])
+// These ask you to act, from any sender (an ATS's "book a time" too); a recruiter's pitch only from a person.
+const ASK_TYPES = new Set(["interview_request", "assessment", "offer"])
 const INTERVIEW_TYPES = new Set(["interview_scheduled", "interview_request"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
@@ -49,20 +49,22 @@ function counterparty(e) {
 }
 
 function replies(emails, now) {
-  const relevant = emails.filter((e) => {
+  const linkedinMessage = (e) => isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")
+  // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
+  const pitch = (e) => e.type === "recruiter_outreach" && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
+  const ask = (e) => linkedinMessage(e) || ASK_TYPES.has(e.type) || pitch(e)
+  // A booking or confirmation is never an ask, but it is grouped so it closes an earlier ask from the same counterparty.
+  const grouped = emails.filter((e) => {
     const t = time(e.received)
-    if (e.status === "unparsed" || e.backfill || !(t > now - 30 * DAY && t <= now)) return false
-    if (isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")) return true
-    // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
-    const person = !SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e))
-    return REPLY_TYPES.has(e.type) && (e.from ?? "").includes("@") && person
+    if (e.status === "unparsed" || e.backfill || !(t > now - 30 * DAY && t <= now) || !(e.from ?? "").includes("@")) return false
+    return ask(e) || e.type === "interview_scheduled"
   })
-  // The old Inbox's Done button set status "done" on a reply-type email that link.mjs had not folded.
-  const answered = (e) => e.replied || e.dismissed || (e.status === "done" && !e.foldedInto && REPLY_TYPES.has(e.type))
+  // The old Inbox's Done button set status "done" on an ask that link.mjs had not folded.
+  const answered = (e) => e.replied || e.dismissed || (e.status === "done" && !e.foldedInto && (ASK_TYPES.has(e.type) || e.type === "recruiter_outreach"))
   const reply = [], checkLinkedin = []
-  for (const [key, list] of Map.groupBy(relevant, (e) => counterparty(e).key)) {
+  for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
     const [e] = list.sort((a, b) => time(b.received) - time(a.received))
-    if (answered(e)) continue
+    if (!ask(e) || answered(e)) continue
     const firm = list.map(firmOf).find(Boolean), company = list.find((x) => x.company)?.company, roleId = list.find((x) => x.roleId)?.roleId
     const linkedin = isLinkedIn(e)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin }

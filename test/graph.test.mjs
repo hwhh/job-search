@@ -18,15 +18,14 @@ function seed(put) {
   role("r-bb", "Bloomberg", "applied")
   const mail = (id, days, from, fromName, subject, type, company, more = {}) =>
     put("emails", id, { subject, from, fromName, received: ago(days), status: "new", type, company, summary: subject, ...more })
-  // One recruiter on LinkedIn, by email and through a booking tool.
+  // One recruiter on LinkedIn and by email (the booking tool joins in the tests below).
   mail("sam1", 5, "inmail-hit-reply@linkedin.com", "Sam Reyes via LinkedIn", "Staff role in New York", "recruiter_outreach", "Kestrel Labs")
   mail("sam2", 3, "sam.reyes@agency.example", "Sam Reyes", "Staff role for you", "recruiter_outreach", "Kestrel Labs", { messageId: "<m2@agency.example>" })
-  mail("sam3", 1, "notifications@calendly.com", "Sam Reyes via Calendly", "New Event: Sam Reyes and Alex", "interview_scheduled", "Kestrel Labs")
   mail("riley", 2, "riley@northvale.example", "Riley Chen", "Platform role", "recruiter_outreach", null, { replied: true })
   mail("jordan", 2, "jordan@harbor.example", "Jordan Park", "Data role", "recruiter_outreach", null, { dismissed: true })
   mail("casey", 2, "casey@quill.example", "Casey Lin", "Infra role", "recruiter_outreach", null, { status: "done" })
   mail("priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "other", null, { status: "done" })
-  mail("ats-int", 2, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Schedule your interview", "interview_request", "Acme")
+  mail("ats-int", 2.5, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Excited to chat, book a time", "interview_request", "Acme")
   mail("ats-ack", 2, "no-reply@greenhouse.io", "Fennel Works", "Thanks for applying", "application_received", "Fennel Works")
   mail("bb", 2, "pat@bloomberg.example", "Pat Kim", "Interview for the platform team", "interview_request", "Bloomberg LP")
   // With no card, "Quarry, L.P." and "Quarry" are one company only by dropping the legal suffix.
@@ -38,12 +37,12 @@ function seed(put) {
   put("events", "ev-kestrel", { title: "Technical interview", start: "2026-12-11T15:00:00.000Z", calendar: "Work", roleId: "r-proc", company: "Kestrel Labs" })
   mail("kint", 1, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_scheduled", "Kestrel Labs", { date: "2026-12-11" })
   mail("gone", 1, "no-reply@kestrel.example", "Kestrel Labs", "Interview booked", "interview_scheduled", "Kestrel Labs", { date: "2026-12-12", cancelled: true })
-  mail("far", 1, "no-reply@cobalt.example", "Cobalt Health", "Interview on the 29th", "interview_request", "Cobalt Health", { date: "2026-12-29" })
-  mail("cobalt-int", 1, "no-reply@cobalt.example", "Cobalt Health", "Offer call", "interview_request", "Cobalt Health", { date: "2026-12-15" })
+  mail("far", 1, "no-reply@cobalt.example", "Cobalt Health", "Interview on the 29th", "interview_scheduled", "Cobalt Health", { date: "2026-12-29" })
+  mail("cobalt-int", 1, "no-reply@cobalt.example", "Cobalt Health", "Offer call", "interview_scheduled", "Cobalt Health", { date: "2026-12-15" })
   // Bad input: none of it may crash the run or make a row.
   mail("bad-from", 1, "", "", "Hi", "recruiter_outreach", null)
   mail("bad-received", 1, "x@garbage.example", "Bad Received", "Hi", "recruiter_outreach", "Garbage Co", { received: "garbage" })
-  mail("bad-long", 1, "no-reply@long.example", "A".repeat(5000), "Hi", "interview_request", null)
+  mail("bad-long", 1, "no-reply@long.example", "A".repeat(5000), "Hi", "interview_scheduled", null)
   mail("bad-date", 1, "no-reply@calendar.example", "Scheduler", "Hi", "interview_scheduled", null, { date: "2026-02-30" })
 }
 
@@ -53,9 +52,9 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   const { put, run } = workspace()
   seed(put)
   let g = graph(run)
-  assert.deepEqual(g.reply.map((r) => r.name), ["Sam Reyes", "Pat Kim"], "replied, dismissed, legacy Done and ATS mail make no row")
+  assert.deepEqual(g.reply.map((r) => r.name), ["Pat Kim", "Acme", "Sam Reyes"], "replied, dismissed, legacy Done, ATS confirmations and bookings make no row")
   const sam = g.reply.find((r) => r.name === "Sam Reyes")
-  assert.deepEqual([sam.newest.id, sam.emailIds.sort(), sam.firm], ["sam3", ["sam1", "sam2", "sam3"], "agency.example"])
+  assert.deepEqual([sam.newest.id, sam.emailIds.sort(), sam.firm], ["sam2", ["sam1", "sam2"], "agency.example"])
   assert.deepEqual(g.checkLinkedin.map((r) => r.name), ["Priya Shah"])
 
   const status = Object.fromEntries(g.status.map((s) => [s.name, s.status]))
@@ -69,13 +68,35 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   assert.equal(g.upcoming[0].title, "Kestrel Labs · Technical interview")
   assert.ok(!JSON.stringify(g).includes('"bad-') && !JSON.stringify(g).includes("Garbage Co"), "bad input makes no row")
 
-  // A newer LinkedIn message moves Sam to "Check LinkedIn"; answering it clears him.
+  // A newer LinkedIn message moves Sam to "Check LinkedIn".
   put("emails", "sam4", { subject: "Sam Reyes sent you a new message", from: "messages-noreply@linkedin.com", fromName: "Sam Reyes via LinkedIn", received: ago(0.5), status: "done", type: "other" })
   g = graph(run)
-  assert.deepEqual([g.reply.map((r) => r.name), g.checkLinkedin.map((r) => r.name)], [["Pat Kim"], ["Sam Reyes", "Priya Shah"]])
-  put("emails", "sam4", { subject: "Sam Reyes sent you a new message", from: "messages-noreply@linkedin.com", fromName: "Sam Reyes via LinkedIn", received: ago(0.5), status: "done", type: "other", replied: true })
-  g = graph(run)
-  assert.ok(![...g.reply, ...g.checkLinkedin].some((r) => r.name === "Sam Reyes"), "replied on the newest removes the row")
+  assert.deepEqual([g.reply.map((r) => r.name), g.checkLinkedin.map((r) => r.name)], [["Pat Kim", "Acme"], ["Sam Reyes", "Priya Shah"]])
+})
+
+// Each reply rule on its own, so each fails alone when it breaks.
+const replyNames = (...extra) => {
+  const { put, run } = workspace()
+  seed(put)
+  for (const [id, days, from, fromName, subject, type, company] of extra) put("emails", id, { subject, from, fromName, received: ago(days), status: "new", type, company, summary: subject })
+  return graph(run).reply.map((r) => r.name)
+}
+
+test("graph: an ATS no-reply interview request asks for a reply", () => {
+  assert.ok(replyNames().includes("Acme"))
+})
+
+test("graph: a later booking from the same counterparty closes the ask", () => {
+  const names = replyNames(["sam3", 1, "notifications@calendly.com", "Sam Reyes via Calendly", "New Event: Sam Reyes and Alex", "interview_scheduled", "Kestrel Labs"])
+  assert.ok(!names.includes("Sam Reyes"), "Sam Reyes via Calendly is Sam, and a booking answers his pitch")
+})
+
+test("graph: an invite or booking confirmation alone asks for nothing", () => {
+  const names = replyNames(
+    ["invite", 1, "jane@larkspur.example", "Jane Doe", "Invitation: Interview @ Fri Dec 11", "interview_scheduled", "Larkspur"],
+    ["booked", 1, "notifications@calendly.com", "Dana Fox via Calendly", "Appointment booked", "interview_scheduled", null],
+  )
+  assert.ok(!names.includes("Jane Doe") && !names.includes("Dana Fox"), names.join(", "))
 })
 
 test("graph --counts: integers only, no names, never writes", () => {
