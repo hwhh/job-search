@@ -16,7 +16,7 @@ import { daysUntil } from "@/lib/dates"
 import { ACTIVE } from "@/lib/model"
 import { agendaItems, buildPriorities } from "@/lib/agenda"
 import type { Target } from "@/lib/search"
-import { useCollection, useDoc, useSetup, type CompanyTag, type Email, type MailMeta, type Research, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
+import { useCollection, useDoc, useSetup, type CalEvent, type CompanyTag, type Email, type MailMeta, type Research, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
 import { PrepView } from "@/components/Prep"
 import type { Progress } from "@/lib/readiness"
 
@@ -26,6 +26,7 @@ export default function App() {
   const scan = useDoc<ScanMeta>("meta", "scan")
   const mail = useDoc<MailMeta>("meta", "mail")
   const { rows: emails } = useCollection<Email>("emails")
+  const { rows: events } = useCollection<CalEvent>("events")
   const { rows: research } = useCollection<Research>("research")
   const { rows: tags } = useCollection<CompanyTag>("companies")
   const { rows: progress } = useCollection<Progress>("readiness")
@@ -44,8 +45,8 @@ export default function App() {
   const profile = setup?.profile
   const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
-  const priorities = useMemo(() => buildPriorities(roles, emails, suggestions), [roles, emails, suggestions])
-  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, priorities, agenda: agendaItems(roles, emails) }), [roles, emails, suggestions, research, tags, priorities])
+  const priorities = useMemo(() => buildPriorities(roles, emails, suggestions, events), [roles, emails, suggestions, events])
+  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, priorities, agenda: agendaItems(roles, emails, events) }), [roles, emails, events, suggestions, research, tags, priorities])
   const go = (t: Target) => {
     if (t.kind === "role") return setOpenId(t.id)
     setTab(t.kind === "tab" ? t.tab : { email: "overview", suggestion: "suggestions", day: "calendar" }[t.kind])
@@ -110,7 +111,7 @@ export default function App() {
           <NextUpCard roles={roles} onOpenRole={setOpenId} />
           <InboxCard key={seek?.kind === "email" ? seek.n : 0} emails={emails} roles={roles} mail={mail} seek={seek?.kind === "email" ? seek : undefined} />
         </TabsContent>
-        <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
+        <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} emails={emails} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
         <TabsContent value="prep"><PrepView roles={roles} research={research} progress={progress} /></TabsContent>
@@ -118,7 +119,7 @@ export default function App() {
 
       <p className="text-xs text-muted-foreground">Runs on your Mac. Data lives in data/jobs.db.</p>
 
-      <RoleDialog research={research} suggestions={suggestions} role={adding ? null : role} open={adding || !!openId} onOpenChange={(o) => { if (!o) { setOpenId(null); setAdding(false) } }} />
+      <RoleDialog research={research} suggestions={suggestions} events={events} role={adding ? null : role} open={adding || !!openId} onOpenChange={(o) => { if (!o) { setOpenId(null); setAdding(false) } }} />
     </div>
     {setup && showSetup && <SetupDialog state={setup} open onOpenChange={setSetupOpen} />}
     <TodayPanel items={priorities} open={todayOpen} onClose={closeToday} onOpenRole={setOpenId} onTab={setTab} />

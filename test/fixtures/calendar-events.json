@@ -1,0 +1,214 @@
+{
+  "events": [
+    {
+      "calendar": "Work",
+      "title": "Alex and Sam Reyes",
+      "inDays": 2,
+      "attendees": [
+        "Sam@NorthVale.example",
+        "alex@example.com"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Catch up",
+      "inDays": 3,
+      "attendees": [
+        "riley@kestrel.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Orbit Mobility onsite",
+      "inDays": 5,
+      "attendees": []
+    },
+    {
+      "calendar": "Home",
+      "title": "Phone screen",
+      "inDays": 1,
+      "attendees": []
+    },
+    {
+      "calendar": "Home",
+      "title": "Dental checkup",
+      "inDays": 4,
+      "attendees": [
+        "dr.lee@smileclinic.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Dinner",
+      "inDays": 2,
+      "attendees": [
+        "pat@proton.me"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Tidewater intro",
+      "inDays": 6,
+      "attendees": [
+        "kim@tidewater.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Coffee",
+      "inDays": 7,
+      "attendees": [
+        "jo@both.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Kestrel Labs and Orbit Mobility mixer",
+      "inDays": 8,
+      "attendees": []
+    },
+    {
+      "calendar": "Team: Shared",
+      "title": "Kestrel Labs final round",
+      "inDays": 9,
+      "attendees": []
+    },
+    {
+      "calendar": "Home",
+      "title": "Package from Kestrel Labs",
+      "inDays": 3,
+      "attendees": []
+    },
+    {
+      "calendar": "Work",
+      "title": "Alex and Casey Park",
+      "inDays": 4,
+      "attendees": [
+        "casey@harborsearch.example",
+        "alex@example.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Lunch",
+      "inDays": 5,
+      "attendees": [
+        "lou@friendly.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Alex and Sam Reyes",
+      "inDays": 2,
+      "attendees": [
+        "Sam@NorthVale.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Weekly sync",
+      "inDays": 3,
+      "attendees": [
+        "no-reply@scheduler.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Team offsite",
+      "inDays": 3,
+      "attendees": [
+        "inmail-hit-reply@linkedin.com"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Reminder",
+      "inDays": 4,
+      "attendees": [
+        "noreply@orbitmobility.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Mixer",
+      "inDays": 5,
+      "attendees": [
+        "a@kestrel.example",
+        "b@orbitmobility.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Search party",
+      "inDays": 6,
+      "attendees": [
+        "kid@parents.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Alex, Sam and Zed",
+      "inDays": 7,
+      "attendees": [
+        "sam@northvale.example",
+        "zed@orbitmobility.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Mum's birthday",
+      "inDays": 8,
+      "attendees": [
+        "mum@sky.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Dentist",
+      "inDays": 9,
+      "attendees": [
+        "desk@boxhilldental.example"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Riley's birthday party",
+      "inDays": 10,
+      "attendees": [
+        "riley.friend@gmail.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Drinks",
+      "inDays": 11,
+      "attendees": [
+        "bo@virgin.net"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Intro",
+      "inDays": 12,
+      "attendees": [
+        "ann@bluesky.com"
+      ]
+    },
+    {
+      "calendar": "Home",
+      "title": "Dinner party",
+      "inDays": 13,
+      "attendees": [
+        "lee@den.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Catch-up call",
+      "inDays": 14,
+      "attendees": [
+        "kai@free.ai"
+      ]
+    }
+  ]
+}

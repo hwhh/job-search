@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { promisify } from "node:util"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, SERVICE, eventTitle, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INVITE, SERVICE, WEBMAIL, eventTitle, sameFirm, topic } from "./keys.mjs"
 import { config } from "./llm.mjs"
 
 const { lookbackDays, reader, skipMailboxes, backfillOnlyMailboxes } = config.mail
@@ -22,7 +22,6 @@ const SENT_JOB = /interview|recruit|hiring|roles?\b|position|opportunit|candida|
 // An invite you accepted from a work address is read even when its title is just two names, as recruiters' calls
 // often are; only that event's mail, not everything from its organiser.
 const ACCEPTED = /^accepted( event)?:/i
-const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|mac|aol|proton|protonmail|privaterelay\.appleid)\.(com|me|co\.uk)$/i
 const NOT_JOB = new Set(["job_alert", "other"])
 const domainOf = (address) => address.split("@")[1] ?? ""
 const isInvite = (from, subject) => (INVITE.test(topic(subject)) || CANCEL.test(topic(subject))) && !WEBMAIL.test(domainOf(from))

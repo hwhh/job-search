@@ -2,7 +2,7 @@
 // people; every doc carries demo: true so Setup can clear them. Dates are relative to today.
 import * as db from "./db.mjs"
 
-const COLLECTIONS = ["roles", "suggestions", "emails", "research", "readiness", "companies", "meta"]
+const COLLECTIONS = ["roles", "suggestions", "emails", "research", "readiness", "companies", "meta", "events"]
 const DAY = 864e5
 const day = (n) => {
   const d = new Date(Date.now() + n * DAY)
@@ -36,6 +36,18 @@ const companies = {
   "kestrel-analytics": { name: "Kestrel Analytics", sector: "data/infra", stage: "late-stage startup" },
   pine: { name: "Pine & Co", sector: "other", stage: "early-stage startup" },
   "aster-cloud": { name: "Aster Cloud", sector: "data/infra", stage: "established" },
+}
+
+// Calendar events, n days from today at hour h.
+const when = (n, h) => {
+  const d = new Date(Date.now() + n * DAY)
+  d.setHours(h, 0, 0, 0)
+  return d.toISOString()
+}
+const events = {
+  "demo-c1": { title: "Recruiter screen with Northwind Labs", start: when(-8, 11), calendar: "Demo", roleId: "demo-1", company: "Northwind Labs" },
+  "demo-c2": { title: "Northwind Labs onsite: system design + coding", start: when(2, 13), calendar: "Demo", roleId: "demo-1", company: "Northwind Labs" },
+  "demo-c3": { title: "Bluefin Payments recruiter call", start: when(0, 16), calendar: "Demo", roleId: "demo-2", company: "Bluefin Payments" },
 }
 
 const emails = {
@@ -74,6 +86,7 @@ export function seedDemo() {
     for (const [id, s] of Object.entries(suggestions)) db.set("suggestions", id, { ...s, url: "https://example.com/jobs", sponsor: "", source: "career board", firstSeen: now, status: "new", demo: true })
     for (const [id, c] of Object.entries(companies)) db.set("companies", id, { ...c, model: "demo", demo: true })
     for (const [id, e] of Object.entries(emails)) db.set("emails", id, { ...e, body: "", mailbox: "Demo/INBOX", demo: true })
+    for (const [id, e] of Object.entries(events)) db.set("events", id, { ...e, demo: true })
     for (const [id, r] of Object.entries(research)) db.set("research", id, { ...r, demo: true })
     for (const [id, m] of Object.entries(meta)) db.set("meta", id, { ...m, demo: true })
   })

@@ -8,12 +8,13 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { SOURCES, SPONSOR, STAGES, safeUrl } from "@/lib/model"
-import { deleteDoc, patchDoc, saveDoc, type Research, type Role, type Suggestion } from "@/lib/store"
+import { eventTime } from "@/lib/agenda"
+import { deleteDoc, patchDoc, saveDoc, type CalEvent, type Research, type Role, type Suggestion } from "@/lib/store"
 import { EMAIL_TONE, chip } from "@/lib/tone"
 
 const blank: Role = { id: "", company: "", title: "", stage: "shortlist", source: "Career site" }
 
-export function RoleDialog({ role, open, onOpenChange, research, suggestions }: { role: Role | null; open: boolean; onOpenChange: (o: boolean) => void; research: Research[]; suggestions: Suggestion[] }) {
+export function RoleDialog({ role, open, onOpenChange, research, suggestions, events }: { role: Role | null; open: boolean; onOpenChange: (o: boolean) => void; research: Research[]; suggestions: Suggestion[]; events: CalEvent[] }) {
   const [r, setR] = useState<Role>(blank)
   const [error, setError] = useState("")
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -84,6 +85,7 @@ export function RoleDialog({ role, open, onOpenChange, research, suggestions }: 
         {role && (
           <div className="grid content-start gap-4">
             <CompanyPanel company={role.company} research={research} suggestions={suggestions} />
+            <Meetings events={events.filter((e) => e.roleId === role.id)} />
             {!!role.activity?.length && <Activity items={role.activity} />}
           </div>
         )}
@@ -121,6 +123,27 @@ function CompanyPanel({ company, research, suggestions }: { company: string; res
       </div>
       <CompanyBrief company={company} brief={findBrief(research, company)} />
     </aside>
+  )
+}
+
+// This role's Calendar events: upcoming soonest first, then past ones, newest first.
+function Meetings({ events }: { events: CalEvent[] }) {
+  if (!events.length) return null
+  const now = new Date().toISOString()
+  const upcoming = events.filter((e) => e.start >= now).sort((a, b) => a.start.localeCompare(b.start))
+  const past = events.filter((e) => e.start < now).sort((a, b) => b.start.localeCompare(a.start))
+  return (
+    <section aria-label="Calendar" className="grid gap-2 rounded-xl border p-4">
+      <h3 className="font-semibold">Calendar</h3>
+      <ol className="grid gap-2">
+        {[...upcoming, ...past].map((e) => (
+          <li key={e.id} className={`flex flex-wrap items-baseline gap-x-2 text-sm ${e.start < now ? "text-muted-foreground" : ""}`}>
+            <span className="tabular-nums text-xs text-muted-foreground">{new Date(e.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {eventTime(e.start)}</span>
+            <span>{e.title}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

@@ -1,9 +1,9 @@
-// What's on each day (Calendar tab) and what to do first (Today card), from roles and parsed emails.
+// What's on each day (Calendar tab) and what to do first (Today card), from roles, parsed emails and Calendar events.
 // Deterministic rules only: every item says where it came from, so the ranking is predictable.
 import { dayKey, daysSince, daysUntil, shortDate } from "./dates"
 import { STRONG_MATCH, fit } from "./fit"
 import { ACTIVE, AWAITING, COLD_DAYS, FOLLOW_UP_DAYS } from "./model"
-import type { Email, EmailType, Role, Suggestion } from "./store"
+import type { CalEvent, Email, EmailType, Role, Suggestion } from "./store"
 import type { Tone } from "./tone"
 
 export type Kind = "interview" | "email" | "step" | "followup"
@@ -40,7 +40,13 @@ function followUp(r: Role) {
   return { day: quiet >= FOLLOW_UP_DAYS ? dayKey(new Date()) : dayKey(due), quiet }
 }
 
-export function agendaItems(roles: Role[], emails: Email[]): AgendaItem[] {
+// Calendar gives no all-day flag here: an event at local midnight is shown as all day.
+export const eventTime = (start: string) => {
+  const d = new Date(start)
+  return d.getHours() || d.getMinutes() ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "All day"
+}
+
+export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] = []): AgendaItem[] {
   const out: AgendaItem[] = []
   const stepDays = new Set<string>()
   for (const r of live(roles)) {
@@ -51,12 +57,19 @@ export function agendaItems(roles: Role[], emails: Email[]): AgendaItem[] {
     const f = followUp(r)
     if (f) out.push({ id: `follow-${r.id}`, day: f.day, kind: "followup", title: `Follow up with ${r.company}`, detail: `${f.quiet ? `No movement in ${f.quiet} days` : "Moved today"} · ${who(r)}`, roleId: r.id, overdue: false })
   }
-  // One item per company per day: a booking and its reminder, or an email already set as a card's next step, show once.
+  // One item per company per day: a booking and its reminder, or an email already set as a card's next step or
+  // in your calendar, show once.
   const seen = new Set(stepDays)
+  for (const ev of events) {
+    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId), company = role?.company ?? ev.company
+    if (company) seen.add(`${day}|${key(company)}`)
+    if (role) seen.add(`${day}|${role.id}`)
+    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
+  }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
     if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled) continue
-    const k = `${e.date}|${key(emailWho(e))}`
-    if (seen.has(k)) continue
+    const k = `${e.date}|${key(emailWho(e))}`, card = roleFor(e, roles)
+    if (seen.has(k) || (card && seen.has(`${e.date}|${card.id}`))) continue
     seen.add(k)
     const kind: Kind = INTERVIEW.includes(e.type) ? "interview" : "email"
     out.push({ id: `email-${e.id}`, day: e.date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "recruiter_outreach" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, overdue: false })
@@ -71,9 +84,9 @@ export type Priority = { id: string; kind: Kind | "overdue" | "reply" | "nostep"
 // The Today card: one ranked list, lower rank first (ties keep the soonest or newest first):
 // interview today, overdue step, offer/interview request/assessment to answer, step today, interview tomorrow,
 // step tomorrow, active role with no step, follow-up, recruiter to answer, strong new matches.
-export function buildPriorities(roles: Role[], emails: Email[], suggestions: Suggestion[]): Priority[] {
+export function buildPriorities(roles: Role[], emails: Email[], suggestions: Suggestion[], events: CalEvent[] = []): Priority[] {
   const ranked: (Priority & { rank: number })[] = []
-  for (const it of agendaItems(roles, emails)) {
+  for (const it of agendaItems(roles, emails, events)) {
     const d = daysUntil(it.day)
     if (it.kind === "interview" && (d === 0 || d === 1)) ranked.push({ ...it, rank: d === 0 ? 0 : 4, why: `Interview ${d === 0 ? "today" : "tomorrow"}` })
     if (it.kind === "step" && it.overdue) ranked.push({ ...it, kind: "overdue", rank: 1, urgent: true, why: `Was due ${shortDate(it.day)}` })

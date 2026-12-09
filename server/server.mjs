@@ -15,9 +15,9 @@ if (process.env.JOB_SEARCH_DATA) throw new Error("JOB_SEARCH_DATA is set (tests 
 const PORT = Number(process.env.PORT ?? 4321)
 const ORIGIN = `http://localhost:${PORT}`
 const DIST = new URL("../web/dist/", import.meta.url).pathname
-const READABLE = new Set(["roles", "suggestions", "meta", "emails", "research", "readiness", "companies"])
+const READABLE = new Set(["roles", "suggestions", "meta", "emails", "research", "readiness", "companies", "events"])
 const WRITABLE = new Set(["roles", "suggestions", "readiness", "emails"])
-const JOBS = { scan: ["jobs/scan.mjs"], research: ["jobs/research.mjs"], sync: ["jobs/sync.mjs"] }
+const JOBS = { scan: ["jobs/scan.mjs"], research: ["jobs/research.mjs"], sync: ["jobs/sync.mjs"], calendar: ["jobs/calendar.mjs"] }
 const ROOT = new URL("..", import.meta.url).pathname
 const running = new Set()
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json" }
@@ -95,13 +95,14 @@ async function runJob(req, res, job) {
   send(res, 202, { started: job })
 }
 
-// Runs each job when its interval (config.json "everyMinutes") has passed since it last started, so
+// Runs each job when its interval (config.json "everyMinutes"; 0 turns it off) has passed since it last started, so
 // opening the dashboard after a while catches up at once. Nothing runs until Setup has saved config.json.
 function tick() {
   if (!configured()) return
   const config = loadConfig()
   const last = db.get("meta", "jobs") ?? {}
   for (const [job, minutes] of Object.entries(config.everyMinutes)) {
+    if (!(minutes > 0)) continue // 0 turns a job off
     if (!running.has(job) && Date.now() - (last[job] ?? 0) >= minutes * 60_000) start(job)
   }
 }

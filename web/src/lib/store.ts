@@ -47,6 +47,9 @@ export type Email = { id: string; subject: string; from: string; fromName: strin
   // Written by jobs/mail.mjs and jobs/link.mjs: the text, Mail's message id (for Open in Mail), whether you replied,
   // and whether a later "Canceled:" email cancelled this booking.
   body?: string; messageId?: string; replied?: boolean; cancelled?: boolean }
+// A Calendar event about the search (jobs/calendar.mjs): on a card when roleId is set; company is the card's, or
+// the one an attendee's job mail is about.
+export type CalEvent = { id: string; title: string; start: string; calendar: string; roleId?: string; company?: string }
 export type MailMeta = { syncedAt?: string; scanned?: number; added?: number; errors?: string[] }
 export type Research = { id: string; company: string; about?: string; summary: string; stages: { name: string; format: string; focus: string }[]; focusAreas: string[]; tips: string[]; sources: { title: string; url: string }[]; confidence: "high" | "medium" | "low"; researchedAt: number; model: string }
 
