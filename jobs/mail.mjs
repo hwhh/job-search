@@ -68,9 +68,11 @@ async function syncMail(days, backfill) {
   // Your sent "Accepted: <title>" replies; each goes to the event's organizer.
   const accepts = sent.filter((s) => ACCEPTED.test(topic(s.subject)))
     .map((s) => ({ title: eventTitle(s.subject.replace(/^(re|fwd?|fw):\s*/i, "").replace(ACCEPTED, "")), at: s.at, to: s.to }))
-  // You accepted this sender's invite (after `after`): same title, sent to the sender or their own (non-webmail) domain,
-  // so accepting one employer's "Technical interview" does not answer another's.
-  const sameParty = (a, from) => a === from || (!WEBMAIL.test(domainOf(from)) && domainOf(a) === domainOf(from))
+  // You accepted this sender's invite (after `after`): same title, sent to the sender or to their firm's own domain,
+  // so accepting one employer's "Technical interview" does not answer another's. Webmail, services and shared
+  // calendars hold many organizers under one domain, so there only the exact address counts.
+  const SHARED = /calendar\.google\.com$/i
+  const sameParty = (a, from) => a === from || (!WEBMAIL.test(domainOf(from)) && !SERVICE.test(from) && !SHARED.test(domainOf(from)) && domainOf(a) === domainOf(from))
   const accepted = (from, subject, after = "") => accepts.some((x) => x.title === eventTitle(subject) && x.at > after && x.to.some((a) => sameParty(a, from)))
   const acceptedInvite = (from, subject) => !WEBMAIL.test(domainOf(from)) && accepted(from, subject)
   const isJob = (from, subject) => JOB_SENDER.test(from) || JOB_SUBJECT.test(subject ?? "") || isInvite(from, subject) || acceptedInvite(from, subject) || known.has(from) || known.has(domainOf(from))

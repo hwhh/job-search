@@ -55,7 +55,7 @@ function run(argv) {
       if (!ids.length) return
       // A Sent copy's received date can be later than when it went out; reply checks need the send time.
       const refs = q(), dates = q.dateReceived(), sentAt = q.dateSent()
-      if (!steady(b, ids, subjects, refs, dates) || !unchanged(b, q, ids)) return
+      if (!steady(b, ids, subjects, refs, dates, sentAt) || !unchanged(b, q, ids)) return
       for (let i = 0; i < ids.length; i++) {
         if (!same(b, refs[i], ids[i])) continue
         const to = [...refs[i].toRecipients.address(), ...refs[i].ccRecipients.address()].map((a) => a.toLowerCase())
