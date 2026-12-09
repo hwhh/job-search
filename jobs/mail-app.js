@@ -1,12 +1,12 @@
 // Reads job email from the Mac Mail app for mail.mjs (JavaScript for Automation; run by osascript).
 // Mail already holds every account you added (Outlook, Gmail, iCloud…), so no sign-in is needed here.
-// Argument: JSON {since, sender, subject, sentSubject, skip, known}. Prints JSON {mine, messages, sent, errors} on stdout.
+// Argument: JSON {since, sender, subject, sentSubject, sentIntro, webmail, skip, known}. Prints JSON {mine, messages, sent, errors} on stdout.
 // Headers are read a folder at a time in bulk (one Mail request per field, not per message: Mail answers each
 // request slowly), and bodies only for mail whose sender or subject looks like a job, or whose sender is in
 // `known` (addresses and domains of people already in your job mail).
-// Sent folders are read first, headers only: job-looking mail you sent tells mail.mjs what you replied to, and the
-// people you sent mail with a clearly job subject (sentSubject) count as known for the rest of the run, and the
-// titles of invites you accepted pick out those invites' mail (mail.mjs decides which of them to keep).
+// Sent folders are read first, headers only (To and Cc addresses, subject, date; never bodies): all mail you sent tells mail.mjs
+// what you replied to, and the people you sent mail with a clearly job subject (sentSubject), or a call/intro
+// subject (sentIntro) to a non-webmail address, count as known for the rest of the run, and the titles of invites you accepted pick out those invites' mail (mail.mjs decides which of them to keep).
 const SENT = /^(sent|sent items|sent mail|sent messages)$/i
 const ACCEPTED = /^\s*((re|fwd?|fw):\s*)*accepted( event)?:/i
 // An event's title, the same way as eventTitle in keys.mjs: "Accepted: Alex and Sam @ Fri" -> "alex and sam @ fri".
@@ -14,8 +14,8 @@ const title = (s) => (s ?? "").toLowerCase().replace(/^\s*((re|fwd?|fw|aw)\s*:\s
   .replace(/^((updated )?invitation( with note)?|new event|accepted|declined|canceled|cancelled)( event)?( with note)?:\s*/, "").trim()
 
 function run(argv) {
-  const { since, sender, subject, sentSubject, skip, known } = JSON.parse(argv[0])
-  const after = new Date(since), jobSender = new RegExp(sender, "i"), jobSubject = new RegExp(subject, "i"), sentJob = new RegExp(sentSubject, "i"), skipped = new Set(skip)
+  const { since, sender, subject, sentSubject, sentIntro, webmail, skip, known } = JSON.parse(argv[0])
+  const after = new Date(since), jobSender = new RegExp(sender, "i"), jobSubject = new RegExp(subject, "i"), sentJob = new RegExp(sentSubject, "i"), intro = new RegExp(sentIntro, "i"), webmailDomain = new RegExp(webmail, "i"), skipped = new Set(skip)
   const knownSet = new Set(known.map((k) => k.toLowerCase()))
   const address = (s) => ((s.match(/<([^>]+)>/) ?? [])[1] ?? s).trim().toLowerCase()
   const isKnown = (s) => { const a = address(s); return knownSet.has(a) || knownSet.has(a.split("@")[1]) }
@@ -52,16 +52,16 @@ function run(argv) {
   for (const b of boxes.filter((b) => SENT.test(b.name))) {
     sweep(b, (from, to) => {
       const q = between(b.box, from, to), ids = q.messageId(), subjects = q.subject()
-      const hits = subjects.map((s, i) => i).filter((i) => jobSubject.test(subjects[i] ?? ""))
-      if (!hits.length) return
-      const refs = q(), dates = q.dateReceived()
-      if (!steady(b, ids, subjects, refs, dates) || !unchanged(b, q, ids)) return
-      for (const i of hits) {
+      if (!ids.length) return
+      // A Sent copy's received date can be later than when it went out; reply checks need the send time.
+      const refs = q(), dates = q.dateReceived(), sentAt = q.dateSent()
+      if (!steady(b, ids, subjects, refs, dates, sentAt) || !unchanged(b, q, ids)) return
+      for (let i = 0; i < ids.length; i++) {
         if (!same(b, refs[i], ids[i])) continue
-        const to = refs[i].toRecipients.address().map((a) => a.toLowerCase())
-        if (sentJob.test(subjects[i] ?? "")) to.forEach((a) => knownSet.add(a))
+        const to = [...refs[i].toRecipients.address(), ...refs[i].ccRecipients.address()].map((a) => a.toLowerCase())
+        for (const a of to) if (sentJob.test(subjects[i] ?? "") || (intro.test(subjects[i] ?? "") && !webmailDomain.test(a.split("@")[1] ?? ""))) knownSet.add(a)
         if (ACCEPTED.test(subjects[i] ?? "")) acceptedTitles.add(title(subjects[i]))
-        sent.push({ to, subject: subjects[i], at: dates[i].toISOString() })
+        sent.push({ to, subject: subjects[i], at: (sentAt[i] ?? dates[i]).toISOString() })
       }
     })
   }
