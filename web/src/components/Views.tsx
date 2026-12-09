@@ -4,13 +4,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { ReplyDraft } from "@/components/ReplyDraft"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { GOOD_FIT, STRONG_MATCH, fit } from "@/lib/fit"
 import { daysUntil, relDays, shortDate } from "@/lib/dates"
 import { EMAIL_TONE, STAGE_TONE, TONE, chip } from "@/lib/tone"
 import { COMPANY_SECTORS, COMPANY_STAGES, SPONSOR, safeUrl, stageLabel } from "@/lib/model"
-import { EMAIL_LABEL, addFromMail, companyKey, emailText, inboxGroups, sameCompany, type MailGroup } from "@/lib/mail"
+import { EMAIL_LABEL, addFromMail, companyKey, emailText, fromPerson, inboxGroups, sameCompany, type MailGroup } from "@/lib/mail"
 import { matches, suggestionText, tagMatches } from "@/lib/search"
 import { patchDoc, runJob, saveDoc, type Email, type CompanyTag, type EmailType, type MailMeta, type Profile, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
 
@@ -63,7 +64,8 @@ const EMAIL_ICON: Record<EmailType, typeof Mail> = {
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" })
 
 // Parsed job emails waiting for you, one row per company and email type (older repeats fold under the newest).
-// Filter by type, search, and clear what's shown in one go. Actions only change this dashboard, never your mailbox.
+// Filter by type, search, and clear what's shown in one go. Actions change this dashboard only; a reply is drafted
+// here but opened in Mail for you to send.
 export function InboxCard({ emails, roles, mail, seek }: { emails: Email[]; roles: Role[]; mail: MailMeta | null; seek?: { id: string } }) {
   const [error, setError] = useState("")
   const [type, setType] = useState<EmailType | "all">("all")
@@ -145,6 +147,7 @@ export function InboxCard({ emails, roles, mail, seek }: { emails: Email[]; role
               <ol className="grid">
                 {(all ? list : list.slice(0, INBOX_FOLD)).map((g) => {
                   const [e, ...older] = g.emails
+                  const target = g.emails.find(fromPerson)
                   const role = roleOf(e)
                   const live = role && role.stage !== "closed"
                   const done = () => act(doneAll(g.emails))
@@ -172,6 +175,7 @@ export function InboxCard({ emails, roles, mail, seek }: { emails: Email[]; role
                           {!role && e.company && e.type !== "rejection" && <Button size="xs" variant="outline" onClick={() => act(addFromMail(g.emails).then(done))}>Add to pipeline</Button>}
                           <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={done}>Done</Button>
                         </div>
+                        {target && <ReplyDraft key={target.id} email={target} />}
                       </div>
                     </li>
                   )

@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// Stands in for macOS's osascript when tests run jobs/reply.mjs: logs its arguments to osascript.log in the data
+// folder and, like jobs/mail-reply.js against Mail, succeeds only for the one message "Work/Inbox" holds.
+import { appendFileSync, existsSync } from "node:fs"
+import { join } from "node:path"
+
+// The test data folder; under the real server (which refuses JOB_SEARCH_DATA) the checkout's data/.
+const dir = process.env.JOB_SEARCH_DATA ?? new URL("../../../data", import.meta.url).pathname
+
+const args = process.argv.slice(2)
+appendFileSync(join(dir, "osascript.log"), JSON.stringify(args) + "\n")
+if (args[0] !== "-l" || args[1] !== "JavaScript" || !existsSync(args[2])) {
+  console.error(`bad osascript call: ${args.slice(0, 3).join(" ")}`)
+  process.exit(1)
+}
+const { mailbox, messageId } = JSON.parse(args[3])
+if (mailbox !== "Work/Inbox" || messageId !== "<held@mail.example>") {
+  console.error(`execution error: no message ${messageId} in ${mailbox}`)
+  process.exit(1)
+}
