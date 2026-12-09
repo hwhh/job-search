@@ -13,7 +13,7 @@ export const sameCompany = (a, b) => {
 
 // Mail keys shared by mail.mjs and link.mjs.
 // A service sends this, not a person: an ATS, a booking tool, a no-reply or team address.
-export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly/i
+export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly|paraform/i
 // A personal mailbox: a mail provider's or ISP's consumer domain, listed exactly so the companies' own domains
 // (att.com, a "mail.dev" startup) are not one. Its domain says nothing about a company.
 export const WEBMAIL = /^(gmail\.com|googlemail\.com|(outlook|hotmail|live|yahoo|aol|gmx|yandex)\.(com|net|(co|com)\.[a-z]{2}|[a-z]{2})|msn\.com|ymail\.com|icloud\.com|me\.com|mac\.com|proton\.me|protonmail\.(com|ch)|pm\.me|web\.de|mail\.(com|ru)|zohomail\.com|fastmail\.(com|fm)|hey\.com|duck\.com|privaterelay\.appleid\.com|att\.net|verizon\.net|comcast\.net|sbcglobal\.net|bellsouth\.net|cox\.net|charter\.net|optonline\.net|earthlink\.net|virgin\.net|virginmedia\.com|sky\.com|btinternet\.com|talktalk\.net|free\.fr|orange\.fr|wanadoo\.fr|t-online\.de|libero\.it|telus\.net|shaw\.ca|bigpond\.(com|net\.au))$/i
