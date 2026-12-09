@@ -208,6 +208,28 @@ test("graph: a staffing firm whose name merely contains the company's is an agen
   assert.deepEqual(statusOf(g, "SAP").agencies, [{ name: "Pat Lane", firm: "asapstaffing.example" }])
 })
 
+test("graph: a row's job comes from its open ask, and only that job's mail closes it", () => {
+  const g = graphWith({ emails: [
+    // A pitch for Alphawave, then a rejection for another company: still open, still about Alphawave.
+    email("cr-alpha", 3, "casey.rowe@brightpath.example", "Casey Rowe", "Alphawave is hiring", "recruiter_outreach", "Alphawave"),
+    email("cr-beta-no", 1, "casey.rowe@brightpath.example", "Casey Rowe", "Betacorp went another way", "rejection", "Betacorp"),
+    // Older mail on the Fennel Works card, a pitch for Alphawave with no card, then a booking on the Fennel Works card.
+    email("jc-fennel", 6, "jamie.cole@harborpeople.example", "Jamie Cole", "Fennel Works role", "recruiter_outreach", "Fennel Works", { roleId: "r-applied" }),
+    email("jc-alpha", 3, "jamie.cole@harborpeople.example", "Jamie Cole", "Alphawave is hiring", "recruiter_outreach", "Alphawave"),
+    email("jc-book", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_scheduled", null, { roleId: "r-applied" }),
+  ] })
+  const row = (name) => g.reply.find((r) => r.name === name)
+  assert.deepEqual([row("Casey Rowe")?.company, row("Jamie Cole")?.company, row("Jamie Cole")?.roleId], ["Alphawave", "Alphawave", undefined])
+})
+
+test("graph: upcoming treats a request and a confirmation for one company that day as one", () => {
+  const g = graphWith({ emails: [
+    email("k-conf", 2, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_scheduled", "Kestrel Labs", { date: "2026-12-18" }),
+    email("k-req", 1, "no-reply@kestrel.example", "Kestrel", "Pick a time", "interview_request", "Kestrel", { date: "2026-12-18" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => u.start === "2026-12-18").map((u) => u.id), ["email-k-conf"])
+})
+
 test("graph --counts: integers only, no names, never writes", () => {
   const { put, run, stamp } = workspace()
   seed(put)

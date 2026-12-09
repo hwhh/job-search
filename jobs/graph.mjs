@@ -70,21 +70,26 @@ function replies(emails, now) {
     if (e.status === "unparsed" || e.backfill || !(t > now - 30 * DAY && t <= now) || !(e.from ?? "").includes("@")) return false
     return ask(e) || e.type === "interview_scheduled" || e.type === "rejection"
   })
-  // A booking answers an interview request or a pitch (never an offer or assessment), from the same counterparty or,
-  // about the same card, from any sender (a generic Cal.com address). A cancelled booking answers nothing.
-  // A rejection answers only asks about the same card, or the same company when either has no card.
+  // A later booking or rejection closes an ask about the same job: its card, or its company when either has no card.
+  // A booking answers only an interview request or a pitch, from any sender when it is on the ask's card (a generic
+  // Cal.com address), or from the same counterparty when it names no job ("Sam Reyes via Calendly"). A cancelled
+  // booking answers nothing.
   const booked = grouped.filter((x) => x.type === "interview_scheduled" && !x.cancelled)
   const bookable = (a) => a.type === "interview_request" || a.type === "recruiter_outreach"
   const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
-  const closed = (a, list, roleId) => list.concat(booked.filter((x) => roleId && x.roleId === roleId)).some((x) => time(x.received) > time(a.received)
-    && ((x.type === "interview_scheduled" && !x.cancelled && bookable(a)) || (x.type === "rejection" && sameJob(x, a))))
+  const noJob = (x) => !x.roleId && !companyKey(x.company)
+  const closed = (a, list) => list.concat(booked.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
+    && ((x.type === "interview_scheduled" && !x.cancelled && bookable(a) && (sameJob(x, a) || (noJob(x) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
+  const job = (a) => a.roleId || companyKey(a.company)
   // The old Inbox's Done button set status "done" on an ask that link.mjs had not folded.
   const answered = (e) => e.replied || e.dismissed || (e.status === "done" && !e.foldedInto && (ASK_TYPES.has(e.type) || e.type === "recruiter_outreach"))
   const reply = [], checkLinkedin = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
-    const e = list.sort((a, b) => time(b.received) - time(a.received)).find(ask)
-    const firm = list.map(firmOf).find(Boolean), company = list.find((x) => x.company)?.company, roleId = list.find((x) => x.roleId)?.roleId
-    if (!e || answered(e) || closed(e, list, e.roleId || roleId)) continue
+    // The newest ask about each job, then the newest of those still open.
+    const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()].map(([a]) => a)
+    const e = asks.filter((a) => !answered(a) && !closed(a, list)).sort((a, b) => time(b.received) - time(a.received))[0]
+    if (!e) continue
+    const firm = list.map(firmOf).find(Boolean), { company, roleId } = e
     const linkedin = isLinkedIn(e)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin }
     const row = { key, name: counterparty(e).name, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), emailIds: list.map((x) => x.id), newest }
@@ -170,15 +175,15 @@ function upcoming(roles, emails, events, now) {
   const out = booked.filter((b) => (allDay(b.t) ? b.day >= dayKey(now) : b.t >= now) && b.t < end).map(({ ev, t, company }) => ({
     id: `event-${ev.id}`, start: ev.start, timed: true, title: titled(company, ev.title ?? ""), ...(company ? { company } : {}), ...(ev.roleId ? { roleId: ev.roleId } : {}), source: "calendar", detail: ev.calendar, sort: t,
   }))
-  const seen = new Set()
+  const shown = []
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
   const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
   const confirmed = (e) => Number(e.type === "interview_scheduled")
   for (const e of mail.sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
-    const k = `${e.date}|${companyKey(e.company) || e.from}`
-    if (seen.has(k) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
-    seen.add(k)
+    const same = (x) => x.date === e.date && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
+    if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
+    shown.push(e)
     out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
   }
   return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
