@@ -26,7 +26,7 @@ export function ReplyDraft({ email }: { email: Email }) {
     setMailFailed(false)
     draftReply(email.id, hint).then((r) => setText(r.text), (e) => setError(e.message)).finally(() => setBusy(false))
   }
-  const start = () => { setOpen(true); if (!text) draft() }
+  const start = () => { setOpen(true); if (!text && !busy) draft() }
   const send = async () => {
     setError("")
     setMailFailed(false)
