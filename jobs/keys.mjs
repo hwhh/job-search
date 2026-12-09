@@ -2,7 +2,7 @@
 // link.mjs, mail.mjs and scan.mjs.
 const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh)\.?$/i
 
-// Same shape as research.mjs's slug, after dropping a legal suffix: "Stripe, Inc." and "Stripe" -> "stripe".
+// Same shape as brief.mjs's slug, after dropping a legal suffix: "Stripe, Inc." and "Stripe" -> "stripe".
 export const companyKey = (name) => (name ?? "").trim().replace(LEGAL, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 export const titleKey = (t) => (t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 // "Palantir" and "Palantir Technologies" are one company: equal keys, or one is the other plus more words.

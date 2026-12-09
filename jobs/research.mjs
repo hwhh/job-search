@@ -1,13 +1,13 @@
 // Researches a company and its interview process with the configured research model and web search.
 // Writes research/<company-slug>. Usage: node jobs/research.mjs [company ...]
 // With no args (the timer): companies you're interviewing with (recruiter screen onwards) whose brief is
-// missing or stale. Anything else is researched on demand from the role window.
+// missing or stale. The server runs it for one company when a card moves past Applied; anything else is
+// researched on demand from the role window.
 import * as db from "../server/db.mjs"
+import { INTERVIEWING, briefDue, slug } from "./brief.mjs"
 import { askJson, config, modelName } from "./llm.mjs"
 
 export const TOPICS = ["arrays-hashing", "two-pointers", "sliding-window", "stack", "binary-search", "linked-list", "trees", "tries", "heap", "backtracking", "graphs", "dp", "intervals", "greedy", "bit-math", "practical-coding", "concurrency", "system-design", "infra-design", "ai-systems", "behavioral"]
-
-export const slug = (company) => company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 
 const place = config.profile.places[0] || "the US"
 const prompt = (company, title) => `You are researching the software engineering interview process at ${company} for a "${title || "Senior Software Engineer"}" role in ${place}, for a candidate preparing to interview.
@@ -47,15 +47,10 @@ async function researchOne(company, title) {
 }
 
 const asked = process.argv.slice(2)
-const ACTIVE = ["screen", "loop", "final", "offer"]
 const roles = db.all("roles")
 const titles = new Map(roles.map((r) => [r.company, r.title]))
-const interviewing = [...new Set(roles.filter((r) => ACTIVE.includes(r.stage)).map((r) => r.company))]
-const stale = (c) => {
-  const r = db.get("research", slug(c))
-  return !r || Date.now() - r.researchedAt > config.research.refreshDays * 864e5
-}
-const todo = asked.length ? asked : interviewing.filter(stale).slice(0, config.research.maxPerRun)
+const interviewing = [...new Set(roles.filter((r) => INTERVIEWING.includes(r.stage)).map((r) => r.company))]
+const todo = asked.length ? asked : interviewing.filter((c) => briefDue(c, config.research.refreshDays)).slice(0, config.research.maxPerRun)
 
 for (const company of todo) {
   try {
