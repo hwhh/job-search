@@ -233,11 +233,15 @@ test("a batch that leaves an email out is a warning naming it", () => {
   assert.match(r.stderr, /warning: no answer for silent/)
 })
 
-test("an alert whose entry is not a job object is left to retry", () => {
+test("alert entries that are not jobs are dropped and the alert still completes", () => {
   const { put, rows, runFails } = workspace()
-  put("emails", "alert", mail("Alert with an entry that is a list"))
+  put("emails", "list", mail("Alert with an entry that is a list", { received: "2026-12-01T00:00:00.000Z" }))
+  put("emails", "mixed", mail("Alert with one job and one without a url", { received: "2026-12-01T00:01:00.000Z" }))
   assert.equal(runFails("parse").status, 0)
-  assert.deepEqual([rows("emails")[0].status, rows("emails")[0].v], ["unparsed", undefined])
+  const e = byId(rows("emails"))
+  assert.deepEqual([e.list.v, e.list.type, e.mixed.v, e.mixed.jobsAdded], [2, "job_alert", 2, 1])
+  assert.equal(rows("suggestions").length, 1, "only the entry with a title and url")
+  assert.equal(runFails("parse", "--check").status, 0, "nothing is left to retry")
 })
 
 test("a model command that cannot start (missing or not executable) fails parse", () => {

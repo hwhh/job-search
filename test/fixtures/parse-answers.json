@@ -439,5 +439,25 @@
   "sender_type": "in-house",
   "opportunities": [],
   "reschedule": true
+ },
+ "Alert with one job and one without a url": {
+  "type": "job_alert",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Jobs.",
+  "jobs": [
+   {
+    "title": "Senior Software Engineer",
+    "company": "Larkspur Labs",
+    "location": "New York",
+    "url": "https://www.linkedin.example/jobs/view/1111111"
+   },
+   {
+    "title": "Hiring now",
+    "company": "Quill Works"
+   }
+  ]
  }
 }

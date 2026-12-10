@@ -88,8 +88,10 @@ function settleDate(date, e, summary, reschedule) {
   return dayKey(day)
 }
 
-// An alert's jobs must be a list of objects with a text title and url.
-const validJobs = (jobs) => jobs == null || (Array.isArray(jobs) && jobs.every((j) => j && typeof j === "object" && !Array.isArray(j) && typeof j.title === "string" && typeof j.url === "string" && ["company", "location"].every((k) => j[k] == null || typeof j[k] === "string")))
+// An alert's jobs: the entries that are objects with a text title and url (digests often link no single job). Anything
+// that is not a list is malformed: null here, so the email is left to retry.
+const jobList = (jobs) => jobs == null ? [] : !Array.isArray(jobs) ? null
+  : jobs.filter((j) => j && typeof j === "object" && !Array.isArray(j) && typeof j.title === "string" && typeof j.url === "string" && ["company", "location"].every((k) => j[k] == null || typeof j[k] === "string"))
 
 // Before v2 a user's "Done" was status done on mail link.mjs had not folded; from here that is dismissed.
 const legacyDone = (e) => e.status === "done" && !e.foldedInto && !e.backfill && !["job_alert", "other"].includes(e.type) && !(e.type === "application_received" && e.roleId)
@@ -130,7 +132,8 @@ for (let i = 0; i < pending.length; i += BATCH) {
       console.error(`parse: warning: ${e.id}: unknown type ${JSON.stringify(r.type)}, left as it was`)
       continue
     }
-    if (r.type === "job_alert" && !validJobs(r.jobs)) {
+    const jobs = r.type === "job_alert" ? jobList(r.jobs) : []
+    if (!jobs) {
       console.error(`parse: warning: ${e.id}: malformed jobs list, left to retry`)
       continue
     }
@@ -138,7 +141,7 @@ for (let i = 0; i < pending.length; i += BATCH) {
     const summary = clamp(r.summary, 200) ?? ""
     // Alert roles are added once per alert; mail that was not an alert before counts as a new one (the id dedupes).
     const alert = type === "job_alert" && (e.type !== "job_alert" || e.jobsAdded === undefined)
-    const added = alert ? addAlertJobs(r.jobs, e.received) : 0
+    const added = alert ? addAlertJobs(jobs, e.received) : 0
     roles += added
     db.patch("emails", e.id, {
       ...(e.status === "unparsed" ? { status: HIDDEN.has(type) || e.backfill ? "done" : "new" } : {}),
