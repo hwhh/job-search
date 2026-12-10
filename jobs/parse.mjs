@@ -13,7 +13,9 @@ const BATCH = 8
 const sponsors = new Map(config.companies.map((c) => [c.name.toLowerCase(), c.sponsor]))
 const { roles: seeking, places } = config.profile
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-const weekday = (iso) => DAYS[new Date(`${iso.slice(0, 10)}T00:00Z`).getUTCDay()]
+// Local days, as graph.mjs reads them: an evening email in New York is already tomorrow in UTC.
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+const weekday = (iso) => DAYS[new Date(iso).getDay()]
 
 const prompt = (emails) => `Classify each job-search email below for a job seeker looking for ${seeking || "software engineering roles"}${places.length ? ` in ${places[0]}` : ""}. Reply with ONLY a JSON array, one object per email, in the same order:
 {"id": "<the email id>", "type": one of ${[...TYPES, "job_alert"].map((t) => `"${t}"`).join(", ")}, "company": "hiring company or null", "role": "job title or null", "date": "YYYY-MM-DD of any interview, deadline or event mentioned, else null", "time": "HH:MM, 24 hour, of that event exactly as written in the email, else null", "summary": "one plain sentence, max 140 characters, saying what happened and what (if anything) to do", "sender_type": "in-house if the sender works for the hiring company or its job site, agency if they recruit for other companies, else null", "opportunities": [each role a recruiter pitches: {"company": "hiring company, or null when undisclosed", "client_hint": "what the email says about an undisclosed client, else empty", "role": "job title"}], "jobs": [only for job_alert: {"title": "...", "company": "...", "location": "...", "url": "https://... job link exactly as written in the email"}]}
@@ -61,15 +63,17 @@ function settleType(e, type) {
   return type
 }
 // A subject or summary that names a weekday ("Thu 10:00am") fixes a date on another weekday: the next such weekday on
-// or after the day the email arrived.
+// or after the local day the email arrived.
 function settleDate(date, e, summary) {
   const name = [e.subject, summary].map((t) => t?.match(WEEKDAY)?.[1]).find(Boolean)
-  const from = new Date(`${(e.received ?? "").slice(0, 10)}T00:00Z`)
-  if (!date || !name || Number.isNaN(from.getTime())) return date
+  const received = new Date(e.received)
+  if (!date || !name || Number.isNaN(received.getTime())) return date
   const want = DAYS.findIndex((d) => d.toLowerCase() === name.toLowerCase())
-  if (new Date(`${date}T00:00Z`).getUTCDay() === want) return date
-  from.setUTCDate(from.getUTCDate() + ((want - from.getUTCDay() + 7) % 7))
-  return from.toISOString().slice(0, 10)
+  const [y, m, d] = date.split("-").map(Number)
+  if (new Date(y, m - 1, d).getDay() === want) return date
+  const day = new Date(received.getFullYear(), received.getMonth(), received.getDate())
+  day.setDate(day.getDate() + ((want - day.getDay() + 7) % 7))
+  return dayKey(day)
 }
 
 // Before v2 a user's "Done" was status done on mail link.mjs had not folded; from here that is dismissed.
