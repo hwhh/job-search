@@ -1,10 +1,11 @@
 // Reads job email from the Mac Mail app for mail.mjs (JavaScript for Automation; run by osascript).
 // Mail already holds every account you added (Outlook, Gmail, iCloud…), so no sign-in is needed here.
-// Argument: JSON {since, sender, subject, sentSubject, sentIntro, webmail, skip, known}. Prints JSON {mine, messages, sent, errors} on stdout.
-// Headers are read a folder at a time in bulk (one Mail request per field, not per message: Mail answers each
-// request slowly), and bodies only for mail whose sender or subject looks like a job, or whose sender is in
-// `known` (addresses and domains of people already in your job mail).
-// Sent folders are read first, headers only (To and Cc addresses, subject, date; never bodies): all mail you sent tells mail.mjs
+// Argument: JSON {since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have}. Prints JSON {mine, messages, sent, errors} on stdout.
+// Mail answers one request at a time and freezes while it does, so every read is in bulk (one request per field for a
+// whole folder, never one per message) and as small as it can be: other folders from `since` (mail.mjs's last sync),
+// headers only for mail it already stored (`have`: Message-IDs and sender|date|subject, as a copy can lack the ID), and a body only for new mail whose sender or subject
+// looks like a job, or whose sender is in `known` (addresses and domains of people already in your job mail).
+// Sent folders are read first, over `sentSince` (the whole lookback), headers only (To and Cc addresses, subject, date; never bodies): all mail you sent tells mail.mjs
 // what you replied to, and the people you sent mail with a clearly job subject (sentSubject), or a call/intro
 // subject (sentIntro) to a non-webmail address, count as known for the rest of the run, and the titles of invites you accepted pick out those invites' mail (mail.mjs decides which of them to keep).
 const SENT = /^(sent|sent items|sent mail|sent messages)$/i
@@ -14,20 +15,42 @@ const title = (s) => (s ?? "").toLowerCase().replace(/^\s*((re|fwd?|fw|aw)\s*:\s
   .replace(/^((updated )?invitation( with note)?|new event|accepted|declined|canceled|cancelled)( event)?( with note)?:\s*/, "").trim()
 
 function run(argv) {
-  const { since, sender, subject, sentSubject, sentIntro, webmail, skip, known } = JSON.parse(argv[0])
-  const after = new Date(since), jobSender = new RegExp(sender, "i"), jobSubject = new RegExp(subject, "i"), sentJob = new RegExp(sentSubject, "i"), intro = new RegExp(sentIntro, "i"), webmailDomain = new RegExp(webmail, "i"), skipped = new Set(skip)
-  const knownSet = new Set(known.map((k) => k.toLowerCase()))
+  const { since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have } = JSON.parse(argv[0])
+  const jobSender = new RegExp(sender, "i"), jobSubject = new RegExp(subject, "i"), sentJob = new RegExp(sentSubject, "i"), intro = new RegExp(sentIntro, "i"), webmailDomain = new RegExp(webmail, "i"), skipped = new Set(skip)
+  const knownSet = new Set(known.map((k) => k.toLowerCase())), stored = new Set(have)
   const address = (s) => ((s.match(/<([^>]+)>/) ?? [])[1] ?? s).trim().toLowerCase()
   const isKnown = (s) => { const a = address(s); return knownSet.has(a) || knownSet.has(a.split("@")[1]) }
   const Mail = Application("Mail")
   const mine = [], messages = [], sent = [], errors = [], acceptedTitles = new Set()
   const accounts = Mail.accounts().filter((a) => a.enabled())
   const boxes = accounts.flatMap((account) => account.mailboxes().map((box) => ({ account, box, name: box.name().trim() })))
+  const sentBoxes = boxes.filter((b) => SENT.test(b.name)), inBoxes = boxes.filter((b) => !SENT.test(b.name) && !skipped.has(b.name))
   const label = (b) => `${b.account.name()}/${b.name}`
 
-  // Runs read(from, to) over the whole window. Mail gives up on one request after 2 minutes, and searching a huge
+  // Dates cross to Mail and back as local clock time, each side reading them in its own time zone. When the two
+  // differ (the Mac's zone changed while Mail kept running, or TZ is set) every date is off by the difference, so it
+  // is measured from one message's top Received header (a true instant) against Mail's date for it, and taken off
+  // every date both ways. Daylight saving moves the difference by date, so it is measured on the newest mail (each
+  // folder lists its newest first), the dates a sync reads. Zones are whole quarter hours; anything else is clock
+  // noise and means no shift.
+  const measureSkew = () => {
+    const newest = inBoxes.filter((b) => b.box.messages.length).map((b) => b.box.messages.at(0))
+      .map((m) => ({ m, at: m.dateReceived() })).sort((x, y) => y.at - x.at)
+    for (const { m, at } of newest.slice(0, 3)) {
+      const stamp = ((m.allHeaders() ?? "").match(/^Received:[^;]*;\s*([^\r\n]+)/im) ?? [])[1]
+      if (!stamp) continue
+      const diff = at.getTime() - Date.parse(stamp.replace(/\s*\(.*\)\s*$/, ""))
+      const zone = Math.round(diff / 9e5) * 9e5
+      return Math.abs(diff - zone) < 120e3 ? zone : 0
+    }
+    return 0
+  }
+  const skew = measureSkew()
+  const toMail = (iso) => new Date(Date.parse(iso) + skew), fromMail = (d) => new Date(d.getTime() - skew).toISOString()
+
+  // Runs read(from, to) over [after, now]. Mail gives up on one request after 2 minutes, and searching a huge
   // folder (Gmail's All Mail) takes longer over a year, so on a timeout it goes a month at a time instead.
-  const sweep = (b, read) => {
+  const sweep = (b, after, read) => {
     const now = new Date(Date.now() + 864e5)
     try {
       read(after, now)
@@ -40,43 +63,44 @@ function run(argv) {
     }
   }
   const between = (box, from, to) => box.messages.whose({ _and: [{ dateReceived: { _greaterThan: from } }, { dateReceived: { _lessThan: to } }] })
-  // Each bulk read re-runs the search, so mail arriving mid-read could shift positions: ids are read alongside the
-  // fields that pick a message, and a message is used only when its own id still matches; a mismatch waits for
-  // the next sync.
+  // Each bulk read re-runs the search, so mail arriving or leaving mid-read shifts positions: a folder whose lists
+  // differ in length waits for the next sync, and a body is read only from a message whose own id still matches.
   const changed = (b) => (errors.push(`${label(b)}: changed while reading, picked up next sync`), false)
   const steady = (b, ...lists) => lists.every((l) => l.length === lists[0].length) || changed(b)
-  const unchanged = (b, q, ids) => q.messageId().every((id, i) => id === ids[i]) || changed(b)
   const same = (b, ref, id) => ref.messageId() === id || changed(b)
 
   for (const account of accounts) mine.push(...account.emailAddresses())
-  for (const b of boxes.filter((b) => SENT.test(b.name))) {
-    sweep(b, (from, to) => {
-      const q = between(b.box, from, to), ids = q.messageId(), subjects = q.subject()
-      if (!ids.length) return
+  for (const b of sentBoxes) {
+    sweep(b, toMail(sentSince), (from, to) => {
+      const q = between(b.box, from, to), subjects = q.subject()
+      if (!subjects.length) return
       // A Sent copy's received date can be later than when it went out; reply checks need the send time.
-      const refs = q(), dates = q.dateReceived(), sentAt = q.dateSent()
-      if (!steady(b, ids, subjects, refs, dates, sentAt) || !unchanged(b, q, ids)) return
-      for (let i = 0; i < ids.length; i++) {
-        if (!same(b, refs[i], ids[i])) continue
-        const to = [...refs[i].toRecipients.address(), ...refs[i].ccRecipients.address()].map((a) => a.toLowerCase())
-        for (const a of to) if (sentJob.test(subjects[i] ?? "") || (intro.test(subjects[i] ?? "") && !webmailDomain.test(a.split("@")[1] ?? ""))) knownSet.add(a)
+      const dates = q.dateReceived(), sentAt = q.dateSent(), toList = q.toRecipients.address(), ccList = q.ccRecipients.address()
+      if (!steady(b, subjects, dates, sentAt, toList, ccList)) return
+      for (let i = 0; i < subjects.length; i++) {
+        const rcpt = [...toList[i], ...ccList[i]].map((a) => a.toLowerCase())
+        for (const a of rcpt) if (sentJob.test(subjects[i] ?? "") || (intro.test(subjects[i] ?? "") && !webmailDomain.test(a.split("@")[1] ?? ""))) knownSet.add(a)
         if (ACCEPTED.test(subjects[i] ?? "")) acceptedTitles.add(title(subjects[i]))
-        sent.push({ to, subject: subjects[i], at: (sentAt[i] ?? dates[i]).toISOString() })
+        sent.push({ to: rcpt, subject: subjects[i], at: fromMail(sentAt[i] ?? dates[i]) })
       }
     })
   }
-  for (const b of boxes.filter((b) => !SENT.test(b.name) && !skipped.has(b.name))) {
-    sweep(b, (from, to) => {
+  for (const b of inBoxes) {
+    sweep(b, toMail(since), (from, to) => {
       const q = between(b.box, from, to), ids = q.messageId(), senders = q.sender(), subjects = q.subject()
       const hits = senders.map((s, i) => i).filter((i) => jobSender.test(senders[i]) || jobSubject.test(subjects[i] ?? "") || isKnown(senders[i]) || acceptedTitles.has(title(subjects[i])))
       if (!hits.length) return
-      const refs = q(), dates = q.dateReceived(), replied = q.wasRepliedTo()
-      if (!steady(b, ids, senders, subjects, refs, dates, replied) || !unchanged(b, q, ids)) return
+      const dates = q.dateReceived(), replied = q.wasRepliedTo()
+      if (!steady(b, ids, senders, subjects, dates, replied)) return
+      const isNew = (i) => !stored.has(ids[i] || `${address(senders[i])}|${fromMail(dates[i])}|${subjects[i] ?? ""}`)
+      const refs = hits.some(isNew) ? q() : ids
+      if (!steady(b, ids, refs)) return
       for (const i of hits) {
-        if (!same(b, refs[i], ids[i])) continue
+        const fresh = isNew(i)
+        if (fresh && !same(b, refs[i], ids[i])) continue
         messages.push({
-          account: b.account.name(), mailbox: b.name, from: senders[i], subject: subjects[i] ?? "", received: dates[i].toISOString(),
-          messageId: ids[i] ?? "", replied: !!replied[i], content: (refs[i].content() ?? "").slice(0, 8000),
+          account: b.account.name(), mailbox: b.name, from: senders[i], subject: subjects[i] ?? "", received: fromMail(dates[i]),
+          messageId: ids[i] ?? "", replied: !!replied[i], ...(fresh ? { content: (refs[i].content() ?? "").slice(0, 8000) } : {}),
         })
       }
     })

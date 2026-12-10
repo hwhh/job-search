@@ -1,6 +1,7 @@
 // Mail bridge over the Mac Mail app (read-only): pulls job-related emails from every account and folder
 // you have in Mail into "emails". Parsing happens in parse.mjs. No Microsoft or Google sign-in needed.
-//   node jobs/mail.mjs                   sync the last mail.lookbackDays (used by the scheduler)
+//   node jobs/mail.mjs                   sync mail since the last sync, less a day; the first sync reads mail.lookbackDays
+//                                        (used by the scheduler; Sent folders are always read over mail.lookbackDays)
 //   node jobs/mail.mjs backfill [days]   one-off sweep of the last [days] (default 365); `npm run mail:backfill`
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -11,6 +12,9 @@ import { config } from "./llm.mjs"
 
 const { lookbackDays, reader, skipMailboxes, backfillOnlyMailboxes } = config.mail
 const ROOT = new URL("..", import.meta.url).pathname
+// Each sync starts a day before the last one did: mail that arrived mid-read, or that a time zone change shifted, is
+// still caught. It costs little, as mail already stored is matched by header and its body never re-read.
+const OVERLAP = 864e5
 
 // Job mail: ATS, LinkedIn, Paraform, Google group-calendar and booking-tool senders, a subject that reads like hiring, a calendar invite from a
 // work address (personal invites from webmail stay out), or a sender already in your job mail (knownContacts).
@@ -52,18 +56,25 @@ function knownContacts() {
 
 // Gmail's "All Mail" is the only home of archived Gmail, but Mail takes minutes to search it, so only the
 // one-off backfill reads it (backfillOnlyMailboxes); copies in other folders share a key and are stored once.
-async function readMail(days, backfill, known) {
-  const since = new Date(Date.now() - days * 864e5).toISOString()
+async function readMail(since, sentSince, backfill, known, have) {
   const skip = backfill ? skipMailboxes : [...skipMailboxes, ...backfillOnlyMailboxes]
-  const arg = JSON.stringify({ since, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: `${SENT_JOB.source}|${ACCEPTED.source}`, sentIntro: SENT_INTRO.source, webmail: WEBMAIL.source, skip, known: [...known] })
+  const arg = JSON.stringify({ since, sentSince, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: `${SENT_JOB.source}|${ACCEPTED.source}`, sentIntro: SENT_INTRO.source, webmail: WEBMAIL.source, skip, known: [...known], have })
   const [cmd, ...args] = reader
   const { stdout } = await promisify(execFile)(cmd, [...args, arg], { cwd: ROOT, maxBuffer: 256 * 2 ** 20, timeout: 60 * 60_000 })
-  return { since, ...JSON.parse(stdout) }
+  return JSON.parse(stdout)
 }
 
 async function syncMail(days, backfill) {
   const known = knownContacts()
-  const { since, mine, messages, sent, errors } = await readMail(days, backfill, known)
+  const started = new Date(), last = db.get("meta", "mail")?.cursor
+  const sentSince = new Date(started - days * 864e5).toISOString()
+  const since = backfill || !last ? sentSince : new Date(Math.max(Date.parse(sentSince), Date.parse(last) - OVERLAP)).toISOString()
+  // Mail already stored is matched by Message-ID whatever its date says. The reader skips the body of stored mail:
+  // `have` lists recent mail by Message-ID and by sender|date|subject, as a copy in another folder can lack the ID.
+  const emails = db.all("emails"), byMessageId = new Map(emails.filter((e) => e.messageId).map((e) => [e.messageId, e]))
+  const recent = new Date(Date.parse(since) - OVERLAP).toISOString()
+  const have = emails.filter((e) => e.received >= recent).flatMap((e) => [e.messageId, `${e.from}|${e.received}|${e.subject}`].filter(Boolean))
+  const { mine, messages, sent, errors } = await readMail(since, sentSince, backfill, known, have)
   for (const s of sent) for (const a of s.to) if (SENT_JOB.test(s.subject) || (SENT_INTRO.test(s.subject) && !WEBMAIL.test(domainOf(a)))) known.add(a)
   // Your sent "Accepted: <title>" replies; each goes to the event's organizer.
   const accepts = sent.filter((s) => ACCEPTED.test(topic(s.subject)))
@@ -85,9 +96,10 @@ async function syncMail(days, backfill) {
   for (const m of messages) {
     const { from, fromName } = parseSender(m.from ?? "")
     if (own.has(from) || m.received < since || !isJob(from, m.subject)) continue
-    // Mail's own ids change when mail moves, so sender + time + subject is the key: one email in two folders,
-    // or moved to Deleted Items later, is stored once.
-    const id = createHash("sha1").update(`${from}|${m.received}|${m.subject}`).digest("hex").slice(0, 24)
+    // One email in two folders, moved to Deleted Items later, or read again after a time zone change, is stored once:
+    // it is matched by its Message-ID. Mail with none falls back to sender + time + subject, the key every row
+    // was stored under before (rows keep their ids, so cards, links and dismissals stay put).
+    const id = byMessageId.get(m.messageId)?.id ?? createHash("sha1").update(`${from}|${m.received}|${m.subject}`).digest("hex").slice(0, 24)
     const replied = !!m.replied || answered(from, m.subject, m.received)
     const stored = db.get("emails", id)
     if (stored) {
@@ -100,14 +112,19 @@ async function syncMail(days, backfill) {
       mailbox: `${m.account}/${m.mailbox}`, messageId: m.messageId ?? "", replied, status: "unparsed",
       ...(Date.parse(m.received) < cutoff ? { backfill: true } : {}),
     })
+    if (m.messageId) byMessageId.set(m.messageId, { id })
     added++
   }
-  return { scanned: messages.length, added, errors }
+  // Mail stored by an earlier sync is no longer read, but a reply you sent it since still counts.
+  for (const e of db.all("emails")) if (!e.replied && e.received >= sentSince && answered(e.from, e.subject, e.received)) db.patch("emails", e.id, { replied: true })
+  // The next sync starts here; after a folder failed it starts where this one did, so that folder is read again.
+  const bodies = messages.filter((m) => m.content !== undefined).length
+  return { since, scanned: messages.length, bodies, added, errors, cursor: errors.length ? last : started.toISOString() }
 }
 
 const backfill = process.argv[2] === "backfill"
 const days = backfill ? Number(process.argv[3] ?? 365) : lookbackDays
 if (!(days > 0)) throw new Error("mail: days must be a positive number")
-const mail = await syncMail(days, backfill)
+const { since, ...mail } = await syncMail(days, backfill)
 if (!backfill) db.set("meta", "mail", { syncedAt: new Date().toISOString(), ...mail })
-console.log(`mail${backfill ? " backfill" : ""}: ${mail.scanned} job-looking emails in the last ${days} days, ${mail.added} new${mail.errors.length ? `; skipped: ${mail.errors.join("; ")}` : ""}`)
+console.log(`mail${backfill ? " backfill" : ""}: ${mail.scanned} job-looking emails since ${since}, ${mail.bodies} bodies read, ${mail.added} new${mail.errors.length ? `; skipped: ${mail.errors.join("; ")}` : ""}`)

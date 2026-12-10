@@ -1,0 +1,29 @@
+[
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Robin Hale <robin@talentbridge.example>",
+    "subject": "Staff Engineer interview",
+    "messageId": "interview-1@talentbridge.example",
+    "minutesAgo": 600,
+    "content": "Hi Alex, are you free Thursday for a first interview?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Deleted Items",
+    "from": "Robin Hale <robin@talentbridge.example>",
+    "subject": "Staff Engineer interview",
+    "messageId": "interview-1@talentbridge.example",
+    "minutesAgo": 600,
+    "content": "Hi Alex, are you free Thursday for a first interview?"
+  },
+  {
+    "account": "iCloud",
+    "mailbox": "INBOX",
+    "from": "Careers <careers@larkworks.example>",
+    "subject": "Your application to Larkworks",
+    "messageId": "",
+    "minutesAgo": 300,
+    "content": "Thanks for applying to the Platform Engineer role."
+  }
+]
