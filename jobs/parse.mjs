@@ -64,15 +64,13 @@ function settleType(e, type) {
   if (LINKEDIN.test(e.from) && LINKEDIN_MESSAGE.test(e.subject ?? "") && (type === "not_job" || type === "lead")) return "recruiter_message"
   return type
 }
-// The event's instant, as the model gives it with an explicit UTC offset ("2026-12-17T10:00-05:00"): the stored date is
-// that instant's local day and time its local HH:MM, so the dashboard and Calendar agree. Anything else keeps the
-// model's date and has no time.
+// The event's instant, as the model gives it with an explicit UTC offset ("2026-12-17T10:00-05:00"), stored as a UTC
+// ISO string in `at`; readers derive the local day and time from it, so moving time zones moves nothing stored. `date`
+// is its local day now, and the model's own date when there is no valid instant.
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/
 function settleAt(at, date) {
-  const t = typeof at === "string" && AT.test(at) ? Date.parse(at) : NaN
-  if (Number.isNaN(t)) return { date, time: null }
-  const d = new Date(t)
-  return { date: dayKey(d), time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` }
+  const t = typeof at === "string" && AT.test(at) && realDay(at.slice(0, 10)) ? Date.parse(at) : NaN
+  return Number.isNaN(t) ? { date, at: null } : { date: dayKey(new Date(t)), at: new Date(t).toISOString() }
 }
 
 // An alert's jobs: the entries that are objects with a text title and url (digests often link no single job). Anything

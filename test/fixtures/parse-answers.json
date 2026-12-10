@@ -338,5 +338,15 @@
   "sender_type": "in-house",
   "opportunities": [],
   "at": "2026-12-17T20:00:00-08:00"
+ },
+ "Call on a day that does not exist": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-18",
+  "summary": "Call.",
+  "sender_type": "in-house",
+  "opportunities": [],
+  "at": "2027-02-29T10:00:00-05:00"
  }
 }

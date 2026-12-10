@@ -44,7 +44,7 @@ export type LoadState = "loading" | "ready" | "error"
 
 export type EmailType = "job_alert" | "lead" | "application" | "interview_request" | "interview_booked" | "interview_cancelled" | "assessment" | "rejection" | "offer" | "recruiter_message" | "not_job"
 export type Opportunity = { company: string | null; client_hint: string; role: string }
-export type Email = { id: string; subject: string; from: string; fromName: string; received: string; status: "unparsed" | "new" | "done"; type?: EmailType; company?: string | null; role?: string | null; date?: string | null; time?: string | null; v?: number; sender_type?: "in-house" | "agency" | null; opportunities?: Opportunity[]; summary?: string; roleId?: string; thread?: string; foldedInto?: string; dismissed?: boolean
+export type Email = { id: string; subject: string; from: string; fromName: string; received: string; status: "unparsed" | "new" | "done"; type?: EmailType; company?: string | null; role?: string | null; date?: string | null; at?: string | null; v?: number; sender_type?: "in-house" | "agency" | null; opportunities?: Opportunity[]; summary?: string; roleId?: string; thread?: string; foldedInto?: string; dismissed?: boolean
   // Written by jobs/mail.mjs and jobs/link.mjs: the text, Mail's message id (for Open in Mail), whether you replied,
   // and whether a later "Canceled:" email cancelled this booking.
   body?: string; messageId?: string; replied?: boolean; cancelled?: boolean }

@@ -17,7 +17,8 @@ export function workspace(mailFile = "mail-messages.json", env = {}) {
   writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs"), mailFile], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
   const db = new DatabaseSync(join(dir, "jobs.db"))
   db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
-  const run = (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, ...env, JOB_SEARCH_DATA: dir }, stdio: "pipe" })
+  const runWith = (more, job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, ...env, ...more, JOB_SEARCH_DATA: dir }, stdio: "pipe" })
+  const run = (job, ...args) => runWith({}, job, ...args)
   return {
     dir,
     put: (collection, id, data) => db.prepare("INSERT OR REPLACE INTO docs VALUES (?, ?, ?, 0)").run(collection, id, JSON.stringify(data)),
@@ -26,6 +27,8 @@ export function workspace(mailFile = "mail-messages.json", env = {}) {
     // What any write would move: the doc count and the newest write time.
     stamp: () => db.prepare("SELECT COUNT(*) AS n, MAX(updated) AS max FROM docs").get(),
     run,
+    // Run a job under other environment variables, such as another time zone.
+    runWith,
     // The job's exit code and stderr, whether or not it fails.
     runFails: (job, ...args) => {
       const r = spawnSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, ...env, JOB_SEARCH_DATA: dir }, encoding: "utf8" })

@@ -21,7 +21,7 @@ const TYPE_STATUS = { lead: "lead", recruiter_message: "lead", application: "app
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
 // Model output can be any JSON: a field that should be text and isn't counts as absent.
-const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "time", "title", "calendar"]
+const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "at", "title", "calendar"]
 const clean = (doc) => Object.fromEntries(Object.entries(doc).filter(([k, v]) => !TEXT.includes(k) || typeof v === "string"))
 const time = (s) => (typeof s === "string" ? Date.parse(s) : NaN)
 const iso = (t) => new Date(t).toISOString()
@@ -191,9 +191,18 @@ function upcoming(roles, emails, events, now) {
   return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
 }
 
+// An email's event day and time are read in the local zone from its stored instant (`at`), so they follow the user's
+// zone; without one the parsed `date` stands and there is no time.
+function withLocalWhen(e) {
+  const t = time(e.at)
+  if (Number.isNaN(t)) return e
+  const d = new Date(t)
+  return { ...e, date: dayKey(t), time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` }
+}
+
 export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.now()) {
   // Mail with no readable received time is skipped everywhere.
-  const mail = emails.map(clean).filter((e) => !Number.isNaN(time(e.received)))
+  const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, booked] = [roles.map(clean), events.map(clean)]
   return { version: 1, now: iso(now), ...replies(mail, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
 }

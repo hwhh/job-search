@@ -45,7 +45,7 @@ test("parse re-classifies v1 mail once into the new enum and touches nothing els
   }
   assert.deepEqual(Object.values(after).filter((e) => e.dismissed).map((e) => e.id), ["m3", "m7"], "only the user's legacy Done becomes dismissed, and an earlier dismissal stays")
   assert.deepEqual([after.m1.type, after.m2.type, after.m3.type, after.m4.type, after.m9.type], ["lead", "not_job", "interview_booked", "application", "job_alert"])
-  assert.deepEqual([after.m1.sender_type, after.m1.opportunities.length, after.m3.time, after.m3.date], ["agency", 2, "14:30", "2026-12-18"])
+  assert.deepEqual([after.m1.sender_type, after.m1.opportunities.length, after.m3.at, after.m3.date], ["agency", 2, "2026-12-18T14:30:00.000Z", "2026-12-18"])
 
   put("emails", "m8", { ...after.m8, v: 2 }) // classified by hand: the restart check is clean, and a second run asks nothing
   const asked = calls(dir)
@@ -98,7 +98,7 @@ test("bad model output is nulled, clamped or left unwritten, never stored", () =
   const run = runFails("parse")
   assert.equal(run.status, 0)
   const e = byId(rows("emails"))
-  assert.deepEqual([e.bad.time, e.bad.date, e.bad.sender_type, e.words.time], [null, null, null, null], "'25:61', '2026-13-45', an unknown sender_type and '3pm'")
+  assert.deepEqual([e.bad.at, e.bad.date, e.bad.sender_type, e.words.at], [null, null, null, null], "'25:61', '2026-13-45', an unknown sender_type and '3pm'")
   assert.equal(e.bad.company.length, 120, "a 5000-character company is clamped")
   assert.equal(e.bad.opportunities.length, 10, "opportunities are capped, junk entries dropped")
   assert.ok(e.bad.opportunities.every((o) => (o.company ?? "").length <= 120 && o.role.length <= 160 && typeof o.client_hint === "string"))
@@ -176,9 +176,26 @@ test("the event's instant is stored as the local day and time, whatever zone the
   put("emails", "moved", mail("Thursday interview moved")) // no time given: the model's date stands
   run("parse")
   const e = byId(rows("emails"))
-  assert.deepEqual([e.et.date, e.et.time], ["2026-12-17", "15:00"])
-  assert.deepEqual([e.pt.date, e.pt.time], ["2026-12-18", "04:00"])
-  assert.deepEqual([e.moved.date, e.moved.time, e.moved.reschedule, e.et.reschedule], ["2026-12-18", null, true, false], "reschedule is stored as a boolean")
+  assert.deepEqual([e.et.date, e.et.at], ["2026-12-17", "2026-12-17T15:00:00.000Z"])
+  assert.deepEqual([e.pt.date, e.pt.at], ["2026-12-18", "2026-12-18T04:00:00.000Z"])
+  assert.deepEqual([e.moved.date, e.moved.at, e.moved.reschedule, e.et.reschedule], ["2026-12-18", null, true, false], "reschedule is stored as a boolean")
+})
+
+test("an instant on a day that does not exist keeps the model's date and gives no time", () => {
+  const { put, rows, run } = workspace()
+  put("emails", "feb", mail("Call on a day that does not exist"))
+  run("parse")
+  assert.deepEqual([rows("emails")[0].date, rows("emails")[0].at], ["2026-12-18", null])
+})
+
+test("the stored instant follows the user's time zone: parsed in London, graphed in Los Angeles, it is its Calendar copy's day and shows once", () => {
+  const { put, run, runWith } = workspace("mail-messages.json", { TZ: "Europe/London" })
+  put("emails", "pt", mail("Call 8pm PT Dec 17", { received: "2026-12-14T10:00:00.000Z", status: "new" })) // 04:00Z on the 18th: the 18th in London, the 17th in Los Angeles
+  run("parse")
+  put("events", "ev", { title: "Quill Works call", start: "2026-12-18T04:00:00.000Z", calendar: "Work", company: "Quill Works" })
+  const upcoming = (tz) => JSON.parse(runWith({ TZ: tz }, "graph", "--json", "--now", "2026-12-15T12:00:00Z")).upcoming
+  assert.deepEqual(upcoming("America/Los_Angeles").map((u) => u.source), ["calendar"], "the email is the Calendar event's day there, so it shows once")
+  assert.deepEqual(upcoming("Europe/London").map((u) => u.source), ["calendar"], "and in London")
 })
 
 test("a Canceled: subject that only says screen share is not an interview cancellation", () => {
