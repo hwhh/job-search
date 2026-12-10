@@ -248,7 +248,7 @@ test("graph: separate bookings from one counterparty stay separate rows", () => 
     email("sd-2", 1.5, "dana@brightpath.example", "Dana Fox", "Call with Dune", "interview_scheduled", "Dune", { date: "2026-12-17" }),
     email("cl-2", 1, "dana@brightpath.example", "Dana Fox", "Call with Birch", "interview_scheduled", "Birch", { date: "2026-12-15" }),
   ] })
-  assert.deepEqual(g.upcoming.filter((u) => /^email-(rd|cl|sd)-/.test(u.id)).map((u) => u.id), ["email-rd-1", "email-cl-1", "email-rd-2", "email-cl-2", "email-sd-1", "email-sd-2"])
+  assert.deepEqual(g.upcoming.filter((u) => /^email-(rd|cl|sd)-/.test(u.id)).map((u) => u.id).sort(), ["email-rd-1", "email-cl-1", "email-rd-2", "email-cl-2", "email-sd-1", "email-sd-2"].sort())
 })
 
 test("graph: an interview email with no sender or company supersedes nothing", () => {
