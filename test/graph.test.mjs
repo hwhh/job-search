@@ -244,3 +244,9 @@ test("graph --counts: integers only, no names, never writes", () => {
   const zero = JSON.parse(empty.run("graph", "--counts"))
   assert.ok(leaves(zero).length > 0 && leaves(zero).every((n) => n === 0))
 })
+
+test("graph: a booking from the same counterparty closes a request that names no company", () => {
+  const request = ["req", 3, "pat@harbor.example", "Pat Kim", "Availability for an interview", "interview_request", null]
+  assert.ok(!replyNames(request, ["book", 1, "pat@harbor.example", "Pat Kim", "Interview booked", "interview_booked", "Quill Works"]).includes("Pat Kim"))
+  assert.ok(replyNames(request, ["other", 1, "lee@elsewhere.example", "Lee Moss", "Interview booked", "interview_booked", "Quill Works"]).includes("Pat Kim"), "another counterparty's booking does not")
+})

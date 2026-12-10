@@ -82,7 +82,7 @@ function replies(emails, now) {
   const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
   const noJob = (x) => !x.roleId && !companyKey(x.company)
   const closed = (a, list) => list.concat(booked.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
-    && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || (noJob(x) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
+    && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
   const job = (a) => a.roleId || companyKey(a.company)
   const answered = (e) => e.replied || e.dismissed
   const reply = [], checkLinkedin = []
