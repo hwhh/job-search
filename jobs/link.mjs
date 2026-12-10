@@ -16,7 +16,7 @@ import * as db from "../server/db.mjs"
 import { CANCEL, SERVICE, companyKey, eventTitle, personName, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
 
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
-const SKIP_TYPES = new Set(["job_alert", "other"])
+const SKIP_TYPES = new Set(["job_alert", "not_job", "interview_cancelled"])
 // One conversation: LinkedIn's own thread id when the email links to it, else the person writing, by name, so a
 // recruiter who writes both on LinkedIn and by email is one conversation; else their address. Mail from a
 // service is its own thread.
@@ -79,23 +79,23 @@ db.transaction(() => {
     const last = list.findLast((e) => /^message replied:/i.test(e.subject ?? ""))
     for (const e of list) if (last && e.received < last.received && !e.replied) { patch(e, { replied: true }); replied++ }
   }
-  // A cancellation (often filed as "other", and often from a booking tool) cancels earlier bookings of its event
+  // A cancellation (typed interview_cancelled, and often from a booking tool) cancels earlier bookings of its event
   // from the same sender's domain.
   for (const c of parsed.filter((e) => CANCEL.test(topic(e.subject)))) {
     for (const e of emails) {
-      if (e.type !== "interview_scheduled" || e.cancelled || e.received >= c.received || domainOf(e) !== domainOf(c) || eventTitle(e.subject) !== eventTitle(c.subject)) continue
+      if (e.type !== "interview_booked" || e.cancelled || e.received >= c.received || domainOf(e) !== domainOf(c) || eventTitle(e.subject) !== eventTitle(c.subject)) continue
       patch(e, { cancelled: true })
       cancelled++
     }
   }
 
   // Only same-kind repeats on one topic about one company fold, so an interview request is never hidden behind a
-  // later "still waiting" reminder, nor one booking or agency pitch behind another. LinkedIn's notices all have
+  // later "still waiting" reminder (a recruiter's message and their pitch are one kind), nor one booking or agency pitch behind another. LinkedIn's notices all have
   // different subjects ("Priya is waiting for your response"), so there the topic is the conversation.
-  const foldKey = (e) => `${e.thread}|${e.type}|${e.roleId ?? ""}|${companyKey(e.company)}|${LINKEDIN.test(e.from) ? "" : topic(e.subject)}`
+  const foldKey = (e) => `${e.thread}|${e.type === "recruiter_message" ? "lead" : e.type}|${e.roleId ?? ""}|${companyKey(e.company)}|${LINKEDIN.test(e.from) ? "" : topic(e.subject)}`
   const newest = new Map()
   for (const e of emails) {
-    if (e.type === "application_received" && e.status === "new" && e.roleId) { patch(e, { status: "done" }); filed++ }
+    if (e.type === "application" && e.status === "new" && e.roleId) { patch(e, { status: "done" }); filed++ }
     const k = foldKey(e)
     if (e.status === "new" && (!newest.has(k) || newest.get(k).received < e.received)) newest.set(k, e)
 

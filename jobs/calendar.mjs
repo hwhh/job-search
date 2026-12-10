@@ -18,7 +18,7 @@ import { config } from "./llm.mjs"
 const { reader, pastDays, aheadDays } = config.calendar
 const ROOT = new URL("..", import.meta.url).pathname
 const INTERVIEW = /interview|phone screen|technical screen|recruiter|hiring manager|onsite|on-site|system design|take-home|(first|second|final|next) round/i
-const NOT_JOB = new Set(["job_alert", "other"])
+const NOT_JOB = new Set(["job_alert", "not_job"])
 const LINKEDIN = /linkedin\.com$/i
 const domainOf = (address) => address.split("@")[1] ?? ""
 const words = (s) => ` ${(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `

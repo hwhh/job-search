@@ -12,8 +12,8 @@ export const sameCompany = (a?: string | null, b?: string | null) => {
 }
 
 export const EMAIL_LABEL: Record<EmailType, string> = {
-  job_alert: "Job alert", application_received: "Applied", rejection: "Rejection", interview_request: "Interview request",
-  interview_scheduled: "Interview booked", assessment: "Assessment", recruiter_outreach: "Recruiter", offer: "Offer", other: "Other",
+  job_alert: "Job alert", lead: "Lead", application: "Applied", interview_request: "Interview request", interview_booked: "Interview booked",
+  interview_cancelled: "Interview cancelled", assessment: "Assessment", rejection: "Rejection", offer: "Offer", recruiter_message: "Recruiter message", not_job: "Not a job",
 }
 
 // What an email is searched by in quick search.
@@ -44,7 +44,7 @@ const hiddenWhy = (newest: Email): Hidden | undefined =>
 // the company it is about, or the recruiter when they haven't said. A company that rejected you after its newest
 // such email is left out, so a year of backfilled mail doesn't revive old applications. Handled and stale ones
 // come back marked hidden, so the board can tuck them away without deleting anything.
-const SUGGEST: EmailType[] = ["application_received", "recruiter_outreach", "interview_request", "interview_scheduled", "assessment", "offer"]
+const SUGGEST: EmailType[] = ["application", "lead", "recruiter_message", "interview_request", "interview_booked", "assessment", "offer"]
 export function mailSuggestions(emails: Email[], roles: Role[]): Suggestion[] {
   const open = roles.filter((r) => r.stage !== "closed")
   const rejections = emails.filter((e) => e.type === "rejection")
@@ -66,8 +66,8 @@ export function mailSuggestions(emails: Email[], roles: Role[]): Suggestion[] {
 function stageFor(emails: Email[]): Stage {
   const types = new Set(emails.map((e) => e.type))
   if (types.has("offer")) return "offer"
-  if (["interview_request", "interview_scheduled", "assessment"].some((t) => types.has(t as EmailType))) return "screen"
-  if (types.has("application_received")) return "applied"
+  if (["interview_request", "interview_booked", "assessment"].some((t) => types.has(t as EmailType))) return "screen"
+  if (types.has("application")) return "applied"
   return "shortlist"
 }
 
@@ -80,8 +80,8 @@ export async function addFromMail(emails: Email[]) {
   const at = Date.parse(e.received)
   await saveDoc("roles", id, {
     company: nameFor(sorted), title: e.role ?? "", stage, stageAt: at, updated: Date.now(),
-    source: e.type === "recruiter_outreach" ? "Recruiter" : LINKEDIN.test(e.from) ? "LinkedIn" : "Career site",
-    ...(e.type !== "application_received" ? { next: (e.summary ?? e.subject).slice(0, 80), ...(e.date ? { nextDate: e.date } : {}) } : {}),
+    source: e.type === "lead" || e.type === "recruiter_message" ? "Recruiter" : LINKEDIN.test(e.from) ? "LinkedIn" : "Career site",
+    ...(e.type !== "application" ? { next: (e.summary ?? e.subject).slice(0, 80), ...(e.date ? { nextDate: e.date } : {}) } : {}),
   })
   await Promise.all(emails.map((x) => patchDoc("emails", x.id, { roleId: id })))
 }

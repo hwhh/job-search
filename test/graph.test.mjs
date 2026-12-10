@@ -19,31 +19,31 @@ function seed(put) {
   const mail = (id, days, from, fromName, subject, type, company, more = {}) =>
     put("emails", id, { subject, from, fromName, received: ago(days), status: "new", type, company, summary: subject, ...more })
   // One recruiter on LinkedIn and by email (the booking tool joins in the tests below).
-  mail("sam1", 5, "inmail-hit-reply@linkedin.com", "Sam Reyes via LinkedIn", "Staff role in New York", "recruiter_outreach", "Kestrel Labs")
-  mail("sam2", 3, "sam.reyes@agency.example", "Sam Reyes", "Staff role for you", "recruiter_outreach", "Kestrel Labs", { messageId: "<m2@agency.example>" })
-  mail("riley", 2, "riley@northvale.example", "Riley Chen", "Platform role", "recruiter_outreach", null, { replied: true })
-  mail("jordan", 2, "jordan@harbor.example", "Jordan Park", "Data role", "recruiter_outreach", null, { dismissed: true })
-  mail("casey", 2, "casey@quill.example", "Casey Lin", "Infra role", "recruiter_outreach", null, { status: "done" })
-  mail("priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "other", null, { status: "done" })
+  mail("sam1", 5, "inmail-hit-reply@linkedin.com", "Sam Reyes via LinkedIn", "Staff role in New York", "lead", "Kestrel Labs")
+  mail("sam2", 3, "sam.reyes@agency.example", "Sam Reyes", "Staff role for you", "lead", "Kestrel Labs", { messageId: "<m2@agency.example>" })
+  mail("riley", 2, "riley@northvale.example", "Riley Chen", "Platform role", "lead", null, { replied: true })
+  mail("jordan", 2, "jordan@harbor.example", "Jordan Park", "Data role", "lead", null, { dismissed: true })
+  mail("casey", 2, "casey@quill.example", "Casey Lin", "Infra role", "lead", null, { dismissed: true })
+  mail("priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "recruiter_message", null, {})
   mail("ats-int", 2.5, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Excited to chat, book a time", "interview_request", "Acme")
-  mail("ats-ack", 2, "no-reply@greenhouse.io", "Fennel Works", "Thanks for applying", "application_received", "Fennel Works")
+  mail("ats-ack", 2, "no-reply@greenhouse.io", "Fennel Works", "Thanks for applying", "application", "Fennel Works")
   mail("hb", 2, "pat@halberd.example", "Pat Kim", "Interview for the platform team", "interview_request", "Halberd LP")
   // With no card, "Quarry, L.P." and "Quarry" are one company only by dropping the legal suffix.
-  mail("quarry1", 4, "no-reply@quarry.example", "Quarry", "About your profile", "recruiter_outreach", "Quarry, L.P.")
-  mail("quarry2", 3, "no-reply@quarry.example", "Quarry", "Thanks for applying", "application_received", "Quarry")
-  mail("orchid1", 10, "lee@orchid.example", "Lee Moss", "Role at Orchid", "recruiter_outreach", "Orchid", { replied: true })
+  mail("quarry1", 4, "no-reply@quarry.example", "Quarry", "About your profile", "lead", "Quarry, L.P.")
+  mail("quarry2", 3, "no-reply@quarry.example", "Quarry", "Thanks for applying", "application", "Quarry")
+  mail("orchid1", 10, "lee@orchid.example", "Lee Moss", "Role at Orchid", "lead", "Orchid", { replied: true })
   mail("orchid2", 2, "no-reply@orchid.example", "Orchid", "Update on your application", "rejection", "Orchid")
   // Upcoming: a booking also in the calendar, a cancelled one, one too far out, and one to show.
   put("events", "ev-kestrel", { title: "Technical interview", start: "2026-12-11T15:00:00.000Z", calendar: "Work", roleId: "r-proc", company: "Kestrel Labs" })
-  mail("kint", 1, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_scheduled", "Kestrel Labs", { date: "2026-12-11" })
-  mail("gone", 1, "no-reply@kestrel.example", "Kestrel Labs", "Interview booked", "interview_scheduled", "Kestrel Labs", { date: "2026-12-12", cancelled: true })
-  mail("far", 1, "no-reply@cobalt.example", "Cobalt Health", "Interview on the 29th", "interview_scheduled", "Cobalt Health", { date: "2026-12-29" })
-  mail("cobalt-int", 1, "no-reply@cobalt.example", "Cobalt Health", "Offer call", "interview_scheduled", "Cobalt Health", { date: "2026-12-15" })
+  mail("kint", 1, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_booked", "Kestrel Labs", { date: "2026-12-11" })
+  mail("gone", 1, "no-reply@kestrel.example", "Kestrel Labs", "Interview booked", "interview_booked", "Kestrel Labs", { date: "2026-12-12", cancelled: true })
+  mail("far", 1, "no-reply@cobalt.example", "Cobalt Health", "Interview on the 29th", "interview_booked", "Cobalt Health", { date: "2026-12-29" })
+  mail("cobalt-int", 1, "no-reply@cobalt.example", "Cobalt Health", "Offer call", "interview_booked", "Cobalt Health", { date: "2026-12-15" })
   // Bad input: none of it may crash the run or make a row.
-  mail("bad-from", 1, "", "", "Hi", "recruiter_outreach", null)
-  mail("bad-received", 1, "x@garbage.example", "Bad Received", "Hi", "recruiter_outreach", "Garbage Co", { received: "garbage" })
-  mail("bad-long", 1, "no-reply@long.example", "A".repeat(5000), "Hi", "interview_scheduled", null)
-  mail("bad-date", 1, "no-reply@calendar.example", "Scheduler", "Hi", "interview_scheduled", null, { date: "2026-02-30" })
+  mail("bad-from", 1, "", "", "Hi", "lead", null)
+  mail("bad-received", 1, "x@garbage.example", "Bad Received", "Hi", "lead", "Garbage Co", { received: "garbage" })
+  mail("bad-long", 1, "no-reply@long.example", "A".repeat(5000), "Hi", "interview_booked", null)
+  mail("bad-date", 1, "no-reply@calendar.example", "Scheduler", "Hi", "interview_booked", null, { date: "2026-02-30" })
 }
 
 const graph = (run) => JSON.parse(run("graph", "--json", "--now", NOW))
@@ -52,7 +52,7 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   const { put, run } = workspace()
   seed(put)
   let g = graph(run)
-  assert.deepEqual(g.reply.map((r) => r.name), ["Pat Kim", "Acme", "Sam Reyes"], "replied, dismissed, legacy Done, ATS confirmations and bookings make no row")
+  assert.deepEqual(g.reply.map((r) => r.name), ["Pat Kim", "Acme", "Sam Reyes"], "replied, dismissed, dismissed, ATS confirmations and bookings make no row")
   const sam = g.reply.find((r) => r.name === "Sam Reyes")
   assert.deepEqual([sam.newest.id, sam.emailIds.sort(), sam.firm], ["sam2", ["sam1", "sam2"], "agency.example"])
   assert.deepEqual(g.checkLinkedin.map((r) => r.name), ["Priya Shah"])
@@ -69,7 +69,7 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   assert.ok(!JSON.stringify(g).includes('"bad-') && !JSON.stringify(g).includes("Garbage Co"), "bad input makes no row")
 
   // A newer LinkedIn message moves Sam to "Check LinkedIn".
-  put("emails", "sam4", { subject: "Sam Reyes sent you a new message", from: "messages-noreply@linkedin.com", fromName: "Sam Reyes via LinkedIn", received: ago(0.5), status: "done", type: "other" })
+  put("emails", "sam4", { subject: "Sam Reyes sent you a new message", from: "messages-noreply@linkedin.com", fromName: "Sam Reyes via LinkedIn", received: ago(0.5), status: "new", type: "recruiter_message" })
   g = graph(run)
   assert.deepEqual([g.reply.map((r) => r.name), g.checkLinkedin.map((r) => r.name)], [["Pat Kim", "Acme"], ["Sam Reyes", "Priya Shah"]])
 })
@@ -92,14 +92,14 @@ test("graph: an ATS no-reply interview request asks for a reply", () => {
 })
 
 test("graph: a later booking from the same counterparty closes the ask", () => {
-  const names = replyNames(["sam3", 1, "notifications@calendly.com", "Sam Reyes via Calendly", "New Event: Sam Reyes and Alex", "interview_scheduled", "Kestrel Labs"])
+  const names = replyNames(["sam3", 1, "notifications@calendly.com", "Sam Reyes via Calendly", "New Event: Sam Reyes and Alex", "interview_booked", "Kestrel Labs"])
   assert.ok(!names.includes("Sam Reyes"), "Sam Reyes via Calendly is Sam, and a booking answers his pitch")
 })
 
 test("graph: an invite or booking confirmation alone asks for nothing", () => {
   const names = replyNames(
-    ["invite", 1, "jane@larkspur.example", "Jane Doe", "Invitation: Interview @ Fri Dec 11", "interview_scheduled", "Larkspur"],
-    ["booked", 1, "notifications@calendly.com", "Dana Fox via Calendly", "Appointment booked", "interview_scheduled", null],
+    ["invite", 1, "jane@larkspur.example", "Jane Doe", "Invitation: Interview @ Fri Dec 11", "interview_booked", "Larkspur"],
+    ["booked", 1, "notifications@calendly.com", "Dana Fox via Calendly", "Appointment booked", "interview_booked", null],
   )
   assert.ok(!names.includes("Jane Doe") && !names.includes("Dana Fox"), names.join(", "))
 })
@@ -121,30 +121,30 @@ test("graph: a later rejection from the same counterparty closes the ask", () =>
 test("graph: a later booking on the same card closes the ask, from any sender", () => {
   const names = replyNames(
     ["hb", 2, "pat@halberd.example", "Pat Kim", "Interview for the platform team", "interview_request", "Halberd LP", { roleId: "r-hb" }],
-    ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_scheduled", null, { roleId: "r-hb" }],
+    ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_booked", null, { roleId: "r-hb" }],
   )
   assert.ok(!names.includes("Pat Kim"), names.join(", "))
 })
 
 test("graph: a dismissed LinkedIn row goes, and a newer message brings it back", () => {
-  const priya = ["priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "other", null, { status: "done", dismissed: true }]
+  const priya = ["priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "recruiter_message", null, { dismissed: true }]
   const linkedin = (...extra) => graphWith({ emails: [priya, ...extra].map((x) => email(...x)) }).checkLinkedin.map((r) => r.name)
   assert.deepEqual(linkedin(), [])
-  assert.deepEqual(linkedin(["priya2", 0.5, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah sent you a new message", "other", null, { status: "done" }]), ["Priya Shah"])
+  assert.deepEqual(linkedin(["priya2", 0.5, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah sent you a new message", "recruiter_message", null, {}]), ["Priya Shah"])
 })
 
 test("graph: after a rejection only newer evidence counts, so a later pitch is a lead", () => {
   const g = graphWith({ emails: [
     email("pc-offer", 10, "no-reply@pinecrest.example", "Pinecrest", "Your offer", "offer", "Pinecrest"),
     email("pc-no", 5, "no-reply@pinecrest.example", "Pinecrest", "Offer withdrawn", "rejection", "Pinecrest"),
-    email("pc-pitch", 1, "robin@pinecrest.example", "Robin Hale", "Another team is hiring", "recruiter_outreach", "Pinecrest"),
+    email("pc-pitch", 1, "robin@pinecrest.example", "Robin Hale", "Another team is hiring", "lead", "Pinecrest"),
   ] })
   assert.equal(statusOf(g, "Pinecrest").status, "lead")
 })
 
 test("graph: upcoming keeps dismissed confirmations and marks requested dates", () => {
   const g = graphWith({ emails: [
-    email("lark-int", 1, "no-reply@larkspur.example", "Larkspur", "Interview confirmed", "interview_scheduled", "Larkspur", { date: "2026-12-16", dismissed: true }),
+    email("lark-int", 1, "no-reply@larkspur.example", "Larkspur", "Interview confirmed", "interview_booked", "Larkspur", { date: "2026-12-16", dismissed: true }),
     email("fennel-req", 1, "no-reply@fennel.example", "Fennel Works", "Pick a slot by the 17th", "interview_request", "Fennel Works", { date: "2026-12-17" }),
   ] })
   const row = (id) => g.upcoming.find((u) => u.id === id)
@@ -158,9 +158,9 @@ test("graph: an all-day event stays upcoming for its whole day", () => {
 
 test("graph: an in-house recruiter at a lookalike domain is not an agency; a real agency is", () => {
   const g = graphWith({ roles: [{ id: "r-marlow", company: "Marlow Systems", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }], emails: [
-    email("m-hq", 2, "talent@marlowhq.example", "Jordan Lee", "Platform role", "recruiter_outreach", "Marlow"),
-    email("m-join", 2, "kit@joinmarlow.example", "Kit Bell", "Platform role", "recruiter_outreach", "Marlow"),
-    email("m-agency", 2, "dana@brightpath.example", "Dana Fox", "Marlow is hiring", "recruiter_outreach", "Marlow Systems"),
+    email("m-hq", 2, "talent@marlowhq.example", "Jordan Lee", "Platform role", "lead", "Marlow"),
+    email("m-join", 2, "kit@joinmarlow.example", "Kit Bell", "Platform role", "lead", "Marlow"),
+    email("m-agency", 2, "dana@brightpath.example", "Dana Fox", "Marlow is hiring", "lead", "Marlow Systems"),
   ] })
   assert.deepEqual(statusOf(g, "Marlow Systems").agencies, [{ name: "Dana Fox", firm: "brightpath.example" }])
 })
@@ -168,8 +168,8 @@ test("graph: an in-house recruiter at a lookalike domain is not an agency; a rea
 test("graph: a booking never answers an assessment, and a cancelled one answers nothing", () => {
   const names = replyNames(
     ["quill-test", 3, "no-reply@quill-ats.example", "Quill", "Your take-home", "assessment", "Quill"],
-    ["quill-book", 1, "no-reply@quill-ats.example", "Quill", "Debrief booked", "interview_scheduled", "Quill"],
-    ["acme-book", 1, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Interview booked", "interview_scheduled", "Acme", { cancelled: true }],
+    ["quill-book", 1, "no-reply@quill-ats.example", "Quill", "Debrief booked", "interview_booked", "Quill"],
+    ["acme-book", 1, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Interview booked", "interview_booked", "Acme", { cancelled: true }],
   )
   assert.ok(names.includes("Quill") && names.includes("Acme"), names.join(", "))
 })
@@ -183,14 +183,14 @@ test("graph: a recruiter's rejection for one company leaves their ask for anothe
 })
 
 test("graph: mail on a card naming another employer gives that employer its own row", () => {
-  const g = graphWith({ emails: [email("alpha", 1, "dana@brightpath.example", "Dana Fox", "Alphawave is hiring", "recruiter_outreach", "Alphawave", { roleId: "r-applied" })] })
+  const g = graphWith({ emails: [email("alpha", 1, "dana@brightpath.example", "Dana Fox", "Alphawave is hiring", "lead", "Alphawave", { roleId: "r-applied" })] })
   assert.deepEqual([statusOf(g, "Alphawave")?.status, statusOf(g, "Fennel Works").status], ["lead", "applied"])
 })
 
 test("graph: upcoming drops a dismissed request, and a confirmation beats a request that day", () => {
   const g = graphWith({ emails: [
     email("lark-req", 1, "no-reply@larkspur.example", "Larkspur", "Pick a time", "interview_request", "Larkspur", { date: "2026-12-16", dismissed: true }),
-    email("fen-conf", 2, "no-reply@fennel.example", "Fennel Works", "Interview confirmed", "interview_scheduled", "Fennel Works", { date: "2026-12-17" }),
+    email("fen-conf", 2, "no-reply@fennel.example", "Fennel Works", "Interview confirmed", "interview_booked", "Fennel Works", { date: "2026-12-17" }),
     email("fen-req", 1, "no-reply@fennel.example", "Fennel Works", "Still need a slot?", "interview_request", "Fennel Works", { date: "2026-12-17" }),
   ] })
   assert.deepEqual(g.upcoming.filter((u) => /lark|fen/.test(u.id)).map((u) => u.id), ["email-fen-conf"])
@@ -204,19 +204,19 @@ test("graph: an all-day event lasts its whole local day across a DST change", ()
 
 test("graph: a staffing firm whose name merely contains the company's is an agency", () => {
   const g = graphWith({ roles: [{ id: "r-sap", company: "SAP", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }],
-    emails: [email("sap-pitch", 2, "pat@asapstaffing.example", "Pat Lane", "SAP is hiring", "recruiter_outreach", "SAP")] })
+    emails: [email("sap-pitch", 2, "pat@asapstaffing.example", "Pat Lane", "SAP is hiring", "lead", "SAP")] })
   assert.deepEqual(statusOf(g, "SAP").agencies, [{ name: "Pat Lane", firm: "asapstaffing.example" }])
 })
 
 test("graph: a row's job comes from its open ask, and only that job's mail closes it", () => {
   const g = graphWith({ emails: [
     // A pitch for Alphawave, then a rejection for another company: still open, still about Alphawave.
-    email("cr-alpha", 3, "casey.rowe@brightpath.example", "Casey Rowe", "Alphawave is hiring", "recruiter_outreach", "Alphawave"),
+    email("cr-alpha", 3, "casey.rowe@brightpath.example", "Casey Rowe", "Alphawave is hiring", "lead", "Alphawave"),
     email("cr-beta-no", 1, "casey.rowe@brightpath.example", "Casey Rowe", "Betacorp went another way", "rejection", "Betacorp"),
     // Older mail on the Fennel Works card, a pitch for Alphawave with no card, then a booking on the Fennel Works card.
-    email("jc-fennel", 6, "jamie.cole@harborpeople.example", "Jamie Cole", "Fennel Works role", "recruiter_outreach", "Fennel Works", { roleId: "r-applied" }),
-    email("jc-alpha", 3, "jamie.cole@harborpeople.example", "Jamie Cole", "Alphawave is hiring", "recruiter_outreach", "Alphawave"),
-    email("jc-book", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_scheduled", null, { roleId: "r-applied" }),
+    email("jc-fennel", 6, "jamie.cole@harborpeople.example", "Jamie Cole", "Fennel Works role", "lead", "Fennel Works", { roleId: "r-applied" }),
+    email("jc-alpha", 3, "jamie.cole@harborpeople.example", "Jamie Cole", "Alphawave is hiring", "lead", "Alphawave"),
+    email("jc-book", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_booked", null, { roleId: "r-applied" }),
   ] })
   const row = (name) => g.reply.find((r) => r.name === name)
   assert.deepEqual([row("Casey Rowe")?.company, row("Jamie Cole")?.company, row("Jamie Cole")?.roleId], ["Alphawave", "Alphawave", undefined])
@@ -224,7 +224,7 @@ test("graph: a row's job comes from its open ask, and only that job's mail close
 
 test("graph: upcoming treats a request and a confirmation for one company that day as one", () => {
   const g = graphWith({ emails: [
-    email("k-conf", 2, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_scheduled", "Kestrel Labs", { date: "2026-12-18" }),
+    email("k-conf", 2, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_booked", "Kestrel Labs", { date: "2026-12-18" }),
     email("k-req", 1, "no-reply@kestrel.example", "Kestrel", "Pick a time", "interview_request", "Kestrel", { date: "2026-12-18" }),
   ] })
   assert.deepEqual(g.upcoming.filter((u) => u.start === "2026-12-18").map((u) => u.id), ["email-k-conf"])

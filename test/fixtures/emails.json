@@ -70,21 +70,21 @@
   },
   "answers": {
     "Senior Software Engineer, Payments at Ramp": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Ramp",
       "role": "Senior Software Engineer, Payments",
       "date": null,
       "summary": "Priya Shah (Ramp recruiter) wants a 30-minute intro call this week; reply with times."
     },
     "Priya is waiting for your response": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Ramp",
       "role": null,
       "date": null,
       "summary": "Reminder: Priya Shah at Ramp is waiting for your reply about the intro call."
     },
     "Your application was viewed by Ramp": {
-      "type": "application_received",
+      "type": "application",
       "company": "Ramp, Inc.",
       "role": "Senior Software Engineer, Payments",
       "date": null,
@@ -98,63 +98,63 @@
       "summary": "Priya Shah asks you to confirm a Ramp phone screen on Dec 10 at 2pm ET."
     },
     "New message from Alex": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": null,
       "role": null,
       "date": null,
       "summary": "Alex Kim asks if you are open to new roles."
     },
     "Payments role at Ramp": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Ramp",
       "role": null,
       "date": null,
       "summary": "Sam Lee (Hays) pitches a Ramp senior payments role."
     },
     "Senior SWE at Stripe": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Stripe",
       "role": "Senior Software Engineer",
       "date": null,
       "summary": "Sam Lee (Hays) pitches a Stripe senior engineer role."
     },
     "Thank you for applying to Stripe": {
-      "type": "application_received",
+      "type": "application",
       "company": "Stripe",
       "role": "Senior Software Engineer, Infrastructure",
       "date": null,
       "summary": "Stripe received your application for Senior Software Engineer, Infrastructure."
     },
     "Thank you for your application to Datadog": {
-      "type": "application_received",
+      "type": "application",
       "company": "Datadog",
       "role": "Senior Software Engineer - Distributed Systems",
       "date": null,
       "summary": "Datadog received your application for Senior Software Engineer - Distributed Systems."
     },
     "Datadog: we received your application": {
-      "type": "application_received",
+      "type": "application",
       "company": "Datadog",
       "role": "Senior Software Engineer",
       "date": null,
       "summary": "Datadog confirmed your application."
     },
     "Thanks for applying to Plaid!": {
-      "type": "application_received",
+      "type": "application",
       "company": "Plaid",
       "role": "Senior Software Engineer, Platform",
       "date": null,
       "summary": "Plaid received your application for Senior Software Engineer, Platform."
     },
     "Thank you for your application": {
-      "type": "application_received",
+      "type": "application",
       "company": "Palantir Technologies Inc.",
       "role": "Software Engineer - Backend",
       "date": null,
       "summary": "Palantir received your application for Software Engineer - Backend."
     },
     "Thank you for applying to Figma": {
-      "type": "application_received",
+      "type": "application",
       "company": "Figma",
       "role": "Software Engineer, Infrastructure",
       "date": null,
@@ -168,7 +168,7 @@
       "summary": "Plaid decided not to move forward."
     },
     "Re: Thanks for applying to Plaid!": {
-      "type": "application_received",
+      "type": "application",
       "company": "Plaid",
       "role": null,
       "date": null,
@@ -182,98 +182,98 @@
       "summary": "Stripe is not moving forward with Senior Software Engineer, Infrastructure."
     },
     "Thanks for applying to Notion": {
-      "type": "application_received",
+      "type": "application",
       "company": "Notion",
       "role": "Senior Software Engineer, Infrastructure",
       "date": null,
       "summary": "Notion received your application."
     },
     "Staff role for you": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Northvale",
       "role": "Staff Engineer",
       "date": null,
       "summary": "Sam Reyes (Northvale) pitches a Staff Engineer role at an unnamed NYC client."
     },
     "Re: Staff role for you": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Kestrel Labs",
       "role": "Staff Engineer",
       "date": null,
       "summary": "Sam says the client is Kestrel Labs and booked a call."
     },
     "Staff Engineer @ Kestrel between Sam Reyes and Alex": {
-      "type": "interview_scheduled",
+      "type": "interview_booked",
       "company": "Kestrel",
       "role": "Staff Engineer",
       "date": "2026-12-20",
       "summary": "Call with Sam Reyes about Kestrel booked for Dec 20, 2pm ET."
     },
     "Quick catch up": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": null,
       "role": null,
       "date": null,
       "summary": "Jordan Lee (Northvale) has two more clients and asks about Friday."
     },
     "Platform role at Orchid": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Orchid",
       "role": "Platform Engineer",
       "date": null,
       "summary": "Dana Wu (Orchid) asks if you're interested in a platform role."
     },
     "Message replied: Platform role at Orchid": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Orchid",
       "role": "Platform Engineer",
       "date": null,
       "summary": "Dana Wu replied and asks whether Thursday works."
     },
     "Staff role in New York": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": null,
       "role": "Staff Engineer",
       "date": null,
       "summary": "Sam Reyes points you to his email about a Staff role."
     },
     "Invitation: Alex and Jordan Lee @ Fri": {
-      "type": "interview_scheduled",
+      "type": "interview_booked",
       "company": "Northvale",
       "role": null,
       "date": "2026-12-18",
       "summary": "Jordan Lee booked a 30-minute call on Friday at 11am ET."
     },
     "Canceled: Alex and Jordan Lee @ Fri": {
-      "type": "other",
+      "type": "not_job",
       "company": "Northvale",
       "role": null,
       "date": null,
       "summary": "Jordan Lee canceled Friday's call."
     },
     "Staff role at Kestrel": {
-      "type": "recruiter_outreach",
+      "type": "lead",
       "company": "Kestrel Labs",
       "role": "Staff Engineer",
       "date": null,
       "summary": "Riley Chen, Kestrel's in-house recruiter, says hello."
     },
     "Alex and Quinn": {
-      "type": "interview_scheduled",
+      "type": "interview_booked",
       "company": "Harbor Search",
       "role": null,
       "date": null,
       "summary": "Quinn Hart moved your call to 4pm."
     },
     "Paraform call booked: Vale Systems": {
-      "type": "interview_scheduled",
+      "type": "interview_booked",
       "company": "Vale Systems",
       "role": "Staff Engineer",
       "date": null,
       "summary": "Call with Vale Systems booked via Paraform."
     },
     "Paraform call booked: intro": {
-      "type": "interview_scheduled",
+      "type": "interview_booked",
       "company": null,
       "role": null,
       "date": null,

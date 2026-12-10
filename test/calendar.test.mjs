@@ -35,14 +35,14 @@ test("calendar events land on the right card; personal events are never stored",
   put("roles", "r-den", { company: "Den Labs", stage: "applied" }) // a first word too short to be a domain
   put("roles", "r-free", { company: "Free Labs", stage: "applied" }) // free.fr is personal mail; free.ai is this company
   // An agency recruiter whose mail is on the client's card, someone writing about two cards, and a closed card's contact.
-  const mail = (from, more) => ({ from, type: "recruiter_outreach", received: "2026-01-01T00:00:00Z", ...more })
+  const mail = (from, more) => ({ from, type: "lead", received: "2026-01-01T00:00:00Z", ...more })
   put("emails", "e1", mail("sam@northvale.example", { roleId: "r-kestrel" }))
   put("emails", "e2", mail("jo@both.example", { roleId: "r-kestrel" }))
   put("emails", "e3", mail("jo@both.example", { roleId: "r-orbit" }))
   put("emails", "e4", mail("kim@tidewater.example", { roleId: "r-tide", company: "" }))
   // A recruiter with no card yet, and a friend whose mail the parser filed as not about a job.
   put("emails", "e5", mail("casey@harborsearch.example", { company: "Juniper" }))
-  put("emails", "e6", mail("lou@friendly.example", { type: "other" }))
+  put("emails", "e6", mail("lou@friendly.example", { type: "not_job" }))
   put("emails", "e9", mail("riley.friend@gmail.com", { company: "Kestrel Labs" })) // a friend's referral, from webmail
   // A booking tool's and LinkedIn's mail on cards: neither address is a person.
   put("emails", "e7", mail("no-reply@scheduler.example", { roleId: "r-orbit" }))

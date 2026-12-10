@@ -17,12 +17,23 @@ export function workspace(mailFile = "mail-messages.json") {
   writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs"), mailFile], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
   const db = new DatabaseSync(join(dir, "jobs.db"))
   db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
+  const run = (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" })
   return {
+    dir,
     put: (collection, id, data) => db.prepare("INSERT OR REPLACE INTO docs VALUES (?, ?, ?, 0)").run(collection, id, JSON.stringify(data)),
     del: (collection, id) => db.prepare("DELETE FROM docs WHERE collection = ? AND id = ?").run(collection, id),
     rows: (collection) => db.prepare("SELECT id, data FROM docs WHERE collection = ? ORDER BY id").all(collection).map((r) => ({ id: r.id, ...JSON.parse(r.data) })),
     // What any write would move: the doc count and the newest write time.
     stamp: () => db.prepare("SELECT COUNT(*) AS n, MAX(updated) AS max FROM docs").get(),
-    run: (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" }),
+    run,
+    // The job's exit code and stderr, for runs that are expected to fail.
+    runFails: (job, ...args) => {
+      try {
+        run(job, ...args)
+        return { status: 0, stderr: "" }
+      } catch (e) {
+        return { status: e.status, stderr: String(e.stderr) }
+      }
+    },
   }
 }

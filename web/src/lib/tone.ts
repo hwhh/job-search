@@ -18,8 +18,8 @@ export const TONE: Record<Tone, { chip: string; dot: string; edge: string; soft:
 export const STAGE_TONE: Record<Stage, Tone> = { shortlist: "slate", applied: "sky", screen: "blue", loop: "violet", final: "amber", offer: "emerald", closed: "slate" }
 
 export const EMAIL_TONE: Record<EmailType, Tone> = {
-  job_alert: "slate", application_received: "sky", rejection: "rose", interview_request: "violet", interview_scheduled: "violet",
-  assessment: "amber", recruiter_outreach: "blue", offer: "emerald", other: "slate",
+  job_alert: "slate", lead: "blue", application: "sky", interview_request: "violet", interview_booked: "violet", interview_cancelled: "slate",
+  assessment: "amber", rejection: "rose", offer: "emerald", recruiter_message: "blue", not_job: "slate",
 }
 
 export const AREA_TONE: Record<string, Tone> = { Coding: "blue", "System design": "violet", Behavioral: "amber" }

@@ -25,7 +25,7 @@ const SENT_INTRO = /<>|\bcall\b|\bchat\b|\bintro|catch up/i
 // An invite you accepted from a work address is read even when its title is just two names, as recruiters' calls
 // often are; only that event's mail, not everything from its organiser.
 const ACCEPTED = /^accepted( event)?:/i
-const NOT_JOB = new Set(["job_alert", "other"])
+const NOT_JOB = new Set(["job_alert", "not_job"])
 const domainOf = (address) => address.split("@")[1] ?? ""
 const isInvite = (from, subject) => (INVITE.test(topic(subject)) || CANCEL.test(topic(subject))) && !WEBMAIL.test(domainOf(from))
 
@@ -45,7 +45,7 @@ function knownContacts() {
     if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from) || /linkedin\.com$/i.test(e.from)) continue
     known.add(e.from)
     const domain = domainOf(e.from)
-    if (e.type === "recruiter_outreach" && e.company && !WEBMAIL.test(domain) && !sameFirm(domain, e.company)) known.add(domain)
+    if (["lead", "recruiter_message"].includes(e.type) && e.company && !WEBMAIL.test(domain) && !sameFirm(domain, e.company)) known.add(domain)
   }
   return known
 }

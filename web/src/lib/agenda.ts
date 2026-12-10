@@ -15,8 +15,8 @@ export const KIND: Record<Kind, { label: string; tone: Tone }> = {
 
 export type AgendaItem = { id: string; day: string; kind: Kind; title: string; detail: string; roleId?: string; overdue: boolean }
 
-const INTERVIEW: EmailType[] = ["interview_scheduled", "interview_request"]
-const DATED: EmailType[] = [...INTERVIEW, "assessment", "offer", "recruiter_outreach"]
+const INTERVIEW: EmailType[] = ["interview_booked", "interview_request"]
+const DATED: EmailType[] = [...INTERVIEW, "assessment", "offer", "lead", "recruiter_message"]
 
 const who = (r: Role) => (r.title ? `${r.company}, ${r.title}` : r.company)
 const key = (s?: string | null) => (s ?? "").trim().toLowerCase()
@@ -68,7 +68,7 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     if (seen.has(k) || (card && seen.has(`${e.date}|${card.id}`))) continue
     seen.add(k)
     const kind: Kind = INTERVIEW.includes(e.type) ? "interview" : "email"
-    out.push({ id: `email-${e.id}`, day: e.date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "recruiter_outreach" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, overdue: false })
+    out.push({ id: `email-${e.id}`, day: e.date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "lead" || e.type === "recruiter_message" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, overdue: false })
   }
   const order = Object.keys(KIND)
   return out.sort((a, b) => a.day.localeCompare(b.day) || order.indexOf(a.kind) - order.indexOf(b.kind))

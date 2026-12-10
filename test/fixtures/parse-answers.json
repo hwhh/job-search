@@ -1,0 +1,247 @@
+{
+ "Role at Larkspur Labs": {
+  "type": "lead",
+  "company": "Larkspur Labs",
+  "role": "Staff Engineer",
+  "date": null,
+  "time": null,
+  "summary": "Sam Ortiz at Northvale pitches a Staff Engineer role at Larkspur Labs.",
+  "sender_type": "agency",
+  "opportunities": [
+   {
+    "company": "Larkspur Labs",
+    "client_hint": "",
+    "role": "Staff Engineer"
+   },
+   {
+    "company": null,
+    "client_hint": "a payments scale-up",
+    "role": "Platform Engineer"
+   }
+  ]
+ },
+ "Weekend plans": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "A friend asks about the weekend.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Interview booked: Larkspur Labs": {
+  "type": "interview_booked",
+  "company": "Larkspur Labs",
+  "role": "Staff Engineer",
+  "date": "2026-12-18",
+  "time": "14:30",
+  "summary": "Interview booked with Larkspur Labs.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Thanks for applying to Larkspur Labs": {
+  "type": "application",
+  "company": "Larkspur Labs",
+  "role": "Staff Engineer",
+  "date": null,
+  "time": null,
+  "summary": "Larkspur Labs received your application.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Alert: Platform jobs": {
+  "type": "job_alert",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Two jobs for you.",
+  "jobs": [
+   {
+    "title": "Senior Software Engineer",
+    "company": "Larkspur Labs",
+    "location": "New York",
+    "url": "https://www.linkedin.example/jobs/view/1234567"
+   }
+  ]
+ },
+ "Interview times for Quill Works": {
+  "type": "interview_request",
+  "company": "Quill Works",
+  "role": "Backend Engineer",
+  "date": "+3d",
+  "time": "11:00",
+  "summary": "Riley Cho asks you to pick an interview slot.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Interview confirmed with Larkspur Labs": {
+  "type": "interview_booked",
+  "company": "Larkspur Labs",
+  "role": "Staff Engineer",
+  "date": "+4d",
+  "time": "16:00",
+  "summary": "Larkspur Labs interview confirmed.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Platform role at Harbor Works": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Not about a job.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Sam Ortiz messaged you": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Sam Ortiz sent a LinkedIn message.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Canceled: Interview @ Thu": {
+  "type": "not_job",
+  "company": "Larkspur Labs",
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "The interview is cancelled.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Intro call Thu 10:00am": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-16",
+  "time": "10:00",
+  "summary": "Intro call with Quill Works.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Onsite Fri": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-11",
+  "time": "09:30",
+  "summary": "Onsite with Quill Works.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Bad fields": {
+  "type": "interview_booked",
+  "company": "repeat:5000",
+  "role": "Engineer",
+  "date": "2026-13-45",
+  "time": "25:61",
+  "summary": "Fields the model got wrong.",
+  "sender_type": "robot",
+  "opportunities": [
+   {
+    "company": "repeat:5000",
+    "client_hint": 7,
+    "role": "repeat:5000"
+   },
+   "junk",
+   null,
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   },
+   {
+    "company": null,
+    "client_hint": "x",
+    "role": "r"
+   }
+  ]
+ },
+ "Time in words": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": null,
+  "time": "3pm",
+  "summary": "Call at three.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Unknown type": {
+  "type": "maybe",
+  "company": "Quill Works",
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "The model is unsure.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Fine one": {
+  "type": "lead",
+  "company": "Quill Works",
+  "role": "Engineer",
+  "date": null,
+  "time": null,
+  "summary": "A new role at Quill Works.",
+  "sender_type": "in-house",
+  "opportunities": []
+ }
+}
