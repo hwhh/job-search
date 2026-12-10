@@ -84,8 +84,8 @@ function settleDate(date, e, summary) {
   return dayKey(day)
 }
 
-// An alert's jobs must be a list of objects whose fields are text.
-const validJobs = (jobs) => jobs == null || (Array.isArray(jobs) && jobs.every((j) => j && typeof j === "object" && ["title", "company", "location", "url"].every((k) => j[k] == null || typeof j[k] === "string")))
+// An alert's jobs must be a list of objects with a text title and url.
+const validJobs = (jobs) => jobs == null || (Array.isArray(jobs) && jobs.every((j) => j && typeof j === "object" && !Array.isArray(j) && typeof j.title === "string" && typeof j.url === "string" && ["company", "location"].every((k) => j[k] == null || typeof j[k] === "string")))
 
 // Before v2 a user's "Done" was status done on mail link.mjs had not folded; from here that is dismissed.
 const legacyDone = (e) => e.status === "done" && !e.foldedInto && !e.backfill && !["job_alert", "other"].includes(e.type) && !(e.type === "application_received" && e.roleId)

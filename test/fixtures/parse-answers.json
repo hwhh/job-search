@@ -336,5 +336,16 @@
    "title": "Senior Software Engineer",
    "url": "https://www.linkedin.example/jobs/view/7654321"
   }
+ },
+ "Alert with an entry that is a list": {
+  "type": "job_alert",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Jobs.",
+  "jobs": [
+   []
+  ]
  }
 }

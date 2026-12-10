@@ -22,7 +22,7 @@ function seed(put) {
   mail("sam1", 5, "inmail-hit-reply@linkedin.com", "Sam Reyes via LinkedIn", "Staff role in New York", "lead", "Kestrel Labs")
   mail("sam2", 3, "sam.reyes@agency.example", "Sam Reyes", "Staff role for you", "lead", "Kestrel Labs", { messageId: "<m2@agency.example>" })
   mail("riley", 2, "riley@northvale.example", "Riley Chen", "Platform role", "lead", null, { replied: true })
-  mail("jordan", 2, "jordan@harbor.example", "Jordan Park", "Data role", "lead", null, { dismissed: true })
+  mail("avery", 2, "avery@harbor.example", "Avery Park", "Data role", "lead", null, { dismissed: true })
   mail("casey", 2, "casey@quill.example", "Casey Lin", "Infra role", "lead", null, { dismissed: true })
   mail("priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "recruiter_message", null, {})
   mail("ats-int", 2.5, "no-reply@us.greenhouse-mail.io", "Acme Hiring Team", "Excited to chat, book a time", "interview_request", "Acme")
@@ -158,8 +158,8 @@ test("graph: an all-day event stays upcoming for its whole day", () => {
 
 test("graph: an in-house recruiter at a lookalike domain is not an agency; a real agency is", () => {
   const g = graphWith({ roles: [{ id: "r-marlow", company: "Marlow Systems", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }], emails: [
-    email("m-hq", 2, "talent@marlowhq.example", "Jordan Lee", "Platform role", "lead", "Marlow"),
-    email("m-join", 2, "kit@joinmarlow.example", "Kit Bell", "Platform role", "lead", "Marlow"),
+    email("m-hq", 2, "talent@marlowhq.example", "Avery Lee", "Platform role", "lead", "Marlow"),
+    email("m-join", 2, "kit@joinmarlow.example", "Kit Moss", "Platform role", "lead", "Marlow"),
     email("m-agency", 2, "dana@brightpath.example", "Dana Fox", "Marlow is hiring", "lead", "Marlow Systems"),
   ] })
   assert.deepEqual(statusOf(g, "Marlow Systems").agencies, [{ name: "Dana Fox", firm: "brightpath.example" }])

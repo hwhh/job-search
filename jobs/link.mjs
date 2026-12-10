@@ -13,7 +13,7 @@
 // - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.
 import * as db from "../server/db.mjs"
-import { CANCEL, SERVICE, cancelTitle, companyKey, eventTitle, personName, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
+import { CANCEL, SERVICE, cancelTitle, companyKey, eventTitle, personName, sameCompany, sameFirm, sameParty, titleKey, topic } from "./keys.mjs"
 
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const SKIP_TYPES = new Set(["job_alert", "not_job", "interview_cancelled"])
@@ -79,14 +79,14 @@ db.transaction(() => {
     const last = list.findLast((e) => /^message replied:/i.test(e.subject ?? ""))
     for (const e of list) if (last && e.received < last.received && !e.replied) { patch(e, { replied: true }); replied++ }
   }
-  // A cancellation (an email typed interview_cancelled or with a "Canceled:" subject, often from a booking tool)
+  // A cancellation (an email typed interview_cancelled, often from a booking tool)
   // cancels the latest earlier booking of its event from the same sender's domain, never one for another company
   // when both name one (a scheduling service sends many companies' bookings from one domain).
-  for (const c of parsed.filter((e) => CANCEL.test(topic(e.subject)) || e.type === "interview_cancelled")) {
-    const booked = emails.filter((e) => e.type === "interview_booked" && !e.cancelled && e.received < c.received && domainOf(e) === domainOf(c) && eventTitle(e.subject) === cancelTitle(c.subject)
+  for (const c of parsed.filter((e) => e.type === "interview_cancelled")) {
+    const booked = emails.filter((e) => e.type === "interview_booked" && e.received < c.received && sameParty(e.from, c.from) && eventTitle(e.subject) === cancelTitle(c.subject)
       && !(companyKey(e.company) && companyKey(c.company) && !sameCompany(e.company, c.company)))
     const latest = booked.sort((a, b) => b.received.localeCompare(a.received))[0]
-    if (!latest) continue
+    if (!latest || latest.cancelled) continue
     patch(latest, { cancelled: true })
     cancelled++
   }

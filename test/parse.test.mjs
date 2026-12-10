@@ -198,6 +198,13 @@ test("an alert whose jobs field is malformed is left to retry and does not stop 
   assert.equal(rows("suggestions").length, 0)
 })
 
+test("an alert whose entry is not a job object is left to retry", () => {
+  const { put, rows, runFails } = workspace()
+  put("emails", "alert", mail("Alert with an entry that is a list"))
+  assert.equal(runFails("parse").status, 0)
+  assert.deepEqual([rows("emails")[0].status, rows("emails")[0].v], ["unparsed", undefined])
+})
+
 test("a model command that cannot start (missing or not executable) fails parse", () => {
   for (const cmd of ["/nonexistent/model", fixture("fake-model.mjs")]) {
     const { dir, put, runFails } = workspace()
