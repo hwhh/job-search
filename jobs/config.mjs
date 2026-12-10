@@ -37,7 +37,7 @@ export const aiOf = ([cmd, ...args]) => {
 
 // config.json keeps the "parse" command Setup wrote, but only the CLI and model are read from it: its flags always
 // come from PROVIDERS, so taking its tools away reaches a config.json saved earlier. Any other command runs as written.
-const textOnly = (command) => {
+const textOnly = (command = []) => {
   const { provider, model } = aiOf(command)
   return Object.hasOwn(PROVIDERS, provider) ? [command[0], ...PROVIDERS[provider](model).parse.slice(1)] : command
 }
