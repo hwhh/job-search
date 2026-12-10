@@ -106,7 +106,7 @@ export default function App() {
           <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           <TabsTrigger value="prep">Prep</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview"><Overview graph={graph} mail={mail} onOpenRole={setOpenId} /></TabsContent>
+        <TabsContent value="overview"><Overview graph={graph} roles={roles} mail={mail} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} emails={emails} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
