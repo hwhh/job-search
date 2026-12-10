@@ -63,7 +63,7 @@ LinkedIn's settings), sent to an address you have in Mail.
 Everything is stored locally in `data/jobs.db` and `config.json`, both gitignored. The server listens on
 127.0.0.1 only and accepts writes only from the dashboard itself. The only data that leaves the machine:
 
-- job-related email text, sent to the model CLI you picked to classify it. That call has no tools, so nothing an email says can make the model read your files: Claude Code runs with every tool off; Codex has no such switch, so its shell, image viewer, web search, connected apps and your own Codex config (MCP servers, plugins) are turned off instead;
+- job-related email text, sent to the model CLI you picked to classify it. That call has no tools, so nothing an email says can make the model read your files: Claude Code runs with every tool off; Codex has no such switch, so its shell, image viewer, web search, connected apps, plugins and your own Codex config (its MCP servers) are turned off instead;
 - your CV (email addresses and phone numbers removed) and what you want, with public job postings, to score roles;
 - company names, to the model for interview research (with web search);
 - requests to the public Greenhouse, Ashby and Lever job feeds.
