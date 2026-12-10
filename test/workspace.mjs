@@ -1,6 +1,6 @@
 // A throwaway data folder for driving the real jobs (`node jobs/<job>.mjs`) with only the process boundaries faked:
 // the model CLI and the Mail app. Shared by the end-to-end tests.
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -26,14 +26,10 @@ export function workspace(mailFile = "mail-messages.json", env = {}) {
     // What any write would move: the doc count and the newest write time.
     stamp: () => db.prepare("SELECT COUNT(*) AS n, MAX(updated) AS max FROM docs").get(),
     run,
-    // The job's exit code and stderr, for runs that are expected to fail.
+    // The job's exit code and stderr, whether or not it fails.
     runFails: (job, ...args) => {
-      try {
-        run(job, ...args)
-        return { status: 0, stderr: "" }
-      } catch (e) {
-        return { status: e.status, stderr: String(e.stderr) }
-      }
+      const r = spawnSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, ...env, JOB_SEARCH_DATA: dir }, encoding: "utf8" })
+      return { status: r.status, stderr: r.stderr }
     },
   }
 }

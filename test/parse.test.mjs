@@ -198,6 +198,31 @@ test("an alert whose jobs field is malformed is left to retry and does not stop 
   assert.equal(rows("suggestions").length, 0)
 })
 
+test("the weekday backstop only corrects a date when exactly one weekday is named and it is not a reschedule", () => {
+  const { put, rows, run } = workspace()
+  const monday = "2026-12-07T15:00:00.000Z"
+  const subjects = { range: "Can we move your interview from Monday to Wednesday?", sun: "Interview with Sun Life confirmed", two: "Mon prep call, Thu onsite", move: "Moving our call from Thursday to Monday" }
+  for (const [id, subject] of Object.entries(subjects)) put("emails", id, mail(subject, { received: monday }))
+  run("parse")
+  const e = byId(rows("emails"))
+  assert.deepEqual([e.range.date, e.sun.date, e.two.date, e.move.date], ["2026-12-09", "2026-12-15", "2026-12-10", "2026-12-14"], "the model's dates are kept")
+})
+
+test("a Canceled: subject that only says screen share is not an interview cancellation", () => {
+  const { put, rows, run } = workspace()
+  put("emails", "share", mail("Canceled: Team screen share", { from: "dana@quillworks.example" }))
+  run("parse")
+  assert.equal(rows("emails")[0].type, "not_job")
+})
+
+test("a batch that leaves an email out is a warning naming it", () => {
+  const { put, runFails } = workspace()
+  put("emails", "silent", mail("The model has no answer for this"))
+  const r = runFails("parse")
+  assert.equal(r.status, 0)
+  assert.match(r.stderr, /warning: no answer for silent/)
+})
+
 test("an alert whose entry is not a job object is left to retry", () => {
   const { put, rows, runFails } = workspace()
   put("emails", "alert", mail("Alert with an entry that is a list"))

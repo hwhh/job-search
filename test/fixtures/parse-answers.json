@@ -347,5 +347,56 @@
   "jobs": [
    []
   ]
+ },
+ "Can we move your interview from Monday to Wednesday?": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-09",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Interview with Sun Life confirmed": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-15",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Mon prep call, Thu onsite": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-10",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Moving our call from Thursday to Monday": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-14",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": [],
+  "reschedule": true
+ },
+ "Canceled: Team screen share": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Cancelled.",
+  "sender_type": null,
+  "opportunities": []
  }
 }

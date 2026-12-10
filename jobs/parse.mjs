@@ -56,10 +56,11 @@ const opportunities = (list) => (Array.isArray(list) ? list : []).filter((o) => 
 // Deterministic backstops, run after the model.
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response/i
-const WEEKDAY = /\b(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|sday|day|nesday|rsday|urday)?\b/i
+// Full names, and only the abbreviations that are not also words or names ("Sun Life", "Mon", "Sat").
+const WEEKDAY = /\b(?:(mon|tues|wednes|thurs|fri|satur|sun)day|(tue|tues|wed|thu|thur|thurs|fri))\b/gi
 // A "Canceled:" subject is an interview cancellation only when it names an interview we hold, or says so; a
 // cancelled team lunch from a work address stays not_job.
-const INTERVIEW_WORDS = /interview|screen|call with|onsite|recruit/i
+const INTERVIEW_WORDS = /interview|phone screen|screening|technical screen|call with|onsite|recruit/i
 const isInterviewCancel = (e) => CANCEL.test(topic(e.subject)) && (INTERVIEW_WORDS.test(e.subject) || db.all("emails").some((x) => ["interview_booked", "interview_request"].includes(x.type) && x.received < e.received && sameParty(x.from, e.from) && eventTitle(x.subject) === cancelTitle(e.subject)))
 function settleType(e, type) {
   if (isInterviewCancel(e)) return "interview_cancelled"
@@ -71,12 +72,13 @@ function settleType(e, type) {
 // then the model's date is the one the email gives.
 const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
 const DAY_OF_MONTH = new RegExp(`\\b(?:${MONTH})\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b`, "i")
-function settleDate(date, e, summary) {
-  const name = [e.subject, summary].map((t) => t?.match(WEEKDAY)?.[1]).find(Boolean)
-  if (DAY_OF_MONTH.test(`${e.subject} ${summary}`)) return date
+function settleDate(date, e, summary, reschedule) {
+  const text = `${e.subject} ${summary}`
+  // Exactly one weekday is named ("Thu 10:00am"): "from Monday to Wednesday" or a reschedule says more than one.
+  const named = new Set([...text.matchAll(WEEKDAY)].map((m) => (m[1] ?? m[2]).slice(0, 3).toLowerCase()))
   const received = new Date(e.received)
-  if (!date || !name || Number.isNaN(received.getTime())) return date
-  const want = DAYS.findIndex((d) => d.toLowerCase() === name.toLowerCase())
+  if (!date || reschedule || named.size !== 1 || DAY_OF_MONTH.test(text) || Number.isNaN(received.getTime())) return date
+  const want = DAYS.findIndex((d) => d.toLowerCase() === [...named][0])
   const [y, m, d] = date.split("-").map(Number)
   if (new Date(y, m - 1, d).getDay() === want) return date
   const day = new Date(received.getFullYear(), received.getMonth(), received.getDate())
@@ -118,7 +120,10 @@ for (let i = 0; i < pending.length; i += BATCH) {
   const byId = new Map((Array.isArray(results) ? results : []).filter((r) => r && typeof r === "object").map((r) => [r.id, r]))
   for (const e of batch) {
     const r = byId.get(e.id)
-    if (!r) continue
+    if (!r) {
+      console.error(`parse: warning: no answer for ${e.id}`)
+      continue
+    }
     if (!TYPES.includes(r.type) && r.type !== "job_alert") {
       console.error(`parse: warning: ${e.id}: unknown type ${JSON.stringify(r.type)}, left as it was`)
       continue
@@ -138,7 +143,7 @@ for (let i = 0; i < pending.length; i += BATCH) {
       ...(legacyDone(e) ? { dismissed: true } : {}),
       ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
       type, reschedule: r.reschedule === true, company: clamp(r.company, 120), role: clamp(r.role, 160),
-      date: settleDate(realDay(r.date), e, summary), time: realTime(r.time), summary,
+      date: settleDate(realDay(r.date), e, summary, r.reschedule === true), time: realTime(r.time), summary,
       sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
       model: modelName("parse"), v: 2,
     })

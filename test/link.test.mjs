@@ -195,28 +195,41 @@ test("an email typed interview_cancelled cancels the earlier booking whatever it
   assert.deepEqual([by.invite.cancelled, by["other-event"].cancelled], [true, undefined])
 })
 
-test("a cancellation cancels only the latest booking of its own company, and trailing markers are ignored", () => {
+// Each guard in the cancellation rule has a case only it decides.
+const booking = (put) => (id, at, from, subject, type, company) =>
+  put("emails", id, { subject, from, fromName: "Scheduler", received: `2026-12-0${at[0]}T${at[1]}:00:00.000Z`, body: "", status: "new", type, company, summary: subject })
+
+test("a cancellation cancels only the latest booking of its own company, once, and trailing markers are ignored", () => {
   const { put, rows, run } = workspace()
-  const email = (id, at, subject, type, company) => put("emails", id, { subject, from: "notifications@scheduler.example", fromName: "Scheduler", received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: "new", type, company, summary: subject })
-  email("larkspur-old", 1, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
-  email("larkspur-new", 2, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
-  email("quill", 2, "Invitation: Technical Interview", "interview_booked", "Quill Works")
-  email("cancel", 3, "Technical Interview Cancelled", "interview_cancelled", "Larkspur Labs")
+  const email = booking(put)
+  const from = "bookings@scheduler.example"
+  email("larkspur-old", [1, "09"], from, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
+  email("larkspur-new", [2, "10"], from, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
+  email("quill", [2, "15"], from, "Invitation: Technical Interview", "interview_booked", "Quill Works") // newer, same title, another company
+  email("cancel", [3, "09"], from, "Technical Interview Cancelled", "interview_cancelled", "Larkspur Labs")
   run("link")
-  run("link") // link is idempotent: the older booking is not cancelled by a second run
+  run("link") // idempotent: a second run does not reach back to the older booking
   const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
   assert.deepEqual([by["larkspur-new"].cancelled, by["larkspur-old"].cancelled, by.quill.cancelled], [true, undefined, undefined])
 })
 
-test("only an email typed interview_cancelled cancels, and only a booking from the same organizer", () => {
+test("only an email typed interview_cancelled cancels", () => {
   const { put, rows, run } = workspace()
-  const email = (id, at, from, subject, type, company) => put("emails", id, { subject, from, fromName: "Calendar", received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: "new", type, company, summary: subject })
-  // Two companies' invites arrive from one shared calendar domain; Beta's cancellation was left not_job.
-  email("alpha", 1, "alpha-team@group.calendar.google.com", "Invitation: Team sync", "interview_booked", "Alpha")
-  email("beta-cancel", 2, "beta-team@group.calendar.google.com", "Canceled: Team sync", "not_job", null)
-  email("own", 1, "dana@gamma.example", "Invitation: Gamma call", "interview_booked", "Gamma")
-  email("own-cancel", 2, "dana@gamma.example", "Gamma call cancelled", "interview_cancelled", "Gamma")
+  const email = booking(put)
+  email("held", [1, "09"], "dana@gamma.example", "Invitation: Gamma call", "interview_booked", "Gamma")
+  email("lunch-ish", [2, "09"], "dana@gamma.example", "Canceled: Gamma call", "not_job", "Gamma")
+  run("link")
+  assert.equal(rows("emails").find((e) => e.id === "held").cancelled, undefined)
+})
+
+test("a cancellation needs the same organizer, not just a shared domain", () => {
+  const { put, rows, run } = workspace()
+  const email = booking(put)
+  email("alpha", [1, "09"], "alpha-team@group.calendar.google.com", "Invitation: Team sync", "interview_booked", null)
+  email("beta-cancel", [2, "09"], "beta-team@group.calendar.google.com", "Canceled: Team sync", "interview_cancelled", null)
+  email("gamma", [1, "10"], "dana@gamma.example", "Invitation: Gamma call", "interview_booked", null)
+  email("gamma-cancel", [2, "10"], "dana@gamma.example", "Canceled: Gamma call", "interview_cancelled", null)
   run("link")
   const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
-  assert.deepEqual([by.alpha.cancelled, by.own.cancelled], [undefined, true])
+  assert.deepEqual([by.alpha.cancelled, by.gamma.cancelled], [undefined, true])
 })
