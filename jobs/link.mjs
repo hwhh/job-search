@@ -81,9 +81,11 @@ db.transaction(() => {
   }
   // A cancellation (typed interview_cancelled, and often from a booking tool) cancels earlier bookings of its event
   // from the same sender's domain.
-  for (const c of parsed.filter((e) => CANCEL.test(topic(e.subject)))) {
+  // An email typed interview_cancelled counts too, whatever its subject says ("Interview cancellation: <event>").
+  const cancelTitle = (s) => eventTitle(s).replace(/^[^:]*cancell?(?:ed|ation)[^:]*:\s*/i, "")
+  for (const c of parsed.filter((e) => CANCEL.test(topic(e.subject)) || e.type === "interview_cancelled")) {
     for (const e of emails) {
-      if (e.type !== "interview_booked" || e.cancelled || e.received >= c.received || domainOf(e) !== domainOf(c) || eventTitle(e.subject) !== eventTitle(c.subject)) continue
+      if (e.type !== "interview_booked" || e.cancelled || e.received >= c.received || domainOf(e) !== domainOf(c) || eventTitle(e.subject) !== cancelTitle(c.subject)) continue
       patch(e, { cancelled: true })
       cancelled++
     }

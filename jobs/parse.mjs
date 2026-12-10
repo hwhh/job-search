@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto"
 import * as db from "../server/db.mjs"
 import { keep } from "./fit.mjs"
-import { CANCEL, topic } from "./keys.mjs"
+import { CANCEL, eventTitle, topic } from "./keys.mjs"
 import { askJson, config, modelName } from "./llm.mjs"
 
 const TYPES = ["lead", "application", "interview_request", "interview_booked", "interview_cancelled", "assessment", "rejection", "offer", "recruiter_message", "not_job"]
@@ -57,15 +57,23 @@ const opportunities = (list) => (Array.isArray(list) ? list : []).filter((o) => 
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response/i
 const WEEKDAY = /\b(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|sday|day|nesday|rsday|urday)?\b/i
+// A "Canceled:" subject is an interview cancellation only when it names an interview we hold, or says so; a
+// cancelled team lunch from a work address stays not_job.
+const INTERVIEW_WORDS = /interview|screen|call with|onsite|recruit/i
+const isInterviewCancel = (e) => CANCEL.test(topic(e.subject)) && (INTERVIEW_WORDS.test(e.subject) || db.all("emails").some((x) => ["interview_booked", "interview_request"].includes(x.type) && eventTitle(x.subject) === eventTitle(e.subject)))
 function settleType(e, type) {
-  if (CANCEL.test(topic(e.subject))) return "interview_cancelled"
+  if (isInterviewCancel(e)) return "interview_cancelled"
   if (LINKEDIN.test(e.from) && LINKEDIN_MESSAGE.test(e.subject ?? "") && (type === "not_job" || type === "lead")) return "recruiter_message"
   return type
 }
 // A subject or summary that names a weekday ("Thu 10:00am") fixes a date on another weekday: the next such weekday on
-// or after the local day the email arrived.
+// or after the local day the email arrived. Not when the text also names a day of the month ("Friday, December 18"):
+// then the model's date is the one the email gives.
+const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+const DAY_OF_MONTH = new RegExp(`\\b(?:${MONTH})\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b`, "i")
 function settleDate(date, e, summary) {
   const name = [e.subject, summary].map((t) => t?.match(WEEKDAY)?.[1]).find(Boolean)
+  if (DAY_OF_MONTH.test(`${e.subject} ${summary}`)) return date
   const received = new Date(e.received)
   if (!date || !name || Number.isNaN(received.getTime())) return date
   const want = DAYS.findIndex((d) => d.toLowerCase() === name.toLowerCase())
@@ -82,6 +90,16 @@ const legacyDone = (e) => e.status === "done" && !e.foldedInto && !e.backfill &&
 const HIDDEN = new Set(["job_alert", "not_job", "interview_cancelled"])
 
 // Every email that is not v2 yet: new mail, and the one-off re-parse of mail classified under the old types.
+const lookbackMs = config.mail.lookbackDays * 864e5
+const INTERVIEW_TYPES = ["interview_scheduled", "interview_booked", "interview_request"]
+if (process.argv[2] === "--check") {
+  // The cutover's restart condition: mail the model has not classified that still matters, whatever its status.
+  const today = dayKey(new Date())
+  const open = db.all("emails").filter((e) => e.v !== 2 && (Date.parse(e.received) >= Date.now() - lookbackMs || (INTERVIEW_TYPES.includes(e.type) && e.date >= today)))
+  console.log(`parse: ${open.length} emails are not v2`)
+  process.exit(open.length ? 1 : 0)
+}
+
 const pending = db.all("emails").filter((e) => e.v !== 2).sort((a, b) => a.received.localeCompare(b.received))
 let parsed = 0, roles = 0
 for (let i = 0; i < pending.length; i += BATCH) {
@@ -90,8 +108,8 @@ for (let i = 0; i < pending.length; i += BATCH) {
   try {
     results = await askJson("parse", prompt(batch))
   } catch (e) {
-    console.error(`parse: batch failed, will retry next run: ${e.message}`)
-    process.exitCode = 1
+    if (e.code === "ENOENT") throw e // the model command itself is missing: nothing can be classified
+    console.error(`parse: warning: batch failed, will retry next run: ${e.message}`)
     continue
   }
   const byId = new Map((Array.isArray(results) ? results : []).filter((r) => r && typeof r === "object").map((r) => [r.id, r]))
@@ -99,18 +117,19 @@ for (let i = 0; i < pending.length; i += BATCH) {
     const r = byId.get(e.id)
     if (!r) continue
     if (!TYPES.includes(r.type) && r.type !== "job_alert") {
-      console.error(`parse: ${e.id}: unknown type ${JSON.stringify(r.type)}, left as it was`)
-      process.exitCode = 1
+      console.error(`parse: warning: ${e.id}: unknown type ${JSON.stringify(r.type)}, left as it was`)
       continue
     }
     const type = settleType(e, r.type)
     const summary = clamp(r.summary, 200) ?? ""
-    const added = type === "job_alert" && e.jobsAdded === undefined ? addAlertJobs(r.jobs, e.received) : 0
+    // Alert roles are added once per alert; mail that was not an alert before counts as a new one (the id dedupes).
+    const alert = type === "job_alert" && (e.type !== "job_alert" || e.jobsAdded === undefined)
+    const added = alert ? addAlertJobs(r.jobs, e.received) : 0
     roles += added
     db.patch("emails", e.id, {
       ...(e.status === "unparsed" ? { status: HIDDEN.has(type) || e.backfill ? "done" : "new" } : {}),
       ...(legacyDone(e) ? { dismissed: true } : {}),
-      ...(e.jobsAdded === undefined ? { jobsAdded: added } : {}),
+      ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
       type, company: clamp(r.company, 120), role: clamp(r.role, 160),
       date: settleDate(realDay(r.date), e, summary), time: realTime(r.time), summary,
       sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
@@ -120,9 +139,3 @@ for (let i = 0; i < pending.length; i += BATCH) {
   }
 }
 console.log(`parse: ${parsed}/${pending.length} emails classified, ${roles} LinkedIn roles added`)
-// The restart condition of the v2 cutover: visible mail the model has not classified yet.
-const visible = db.all("emails").filter((e) => e.status === "new" && e.v !== 2).length
-if (visible) {
-  console.error(`parse: ${visible} visible emails are not v2 yet; run parse again before restarting`)
-  process.exitCode = 1
-}

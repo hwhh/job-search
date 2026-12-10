@@ -182,3 +182,14 @@ test("unrelated mail stays off a card, and cancellations and folds stay scoped",
   assert.deepEqual([by.delta.status, by.echo.status], ["new", "new"], "pitches for two companies are two Inbox items")
   assert.deepEqual(rows("roles")[0].activity.map((a) => a.emailId), ["acme", "part1", "part2", "acme-int"], "the cancellation itself is not activity")
 })
+
+test("an email typed interview_cancelled cancels the earlier booking whatever its subject says", () => {
+  const { put, rows, run } = workspace()
+  const email = (id, at, subject, type) => put("emails", id, { subject, from: "jane@larkspur.example", fromName: "Jane Doe", received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: "new", type, company: "Larkspur Labs", summary: subject })
+  email("invite", 1, "Invitation: Larkspur interview", "interview_booked")
+  email("other-event", 1, "Invitation: Larkspur onsite", "interview_booked")
+  email("cancel", 2, "Interview cancellation: Larkspur interview", "interview_cancelled")
+  run("link")
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.deepEqual([by.invite.cancelled, by["other-event"].cancelled], [true, undefined])
+})

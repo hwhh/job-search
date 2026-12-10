@@ -253,5 +253,45 @@
   "summary": "Evening call with Quill Works.",
   "sender_type": null,
   "opportunities": []
+ },
+ "Thursday interview moved": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-18",
+  "time": "10:00",
+  "summary": "Interview moved to Friday, December 18.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Canceled: Team lunch": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Team lunch cancelled.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Interview cancellation: Larkspur interview": {
+  "type": "interview_cancelled",
+  "company": "Larkspur Labs",
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "The Larkspur interview is cancelled.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Canceled: Quill sync": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Cancelled.",
+  "sender_type": null,
+  "opportunities": []
  }
 }

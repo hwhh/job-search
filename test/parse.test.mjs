@@ -14,7 +14,8 @@ const byId = (rows) => Object.fromEntries(rows.map((e) => [e.id, e]))
 test("parse re-classifies v1 mail once into the new enum and touches nothing else", () => {
   const { dir, put, rows, run, runFails } = workspace()
   put("roles", "r-1", { company: "Larkspur Labs", title: "Staff Engineer", stage: "applied" })
-  const v1 = (subject, type, more = {}) => mail(subject, { type, company: "Old Co", status: "new", ...more })
+  const recent = new Date(Date.now() - 864e5).toISOString()
+  const v1 = (subject, type, more = {}) => mail(subject, { type, company: "Old Co", status: "new", received: recent, ...more })
   put("emails", "m1", v1("Role at Larkspur Labs", "recruiter_outreach", { roleId: "r-1", replied: true, messageId: "<m1@northvale.example>", jobsAdded: 0 }))
   put("emails", "m2", v1("Weekend plans", "other", { status: "done", jobsAdded: 0 }))
   put("emails", "m3", v1("Interview booked: Larkspur Labs", "interview_scheduled", { status: "done", jobsAdded: 0 })) // the user's old Done
@@ -26,9 +27,9 @@ test("parse re-classifies v1 mail once into the new enum and touches nothing els
   put("emails", "m9", v1("Alert: Platform jobs", "job_alert", { status: "done", jobsAdded: 1 }))
   const before = byId(rows("emails"))
 
-  const first = runFails("parse")
-  assert.equal(first.status, 1, "a visible email that is still not v2 blocks the restart")
-  assert.match(first.stderr, /1 visible emails are not v2/)
+  assert.equal(runFails("parse").status, 0, "a partial parse still exits 0")
+  const check = runFails("parse", "--check")
+  assert.equal(check.status, 1, "but the restart check reports the email the model skipped")
   const after = byId(rows("emails"))
   assert.equal(Object.keys(after).length, 9, "no email lost or added")
   assert.equal(rows("suggestions").length, 0, "re-parsing an alert adds no suggestion again")
@@ -48,6 +49,7 @@ test("parse re-classifies v1 mail once into the new enum and touches nothing els
 
   put("emails", "m8", { ...after.m8, v: 2 }) // classified by hand: the restart check is clean, and a second run asks nothing
   const asked = calls(dir)
+  assert.equal(runFails("parse", "--check").status, 0, "the restart check is clean")
   assert.equal(runFails("parse").status, 0)
   assert.equal(calls(dir), asked, "a second run makes no model call")
   assert.deepEqual(byId(rows("emails")).m1, after.m1)
@@ -114,17 +116,67 @@ test("bad model output is nulled, clamped or left unwritten, never stored", () =
   assert.ok(e.bad.opportunities.every((o) => (o.company ?? "").length <= 120 && o.role.length <= 160 && typeof o.client_hint === "string"))
 })
 
-test("a garbled batch and an unknown type are reported; the rest is classified and nothing is lost", () => {
+test("a garbled batch and an unknown type are warnings; the rest is classified and nothing is lost", () => {
   const { put, rows, runFails } = workspace()
   // Batches of eight, oldest first: the first holds the garbled answer, the second the unknown type and a good email.
   put("emails", "garbled", mail("Garbled model output", { received: "2026-12-01T00:00:00.000Z" }))
   for (let i = 1; i < 8; i++) put("emails", `fill${i}`, mail("Fine one", { received: `2026-12-01T00:0${i}:00.000Z` }))
   put("emails", "maybe", mail("Unknown type", { received: "2026-12-02T00:00:00.000Z" }))
   put("emails", "good", mail("Fine one", { received: "2026-12-02T00:01:00.000Z" }))
-  const run = runFails("parse")
-  assert.equal(run.status, 1)
+  assert.equal(runFails("parse").status, 0, "warnings, not a failure")
   const e = byId(rows("emails"))
   assert.equal(Object.keys(e).length, 10)
   assert.deepEqual(["garbled", "fill1", "fill7", "maybe"].map((id) => [e[id].status, e[id].v, e[id].type]), Array(4).fill(["unparsed", undefined, undefined]), "left to retry, out of the visible mail")
   assert.deepEqual([e.good.status, e.good.v, e.good.type], ["new", 2, "lead"])
+})
+
+test("a partial parse does not stop link: the classified mail is linked", () => {
+  const { put, rows, run, runFails } = workspace()
+  put("roles", "r-quill", { company: "Quill Works", title: "Backend Engineer", stage: "screen" })
+  const recent = new Date(Date.now() - 864e5).toISOString()
+  put("emails", "maybe", mail("Unknown type", { received: recent }))
+  put("emails", "good", mail("Interview times for Quill Works", { received: recent, from: "riley@quillworks.example", fromName: "Riley Cho" }))
+  assert.equal(runFails("parse").status, 0)
+  run("link")
+  assert.equal(byId(rows("emails")).good.roleId, "r-quill")
+})
+
+test("the restart check counts non-v2 mail in the lookback window and any future interview, whatever its status", () => {
+  const { put, runFails } = workspace()
+  const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
+  const old = new Date(Date.now() - 400 * 864e5).toISOString()
+  put("emails", "ancient", mail("Weekend plans", { received: old, status: "done", type: "other" }))
+  assert.equal(runFails("parse", "--check").status, 0, "old mail outside the window is not counted")
+  put("emails", "booked", mail("The model skips this", { received: old, status: "done", type: "interview_scheduled", date: day(5) }))
+  assert.equal(runFails("parse", "--check").status, 1, "a done legacy interview with a future date")
+  put("emails", "booked", mail("The model skips this", { received: old, status: "done", type: "interview_scheduled", date: day(-5) }))
+  assert.equal(runFails("parse", "--check").status, 0, "a past one is not")
+  put("emails", "recent", mail("The model skips this", { received: new Date().toISOString(), status: "unparsed" }))
+  assert.equal(runFails("parse", "--check").status, 1, "recent mail")
+})
+
+test("a day of the month in the text beats the weekday backstop", () => {
+  const { put, rows, run } = workspace()
+  put("emails", "moved", mail("Thursday interview moved", { received: "2026-12-09T15:00:00.000Z" }))
+  run("parse")
+  assert.equal(rows("emails")[0].date, "2026-12-18")
+})
+
+test("a cancelled team lunch stays not_job; a cancellation naming a held interview is cancelled", () => {
+  const { put, rows, run } = workspace()
+  put("emails", "lunch", mail("Canceled: Team lunch", { from: "dana@quillworks.example" }))
+  put("emails", "held", mail("Invitation: Quill sync", { type: "interview_booked", status: "new", v: 2, received: "2026-11-30T10:00:00.000Z" }))
+  put("emails", "sync", mail("Canceled: Quill sync", { from: "dana@quillworks.example" }))
+  run("parse")
+  const e = byId(rows("emails"))
+  assert.equal(e.lunch.type, "not_job")
+  assert.equal(e.sync.type, "interview_cancelled", "the title matches a stored booking")
+})
+
+test("a re-parsed email that is an alert now adds its roles even though jobsAdded is 0", () => {
+  const { put, rows, run } = workspace()
+  put("emails", "was-lead", mail("Alert: Platform jobs", { type: "recruiter_outreach", status: "new", jobsAdded: 0, from: "jobs-noreply@linkedin.com" }))
+  run("parse")
+  assert.equal(rows("suggestions").length, 1)
+  assert.equal(rows("emails")[0].jobsAdded, 1)
 })
