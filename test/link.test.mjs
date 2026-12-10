@@ -86,11 +86,11 @@ test("mail backfill files confirmations on existing cards and never creates one"
   assert.deepEqual(rows("emails").filter((e) => e.status === "new"), [], "history stays out of the Inbox")
 
   put("roles", "r-quillmark", { company: "Quillmark", title: "Staff Engineer, Payments", stage: "loop" })
-  put("emails", "stripe-live", { subject: "Thanks for applying to Quillmark", from: "no-reply@us.greenhouse-mail.io", fromName: "Quillmark", received: new Date().toISOString(), body: "", status: "new", type: "application", company: "Quillmark", role: "Staff Engineer, Payments", summary: "Quillmark received your application." })
+  put("emails", "quillmark-live", { subject: "Thanks for applying to Quillmark", from: "no-reply@us.greenhouse-mail.io", fromName: "Quillmark", received: new Date().toISOString(), body: "", status: "new", type: "application", company: "Quillmark", role: "Staff Engineer, Payments", summary: "Quillmark received your application." })
   link()
-  const live = rows("emails").find((e) => e.id === "stripe-live")
+  const live = rows("emails").find((e) => e.id === "quillmark-live")
   assert.equal(live.status, "done", "a confirmation for a card you have leaves the Inbox")
-  assert.ok(rows("roles").find((r) => r.id === "r-quillmark").activity.some((a) => a.emailId === "stripe-live"), "and is on the card's activity")
+  assert.ok(rows("roles").find((r) => r.id === "r-quillmark").activity.some((a) => a.emailId === "quillmark-live"), "and is on the card's activity")
 })
 
 // Proves an agency recruiter's conversation (by email and on LinkedIn) lands on the client's card even where an
@@ -213,7 +213,7 @@ test("only an email typed interview_cancelled cancels, and only a booking from t
   const email = (id, at, from, subject, type, company) => put("emails", id, { subject, from, fromName: "Calendar", received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: "new", type, company, summary: subject })
   // Two companies' invites arrive from one shared calendar domain; Beta's cancellation was left not_job.
   email("alpha", 1, "alpha-team@group.calendar.google.com", "Invitation: Team sync", "interview_booked", "Alpha")
-  email("beta-cancel", 2, "beta-team@group.calendar.google.com", "Canceled: Team sync", "not_job", "Beta")
+  email("beta-cancel", 2, "beta-team@group.calendar.google.com", "Canceled: Team sync", "not_job", null)
   email("own", 1, "dana@gamma.example", "Invitation: Gamma call", "interview_booked", "Gamma")
   email("own-cancel", 2, "dana@gamma.example", "Gamma call cancelled", "interview_cancelled", "Gamma")
   run("link")
