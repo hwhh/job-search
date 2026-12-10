@@ -4,7 +4,7 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, SERVICE, WEBMAIL, companyKey, eventTitle, personName, sameCompany, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INVITE, SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm, topic } from "./keys.mjs"
 
 const DAY = 864e5
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
@@ -199,9 +199,14 @@ function upcoming(roles, emails, events, now) {
     const words = p.split(/\s+/)
     return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(`${e.subject ?? ""} ${e.summary ?? ""}`)
   }
-  const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l)) || names(l, personName(e))
+  const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l)) || (SERVICE.test(l.from) && names(l, personName(e)))
   // A calendar invitation's event, without its " @ time" tail: two titles apart are two rounds, not a move.
-  const round = (e) => (INVITE.test(topic(e.subject)) || CANCEL.test(topic(e.subject)) ? eventTitle(e.subject).split(" @ ")[0].trim() : "")
+  // Cancellation prefix first, then invitation: "Cancelled event: Updated invitation: Phone screen @ Tue".
+  const round = (e) => {
+    const t = topic(e.subject)
+    if (!INVITE.test(t) && !CANCEL.test(t)) return ""
+    return t.replace(CANCEL, "").trim().replace(INVITE, "").split(" @ ")[0].trim()
+  }
   const otherRound = (e, l) => !!round(e) && !!round(l) && round(e) !== round(l)
   const superseded = new Set()
   for (const e of live.filter((x) => !x.cancelled)) {
@@ -217,7 +222,7 @@ function upcoming(roles, emails, events, now) {
   }
   const confirmed = (e) => Number(e.type === "interview_scheduled")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
-    const same = (x) => x.date === e.date && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
+    const same = (x) => x.date === e.date && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
     if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
     shown.push(e)
     out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
