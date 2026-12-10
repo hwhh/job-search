@@ -285,6 +285,18 @@ test("graph: a later booking replaces an earlier proposal", () => {
   assert.deepEqual(rowsOf("pr", ["pr-a", 3, ...dana, "Call booked", "interview_scheduled", "Alder", { date: "2026-12-14" }], ["pr-b", 2, ...dana, "Call moved to the 15th", "interview_request", "Alder", { date: "2026-12-15" }], ["pr-c", 1, ...dana, "Call confirmed", "interview_scheduled", "Alder", { date: "2026-12-16" }]), [["email-pr-c", "2026-12-16"]])
 })
 
+test("graph: a cancelled invitation for another round removes no booking", () => {
+  assert.deepEqual(rowsOf("rn", ["rn-a", 3, ...dana, "Invitation: Phone screen @ Mon Dec 14 2pm", "interview_scheduled", "Alder", { date: "2026-12-14" }], ["rn-b", 1, ...dana, "Cancelled event: Updated invitation: Technical panel @ Tue Dec 15", "interview_scheduled", "Alder", { date: "2026-12-15", cancelled: true }]), [["email-rn-a", "2026-12-14"]])
+})
+
+test("graph: a confirmation for one round leaves another round's proposal", () => {
+  assert.deepEqual(rowsOf("rp", ["rp-a", 3, ...dana, "Invitation: Technical panel @ Tue Dec 15", "interview_request", "Alder", { date: "2026-12-15" }], ["rp-b", 1, ...dana, "Invitation: Phone screen @ Wed Dec 16", "interview_scheduled", "Alder", { date: "2026-12-16" }]).map((r) => r[0]).sort(), ["email-rp-a", "email-rp-b"])
+})
+
+test("graph: a booking tool's confirmation naming an earlier proposer replaces the proposal", () => {
+  assert.deepEqual(rowsOf("sy", ["sy-a", 3, ...dana, "Call on the 14th?", "interview_request", null, { date: "2026-12-14" }], ["sy-b", 1, "noreply@booking.example", "Cal.com", "Meeting scheduled for Alex <> Dana Fox", "interview_scheduled", null, { date: "2026-12-16" }]), [["email-sy-b", "2026-12-16"]])
+})
+
 test("graph: agencies with no named person stay apart by full domain", () => {
   const g = graphWith({ emails: [
     email("fd-1", 2, "sam@recruiting.brightpath.example", "Brightpath", "Interview with the team", "interview_request", "Fennel Works", { roleId: "r-applied" }),

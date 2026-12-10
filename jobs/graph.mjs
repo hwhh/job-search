@@ -4,7 +4,7 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm } from "./keys.mjs"
+import { CANCEL, INVITE, SERVICE, WEBMAIL, companyKey, eventTitle, personName, sameCompany, sameFirm, topic } from "./keys.mjs"
 
 const DAY = 864e5
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
@@ -199,13 +199,17 @@ function upcoming(roles, emails, events, now) {
     const words = p.split(/\s+/)
     return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(`${e.subject ?? ""} ${e.summary ?? ""}`)
   }
-  const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l))
+  const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l)) || names(l, personName(e))
+  // A calendar invitation's event, without its " @ time" tail: two titles apart are two rounds, not a move.
+  const round = (e) => (INVITE.test(topic(e.subject)) || CANCEL.test(topic(e.subject)) ? eventTitle(e.subject).split(" @ ")[0].trim() : "")
+  const otherRound = (e, l) => !!round(e) && !!round(l) && round(e) !== round(l)
   const superseded = new Set()
   for (const e of live.filter((x) => !x.cancelled)) {
     const replaced = (l) => {
       if (!(time(l.received) > time(e.received) && sameCounterparty(e, l))) return false
       if (companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company)) return false
       if (l.roleId && e.roleId && l.roleId !== e.roleId) return false
+      if (otherRound(e, l)) return false
       const booking = l.type === "interview_scheduled" && !l.cancelled
       return e.type === "interview_scheduled" ? moved(l) || (booking && l.date === e.date) : booking
     }
