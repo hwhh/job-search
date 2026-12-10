@@ -33,7 +33,7 @@ test("mail stores each email once, across folders, a time zone shift and a missi
 })
 
 // Later syncs read only mail since the last one, less a day; a reply Mail flags on older mail (sent to a relay
-// address, so Sent never names the sender) still marks it replied.
+// address, so Sent never names the sender) still marks it replied, after you archived it too.
 test("mail reads only since the last sync, and still sees Mail's replied flag on older mail", () => {
   const { rows, run } = workspace("sync-messages.json")
   const sync = (env = {}) => {
@@ -46,5 +46,5 @@ test("mail reads only since the last sync, and still sees Mail's replied flag on
   assert.equal(relayed().replied, false)
   const later = sync({ FAKE_MAIL_REPLIED: "1" })
   assert.ok(later.scanned < first.scanned, "only mail since the last sync, less a day, is read: not the three-day-old relayed message")
-  assert.equal(relayed().replied, true, "Mail's replied flag")
+  assert.equal(relayed().replied, true, "Mail's replied flag, though the mail was archived since")
 })

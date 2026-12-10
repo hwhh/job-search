@@ -1,6 +1,6 @@
 // Reads job email from the Mac Mail app for mail.mjs (JavaScript for Automation; run by osascript).
 // Mail already holds every account you added (Outlook, Gmail, iCloud…), so no sign-in is needed here.
-// Argument: JSON {since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have, watch}. Prints JSON {mine, messages, sent, repliedIds, errors} on stdout.
+// Argument: JSON {since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have}. Prints JSON {mine, messages, sent, repliedIds, errors} on stdout.
 // Mail answers one request at a time and freezes while it does, so every read is in bulk (one request per field for a
 // whole folder, never one per message) and as small as it can be: other folders from `since` (mail.mjs's last sync),
 // headers only for mail it already stored (`have`: Message-IDs and sender|date|subject, as a copy can lack the ID), and a body only for new mail whose sender or subject
@@ -8,9 +8,9 @@
 // Sent folders are read first, over `sentSince` (the whole lookback), headers only (To and Cc addresses, subject, date; never bodies): all mail you sent tells mail.mjs
 // what you replied to, and the people you sent mail with a clearly job subject (sentSubject), or a call/intro
 // subject (sentIntro) to a non-webmail address, count as known for the rest of the run, and the titles of invites you accepted pick out those invites' mail (mail.mjs decides which of them to keep).
-// The folders in `watch` (account/folder of stored mail still awaiting your reply) are also searched over `sentSince`
-// for mail Mail flags replied, whose Message-IDs come back as repliedIds: a reply Mail sent to a relay address
-// (LinkedIn, an ATS) leaves no trace in Sent that names the original sender.
+// Every other folder is also searched over `sentSince` for mail Mail flags replied, one request each, whose
+// Message-IDs come back as repliedIds: a reply Mail sent to a relay address (LinkedIn, an ATS) leaves no trace in
+// Sent that names the original sender, and you may have archived or deleted the mail since it was stored.
 const SENT = /^(sent|sent items|sent mail|sent messages)$/i
 const ACCEPTED = /^\s*((re|fwd?|fw):\s*)*accepted( event)?:/i
 // An event's title, the same way as eventTitle in keys.mjs: "Accepted: Alex and Sam @ Fri" -> "alex and sam @ fri".
@@ -18,7 +18,7 @@ const title = (s) => (s ?? "").toLowerCase().replace(/^\s*((re|fwd?|fw|aw)\s*:\s
   .replace(/^((updated )?invitation( with note)?|new event|accepted|declined|canceled|cancelled)( event)?( with note)?:\s*/, "").trim()
 
 function run(argv) {
-  const { since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have, watch } = JSON.parse(argv[0])
+  const { since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have } = JSON.parse(argv[0])
   const jobSender = new RegExp(sender, "i"), jobSubject = new RegExp(subject, "i"), sentJob = new RegExp(sentSubject, "i"), intro = new RegExp(sentIntro, "i"), webmailDomain = new RegExp(webmail, "i"), skipped = new Set(skip)
   const knownSet = new Set(known.map((k) => k.toLowerCase())), stored = new Set(have)
   const address = (s) => ((s.match(/<([^>]+)>/) ?? [])[1] ?? s).trim().toLowerCase()
@@ -111,7 +111,7 @@ function run(argv) {
       }
     })
   }
-  for (const b of inBoxes.filter((b) => watch.includes(label(b)))) {
+  for (const b of inBoxes) {
     sweep(b, toMail(sentSince), (from, to) => {
       repliedIds.push(...b.box.messages.whose({ _and: [{ dateReceived: { _greaterThan: from } }, { dateReceived: { _lessThan: to } }, { wasRepliedTo: true }] }).messageId())
     })

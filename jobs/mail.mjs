@@ -56,9 +56,9 @@ function knownContacts() {
 
 // Gmail's "All Mail" is the only home of archived Gmail, but Mail takes minutes to search it, so only the
 // one-off backfill reads it (backfillOnlyMailboxes); copies in other folders share a key and are stored once.
-async function readMail(since, sentSince, backfill, known, have, watch) {
+async function readMail(since, sentSince, backfill, known, have) {
   const skip = backfill ? skipMailboxes : [...skipMailboxes, ...backfillOnlyMailboxes]
-  const arg = JSON.stringify({ since, sentSince, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: `${SENT_JOB.source}|${ACCEPTED.source}`, sentIntro: SENT_INTRO.source, webmail: WEBMAIL.source, skip, known: [...known], have, watch })
+  const arg = JSON.stringify({ since, sentSince, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: `${SENT_JOB.source}|${ACCEPTED.source}`, sentIntro: SENT_INTRO.source, webmail: WEBMAIL.source, skip, known: [...known], have })
   const [cmd, ...args] = reader
   const { stdout } = await promisify(execFile)(cmd, [...args, arg], { cwd: ROOT, maxBuffer: 256 * 2 ** 20, timeout: 60 * 60_000 })
   return JSON.parse(stdout)
@@ -74,9 +74,7 @@ async function syncMail(days, backfill) {
   const emails = db.all("emails"), byMessageId = new Map(emails.filter((e) => e.messageId).map((e) => [e.messageId, e]))
   const recent = new Date(Date.parse(since) - OVERLAP).toISOString()
   const have = emails.filter((e) => e.received >= recent).flatMap((e) => [e.messageId, `${e.from}|${e.received}|${e.subject}`].filter(Boolean))
-  // Stored mail still awaiting your reply: the reader checks Mail's replied flag in these folders over the lookback.
-  const watch = [...new Set(emails.filter((e) => !e.replied && e.messageId && e.received >= sentSince).map((e) => e.mailbox))]
-  const { mine, messages, sent, repliedIds, errors } = await readMail(since, sentSince, backfill, known, have, watch)
+  const { mine, messages, sent, repliedIds, errors } = await readMail(since, sentSince, backfill, known, have)
   for (const s of sent) for (const a of s.to) if (SENT_JOB.test(s.subject) || (SENT_INTRO.test(s.subject) && !WEBMAIL.test(domainOf(a)))) known.add(a)
   // Your sent "Accepted: <title>" replies; each goes to the event's organizer.
   const accepts = sent.filter((s) => ACCEPTED.test(topic(s.subject)))
