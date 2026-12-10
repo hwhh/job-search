@@ -34,11 +34,12 @@ function run(argv) {
   // differ (the Mac's zone changed while Mail kept running, or TZ is set) every date is off by the difference, so it
   // is measured from messages' top Received header (a true instant) against Mail's date for them, and taken off
   // every date both ways. Daylight saving moves the difference by date, so it is measured on the newest mail in the
-  // inboxes (each folder lists its newest first; asking every folder takes Mail seconds), the dates a sync reads. Zones are whole quarter hours: two messages must agree
+  // inboxes, two from each (each folder lists its newest first; asking every folder takes Mail seconds), the dates a
+  // sync reads. Zones are whole quarter hours: two messages must agree
   // on one, or a slow delivery could pass for a shift, and anything else means no shift.
   const measureSkew = () => {
     const inboxes = inBoxes.filter((b) => /^inbox$/i.test(b.name))
-    const newest = (inboxes.length ? inboxes : inBoxes).filter((b) => b.box.messages.length).map((b) => b.box.messages.at(0))
+    const newest = (inboxes.length ? inboxes : inBoxes).flatMap((b) => [...Array(Math.min(2, b.box.messages.length)).keys()].map((i) => b.box.messages.at(i)))
       .map((m) => ({ m, at: m.dateReceived() })).sort((x, y) => y.at - x.at)
     const zones = []
     for (const { m, at } of newest.slice(0, 4)) {

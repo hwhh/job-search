@@ -119,7 +119,7 @@ async function syncMail(days, backfill) {
   }
   // Mail stored by an earlier sync is no longer read, but a reply you sent it since still counts.
   const flagged = new Set(repliedIds)
-  for (const e of db.all("emails")) if (!e.replied && e.received >= sentSince && (flagged.has(e.messageId) || answered(e.from, e.subject, e.received))) db.patch("emails", e.id, { replied: true })
+  for (const e of db.all("emails")) if (!e.replied && e.received >= sentSince && ((e.messageId && flagged.has(e.messageId)) || answered(e.from, e.subject, e.received))) db.patch("emails", e.id, { replied: true })
   // The next sync starts here; after a folder failed it starts where this one did, so that folder is read again.
   const bodies = messages.filter((m) => m.content !== undefined).length
   return { since, scanned: messages.length, bodies, added, errors, cursor: errors.length ? last : started.toISOString() }
