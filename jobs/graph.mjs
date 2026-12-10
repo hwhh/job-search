@@ -192,13 +192,18 @@ function upcoming(roles, emails, events, now) {
   // when both name one. A plain new booking replaces nothing.
   const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && e.from)
   const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
+  // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
+  // ("Meeting scheduled for Alex <> Rhys Lane"); a lone first name is too loose.
+  const names = (e, p) => {
+    const words = p.split(/\s+/)
+    return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(`${e.subject ?? ""} ${e.summary ?? ""}`)
+  }
+  const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l))
   const superseded = new Set()
-  for (const list of Map.groupBy(live, (e) => counterparty(e).key).values()) {
-    for (const e of list.filter((x) => x.type === "interview_scheduled")) {
-      const replaced = (l) => time(l.received) > time(e.received) && (!companyKey(l.company) || !companyKey(e.company) || sameCompany(l.company, e.company))
-        && (moved(l) || (l.type === "interview_scheduled" && l.date === e.date))
-      if (list.some(replaced)) superseded.add(e.id)
-    }
+  for (const e of live.filter((x) => x.type === "interview_scheduled")) {
+    const replaced = (l) => time(l.received) > time(e.received) && sameCounterparty(e, l) && (!companyKey(l.company) || !companyKey(e.company) || sameCompany(l.company, e.company))
+      && (moved(l) || (l.type === "interview_scheduled" && l.date === e.date))
+    if (live.some(replaced)) superseded.add(e.id)
   }
   const confirmed = (e) => Number(e.type === "interview_scheduled")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {

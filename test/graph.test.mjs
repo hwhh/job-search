@@ -234,6 +234,7 @@ test("graph: a rescheduled call is one upcoming row, on the new date", () => {
   const g = graphWith({ emails: [
     email("mv-invite", 3, "dana@brightpath.example", "Dana Fox", "Invitation: Intro call", "interview_scheduled", null, { date: "2026-12-14" }),
     email("mv-confirm", 2.9, "no-reply@paraform.example", "Dana Fox via Paraform", "Your call is confirmed", "interview_scheduled", null, { date: "2026-12-14" }),
+    email("mv-tool", 2.8, "noreply@booking.example", "Paraform", "Meeting scheduled for Alex <> Dana Fox", "interview_scheduled", null, { date: "2026-12-14" }),
     email("mv-moved", 1, "dana@brightpath.example", "Dana Fox", "Call moved to Tue 15 Dec", "interview_request", null, { date: "2026-12-15" }),
   ] })
   assert.deepEqual(g.upcoming.filter((u) => u.id.startsWith("email-mv-")).map((u) => [u.id, u.start, u.proposed]), [["email-mv-moved", "2026-12-15", true]])
@@ -249,6 +250,16 @@ test("graph: separate bookings from one counterparty stay separate rows", () => 
     email("cl-2", 1, "dana@brightpath.example", "Dana Fox", "Call with Birch", "interview_scheduled", "Birch", { date: "2026-12-15" }),
   ] })
   assert.deepEqual(g.upcoming.filter((u) => /^email-(rd|cl|sd)-/.test(u.id)).map((u) => u.id).sort(), ["email-rd-1", "email-cl-1", "email-rd-2", "email-cl-2", "email-sd-1", "email-sd-2"].sort())
+})
+
+test("graph: a lone first name in a booking tool's subject does not tie it to a recruiter", () => {
+  const g = graphWith({ emails: [
+    email("fn-tool", 3, "noreply@booking.example", "Paraform", "Meeting scheduled for Alex <> Sam", "interview_scheduled", null, { date: "2026-12-14" }),
+    email("fn-moved", 1, "sam@brightpath.example", "Sam", "Call moved to Tue 15 Dec", "interview_request", null, { date: "2026-12-15" }),
+    email("fn-two", 3, "noreply@booking.example", "Paraform", "Meeting scheduled for Alex <> Sam Reed", "interview_scheduled", null, { date: "2026-12-16" }),
+    email("fn-moved2", 1, "sam@brightpath.example", "Sam Reed", "Call moved to Fri 18 Dec", "interview_request", null, { date: "2026-12-18" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => u.id.startsWith("email-fn-")).map((u) => u.id).sort(), ["email-fn-moved", "email-fn-moved2", "email-fn-tool"])
 })
 
 test("graph: an interview email with no sender or company supersedes nothing", () => {
