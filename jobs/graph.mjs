@@ -102,7 +102,7 @@ function replies(emails, now) {
 function statuses(roles, emails, events) {
   const nodes = new Map(), roleNodes = [], byRole = new Map()
   const make = (key, name) => {
-    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), titles: new Set() }
+    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), live: false, titles: new Set() }
     nodes.set(key, n)
     return n
   }
@@ -112,6 +112,7 @@ function statuses(roles, emails, events) {
     const n = nodes.get(key) ?? make(key, r.company)
     if (!n.roles.length) roleNodes.push(n)
     n.roles.push(r)
+    n.live = true
     byRole.set(r.id, n)
   }
   // A name joins the one role company it matches ("Halberd Media" -> "Halberd"), never a chain of them.
@@ -135,6 +136,7 @@ function statuses(roles, emails, events) {
     const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
     const n = e.type && e.type !== "other" && e.type !== "job_alert" && ((!named && card) || nodeFor(e.company) || card)
     if (!n) continue
+    if (!e.dismissed) n.live = true
     if (e.type === "rejection") n.rejections.push(t)
     else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
     if (!n.roles.length && e.role) n.titles.add(e.role)
@@ -143,15 +145,20 @@ function statuses(roles, emails, events) {
     const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
     if (firm && !ownDomain(firm, names)) {
       const name = personName(e) || firm.split(".")[0]
-      n.agencies.set(`${name}|${firm}`, { name, firm })
+      // One recruiter is one agency, however the name is cased or spaced; the first spelling stays.
+      const key = name.toLowerCase().split(/\s+/).join(" ")
+      if (!n.agencies.has(key)) n.agencies.set(key, { name, firm })
     }
   }
   for (const ev of events) {
     const t = time(ev.start)
     const n = (ev.roleId && byRole.get(ev.roleId)) || nodeFor(ev.company)
-    if (n && !Number.isNaN(t)) n.evidence.push({ status: "in_process", t })
+    if (!n || Number.isNaN(t)) continue
+    n.live = true
+    n.evidence.push({ status: "in_process", t })
   }
-  return [...new Set(nodes.values())].map((n) => {
+  // A company with no card whose every email was dismissed is a suggestion the user turned down.
+  return [...new Set(nodes.values())].filter((n) => n.live).map((n) => {
     // Only what came after the latest rejection counts: a later pitch is a lead, not a revived offer.
     const rejected = Math.max(-Infinity, ...n.rejections)
     const after = n.evidence.filter((x) => x.t > rejected)
@@ -179,8 +186,14 @@ function upcoming(roles, emails, events, now) {
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
   const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
+  // A later booking from the same counterparty or for the same card replaces an earlier one, whatever its date.
+  const bookings = emails.filter((e) => e.type === "interview_scheduled" && !e.cancelled && !e.foldedInto)
+  const superseded = new Set()
+  for (const groups of [Map.groupBy(bookings.filter((e) => e.from), (e) => counterparty(e).key), Map.groupBy(bookings.filter((e) => e.roleId), (e) => e.roleId)]) {
+    for (const list of groups.values()) list.sort((a, b) => time(b.received) - time(a.received)).slice(1).forEach((e) => superseded.add(e.id))
+  }
   const confirmed = (e) => Number(e.type === "interview_scheduled")
-  for (const e of mail.sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
+  for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
     const same = (x) => x.date === e.date && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
     if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
     shown.push(e)
