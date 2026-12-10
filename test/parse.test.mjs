@@ -12,7 +12,7 @@ const mail = (subject, more = {}) => ({ subject, from: "sam@northvale.example", 
 const byId = (rows) => Object.fromEntries(rows.map((e) => [e.id, e]))
 
 test("parse re-classifies v1 mail once into the new enum and touches nothing else", () => {
-  const { dir, put, rows, run, runFails } = workspace()
+  const { dir, put, rows, run, runFails } = workspace("mail-messages.json", { TZ: "UTC" })
   put("roles", "r-1", { company: "Larkspur Labs", title: "Staff Engineer", stage: "applied" })
   const recent = new Date(Date.now() - 864e5).toISOString()
   const v1 = (subject, type, more = {}) => mail(subject, { type, company: "Old Co", status: "new", received: recent, ...more })
@@ -56,7 +56,7 @@ test("parse re-classifies v1 mail once into the new enum and touches nothing els
 })
 
 test("fresh mail synced through mail, parse and link lands where its type says, on its card", () => {
-  const { put, rows, run } = workspace("c1-messages.json")
+  const { put, rows, run } = workspace("c1-messages.json", { TZ: "UTC" })
   put("roles", "r-quill", { company: "Quill Works", title: "Backend Engineer", stage: "screen" })
   put("roles", "r-larkspur", { company: "Larkspur Labs", title: "Staff Engineer", stage: "screen" })
   run("mail")
@@ -79,28 +79,16 @@ test("a visible email the model now calls not_job leaves the reply list and the 
   assert.deepEqual([seen().reply.length, seen().status.length], [0, 0])
 })
 
-test("backstops: LinkedIn messages, cancellations, times and a weekday the model got wrong", () => {
+test("backstops: LinkedIn messages and cancellations", () => {
   const { put, rows, run } = workspace()
   put("emails", "li", mail("Sam Ortiz messaged you", { from: "messages-noreply@linkedin.com", fromName: "Sam Ortiz via LinkedIn" }))
   put("emails", "cancel", mail("Canceled: Interview @ Thu", { from: "no-reply@larkspur.example" }))
-  put("emails", "wed", mail("Intro call Thu 10:00am", { received: "2026-12-09T15:00:00.000Z" })) // received on a Wednesday
-  put("emails", "fri", mail("Onsite Fri", { received: "2026-12-09T15:00:00.000Z" }))
   run("parse")
   const e = byId(rows("emails"))
   assert.equal(e.li.type, "recruiter_message", "a LinkedIn message the model called not_job")
   assert.equal(e.li.status, "new", "and it stays visible")
   assert.equal(e.cancel.type, "interview_cancelled", "a Canceled: subject the model called not_job")
   assert.equal(e.cancel.status, "done")
-  assert.deepEqual([e.wed.type, e.wed.time, e.wed.date], ["interview_booked", "10:00", "2026-12-10"], "model date a week late moves to Thursday")
-  assert.deepEqual([e.fri.time, e.fri.date], ["09:30", "2026-12-11"], "a date already on the named weekday is kept")
-})
-
-test("the weekday backstop counts the local day the email arrived, not the UTC day", () => {
-  const { put, rows, run } = workspace("mail-messages.json", { TZ: "America/New_York" })
-  // Thursday 21:30 in New York is already Friday in UTC; the model put the call on that Friday.
-  put("emails", "late", mail("Late call Thu 10:00pm", { received: "2026-12-11T02:30:00.000Z" }))
-  run("parse")
-  assert.equal(rows("emails")[0].date, "2026-12-10")
 })
 
 test("bad model output is nulled, clamped or left unwritten, never stored", () => {
@@ -155,13 +143,6 @@ test("the restart check counts non-v2 mail in the lookback window and any future
   assert.equal(runFails("parse", "--check").status, 1, "recent mail")
 })
 
-test("a day of the month in the text beats the weekday backstop", () => {
-  const { put, rows, run } = workspace()
-  put("emails", "moved", mail("Thursday interview moved", { received: "2026-12-09T15:00:00.000Z" }))
-  run("parse")
-  assert.equal(rows("emails")[0].date, "2026-12-18")
-})
-
 test("a cancelled team lunch stays not_job; a cancellation of a held interview by the same organizer is cancelled", () => {
   const { put, rows, run } = workspace()
   put("emails", "lunch", mail("Canceled: Team lunch", { from: "dana@quillworks.example" }))
@@ -177,16 +158,6 @@ test("a cancelled team lunch stays not_job; a cancellation of a held interview b
   assert.equal(e["other-sync"].type, "not_job", "a matching title from another organizer's domain is not enough")
 })
 
-test("an ISO date in the text beats the weekday backstop, and reschedule is stored as a boolean", () => {
-  const { put, rows, run } = workspace()
-  put("emails", "iso", mail("Thursday interview now on an ISO date", { received: "2026-12-09T15:00:00.000Z" }))
-  put("emails", "moved", mail("Thursday interview moved", { received: "2026-12-09T15:10:00.000Z" }))
-  run("parse")
-  const e = byId(rows("emails"))
-  assert.equal(e.iso.date, "2026-12-18")
-  assert.deepEqual([e.moved.reschedule, e.iso.reschedule], [true, false])
-})
-
 test("an alert whose jobs field is malformed is left to retry and does not stop the rest", () => {
   const { put, rows, runFails } = workspace()
   put("emails", "alert", mail("Alert with a bad jobs field", { received: "2026-12-01T00:00:00.000Z" }))
@@ -198,24 +169,16 @@ test("an alert whose jobs field is malformed is left to retry and does not stop 
   assert.equal(rows("suggestions").length, 0)
 })
 
-test("the weekday backstop only corrects a date when exactly one weekday is named and it is not a reschedule", () => {
-  const { put, rows, run } = workspace()
-  const monday = "2026-12-07T15:00:00.000Z"
-  const subjects = { range: "Can we move your interview from Monday to Wednesday?", sun: "Interview with Sun Life confirmed", two: "Mon prep call, Thu onsite", move: "Moving our call from Thursday to Monday" }
-  for (const [id, subject] of Object.entries(subjects)) put("emails", id, mail(subject, { received: monday }))
+test("the event's instant is stored as the local day and time, whatever zone the email states", () => {
+  const { put, rows, run } = workspace("mail-messages.json", { TZ: "Europe/London" })
+  put("emails", "et", mail("Call 10:00 ET Dec 17")) // 10:00 in New York is 15:00 in London
+  put("emails", "pt", mail("Call 8pm PT Dec 17")) // 20:00 on the 17th in Los Angeles is already the 18th in London
+  put("emails", "moved", mail("Thursday interview moved")) // no time given: the model's date stands
   run("parse")
   const e = byId(rows("emails"))
-  assert.deepEqual([e.range.date, e.sun.date, e.two.date, e.move.date], ["2026-12-09", "2026-12-15", "2026-12-10", "2026-12-14"], "the model's dates are kept")
-})
-
-test("an ambiguous weekday never drives a correction, and a reschedule with one weekday is left alone", () => {
-  const { put, rows, run } = workspace()
-  const wednesday = "2026-12-09T15:00:00.000Z"
-  const subjects = { mon: "Can we move your interview to Mon instead of Thu?", sun: "Interview Thu with Sun Life", life: "Sun Life interview confirmed", moved: "Interview moved to Friday" }
-  for (const [id, subject] of Object.entries(subjects)) put("emails", id, mail(subject, { received: wednesday }))
-  run("parse")
-  const e = byId(rows("emails"))
-  assert.deepEqual([e.mon.date, e.sun.date, e.life.date, e.moved.date], ["2026-12-14", "2026-12-15", "2026-12-15", "2026-12-15"], "the model's dates are kept")
+  assert.deepEqual([e.et.date, e.et.time], ["2026-12-17", "15:00"])
+  assert.deepEqual([e.pt.date, e.pt.time], ["2026-12-18", "04:00"])
+  assert.deepEqual([e.moved.date, e.moved.time, e.moved.reschedule, e.et.reschedule], ["2026-12-18", null, true, false], "reschedule is stored as a boolean")
 })
 
 test("a Canceled: subject that only says screen share is not an interview cancellation", () => {

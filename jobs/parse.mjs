@@ -18,7 +18,7 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const weekday = (iso) => DAYS[new Date(iso).getDay()]
 
 const prompt = (emails) => `Classify each job-search email below for a job seeker looking for ${seeking || "software engineering roles"}${places.length ? ` in ${places[0]}` : ""}. Reply with ONLY a JSON array, one object per email, in the same order:
-{"id": "<the email id>", "type": one of ${[...TYPES, "job_alert"].map((t) => `"${t}"`).join(", ")}, "company": "hiring company or null", "role": "job title or null", "date": "YYYY-MM-DD of any interview, deadline or event mentioned, else null", "time": "HH:MM, 24 hour, of that event exactly as written in the email, else null", "reschedule": "true only when the email moves an already booked interview to a new time, else false", "summary": "one plain sentence, max 140 characters, saying what happened and what (if anything) to do", "sender_type": "in-house if the sender works for the hiring company or its job site, agency if they recruit for other companies, else null", "opportunities": [each role a recruiter pitches: {"company": "hiring company, or null when undisclosed", "client_hint": "what the email says about an undisclosed client, else empty", "role": "job title"}], "jobs": [only for job_alert: {"title": "...", "company": "...", "location": "...", "url": "https://... job link exactly as written in the email"}]}
+{"id": "<the email id>", "type": one of ${[...TYPES, "job_alert"].map((t) => `"${t}"`).join(", ")}, "company": "hiring company or null", "role": "job title or null", "date": "YYYY-MM-DD of any interview, deadline or event mentioned, else null", "at": "ISO 8601 date-time with the UTC offset of the time zone the email states, e.g. 2026-12-17T10:00-05:00 for 10am ET in December; with no stated zone, the offset of the sender's likely zone; null if no time is given", "reschedule": "true only when the email moves an already booked interview to a new time, else false", "summary": "one plain sentence, max 140 characters, saying what happened and what (if anything) to do", "sender_type": "in-house if the sender works for the hiring company or its job site, agency if they recruit for other companies, else null", "opportunities": [each role a recruiter pitches: {"company": "hiring company, or null when undisclosed", "client_hint": "what the email says about an undisclosed client, else empty", "role": "job title"}], "jobs": [only for job_alert: {"title": "...", "company": "...", "location": "...", "url": "https://... job link exactly as written in the email"}]}
 Types: lead = a new, specific opportunity from a recruiter or company; application = confirmation that your application was received; interview_request = a request to schedule or reschedule an interview, or one proposing time slots; interview_booked = a confirmed interview or call with a time; interview_cancelled = a cancelled interview; assessment = a take-home, coding test or similar; rejection; offer; recruiter_message = a person writing about a role you discussed, or replying; job_alert = a digest of job listings; not_job = everything else, such as rental applications, shopping, fitness, newsletters and mail from a former employer.
 Each email's Date line ends with the weekday it was received. Use only facts in the email. Never invent links, dates or companies.
 
@@ -49,16 +49,12 @@ const realDay = (s) => {
   const t = typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00Z`) : NaN
   return !Number.isNaN(t) && new Date(t).toISOString().startsWith(s) ? s : null
 }
-const realTime = (s) => (typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null)
 const opportunities = (list) => (Array.isArray(list) ? list : []).filter((o) => o && typeof o === "object").slice(0, 10)
   .map((o) => ({ company: clamp(o.company, 120), client_hint: clamp(o.client_hint, 160) ?? "", role: clamp(o.role, 160) ?? "" }))
 
 // Deterministic backstops, run after the model.
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response/i
-// Ambiguity can block a correction but never drive one: Mon, Sat and Sun (also names and words: "Sun Life") count as
-// weekdays named, but only a full name or Tue, Tues, Wed, Thu, Thur, Thurs, Fri can say which day to correct to.
-const WEEKDAY = /\b(?:(mon|tues|wednes|thurs|fri|satur|sun)day|(tue|tues|wed|thu|thur|thurs|fri)|(mon|sat|sun))\b/gi
 // A "Canceled:" subject is an interview cancellation only when it names an interview we hold, or says so; a
 // cancelled team lunch from a work address stays not_job.
 const INTERVIEW_WORDS = /interview|phone screen|screening|technical screen|call with|onsite|recruit/i
@@ -68,24 +64,15 @@ function settleType(e, type) {
   if (LINKEDIN.test(e.from) && LINKEDIN_MESSAGE.test(e.subject ?? "") && (type === "not_job" || type === "lead")) return "recruiter_message"
   return type
 }
-// A subject or summary that names a weekday ("Thu 10:00am") fixes a date on another weekday: the next such weekday on
-// or after the local day the email arrived. Not when the text also names a day of the month ("Friday, December 18"):
-// then the model's date is the one the email gives.
-const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
-const DAY_OF_MONTH = new RegExp(`\\b(?:${MONTH})\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b`, "i")
-function settleDate(date, e, summary, reschedule) {
-  const text = `${e.subject} ${summary}`
-  // Exactly one weekday is named ("Thu 10:00am"): "from Monday to Wednesday" or a reschedule says more than one.
-  const tokens = [...text.matchAll(WEEKDAY)]
-  const named = new Set(tokens.map((m) => (m[1] ?? m[2] ?? m[3]).slice(0, 3).toLowerCase()))
-  const received = new Date(e.received)
-  if (!date || reschedule || named.size !== 1 || !tokens.some((m) => m[1] || m[2]) || DAY_OF_MONTH.test(text) || Number.isNaN(received.getTime())) return date
-  const want = DAYS.findIndex((d) => d.toLowerCase() === [...named][0])
-  const [y, m, d] = date.split("-").map(Number)
-  if (new Date(y, m - 1, d).getDay() === want) return date
-  const day = new Date(received.getFullYear(), received.getMonth(), received.getDate())
-  day.setDate(day.getDate() + ((want - day.getDay() + 7) % 7))
-  return dayKey(day)
+// The event's instant, as the model gives it with an explicit UTC offset ("2026-12-17T10:00-05:00"): the stored date is
+// that instant's local day and time its local HH:MM, so the dashboard and Calendar agree. Anything else keeps the
+// model's date and has no time.
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/
+function settleAt(at, date) {
+  const t = typeof at === "string" && AT.test(at) ? Date.parse(at) : NaN
+  if (Number.isNaN(t)) return { date, time: null }
+  const d = new Date(t)
+  return { date: dayKey(d), time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` }
 }
 
 // An alert's jobs: the entries that are objects with a text title and url (digests often link no single job). Anything
@@ -148,7 +135,7 @@ for (let i = 0; i < pending.length; i += BATCH) {
       ...(legacyDone(e) ? { dismissed: true } : {}),
       ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
       type, reschedule: r.reschedule === true, company: clamp(r.company, 120), role: clamp(r.role, 160),
-      date: settleDate(realDay(r.date), e, summary, r.reschedule === true), time: realTime(r.time), summary,
+      ...settleAt(r.at, realDay(r.date)), summary,
       sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
       model: modelName("parse"), v: 2,
     })

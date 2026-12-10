@@ -4,7 +4,6 @@
   "company": "Larkspur Labs",
   "role": "Staff Engineer",
   "date": null,
-  "time": null,
   "summary": "Sam Ortiz at Northvale pitches a Staff Engineer role at Larkspur Labs.",
   "sender_type": "agency",
   "opportunities": [
@@ -25,7 +24,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "A friend asks about the weekend.",
   "sender_type": null,
   "opportunities": []
@@ -35,17 +33,16 @@
   "company": "Larkspur Labs",
   "role": "Staff Engineer",
   "date": "2026-12-18",
-  "time": "14:30",
   "summary": "Interview booked with Larkspur Labs.",
   "sender_type": "in-house",
-  "opportunities": []
+  "opportunities": [],
+  "at": "2026-12-18T14:30:00Z"
  },
  "Thanks for applying to Larkspur Labs": {
   "type": "application",
   "company": "Larkspur Labs",
   "role": "Staff Engineer",
   "date": null,
-  "time": null,
   "summary": "Larkspur Labs received your application.",
   "sender_type": "in-house",
   "opportunities": []
@@ -55,7 +52,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Two jobs for you.",
   "jobs": [
    {
@@ -71,27 +67,26 @@
   "company": "Quill Works",
   "role": "Backend Engineer",
   "date": "+3d",
-  "time": "11:00",
   "summary": "Riley Cho asks you to pick an interview slot.",
   "sender_type": "in-house",
-  "opportunities": []
+  "opportunities": [],
+  "at": "+3dT11:00:00Z"
  },
  "Interview confirmed with Larkspur Labs": {
   "type": "interview_booked",
   "company": "Larkspur Labs",
   "role": "Staff Engineer",
   "date": "+4d",
-  "time": "16:00",
   "summary": "Larkspur Labs interview confirmed.",
   "sender_type": "in-house",
-  "opportunities": []
+  "opportunities": [],
+  "at": "+4dT16:00:00Z"
  },
  "Platform role at Harbor Works": {
   "type": "not_job",
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Not about a job.",
   "sender_type": null,
   "opportunities": []
@@ -101,7 +96,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Sam Ortiz sent a LinkedIn message.",
   "sender_type": null,
   "opportunities": []
@@ -111,28 +105,7 @@
   "company": "Larkspur Labs",
   "role": null,
   "date": null,
-  "time": null,
   "summary": "The interview is cancelled.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Intro call Thu 10:00am": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-16",
-  "time": "10:00",
-  "summary": "Intro call with Quill Works.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Onsite Fri": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-11",
-  "time": "09:30",
-  "summary": "Onsite with Quill Works.",
   "sender_type": "in-house",
   "opportunities": []
  },
@@ -141,7 +114,6 @@
   "company": "repeat:5000",
   "role": "Engineer",
   "date": "2026-13-45",
-  "time": "25:61",
   "summary": "Fields the model got wrong.",
   "sender_type": "robot",
   "opportunities": [
@@ -212,24 +184,24 @@
     "client_hint": "x",
     "role": "r"
    }
-  ]
+  ],
+  "at": "2026-12-17T25:61:00Z"
  },
  "Time in words": {
   "type": "interview_booked",
   "company": "Quill Works",
   "role": null,
   "date": null,
-  "time": "3pm",
   "summary": "Call at three.",
   "sender_type": null,
-  "opportunities": []
+  "opportunities": [],
+  "at": "3pm"
  },
  "Unknown type": {
   "type": "maybe",
   "company": "Quill Works",
   "role": null,
   "date": null,
-  "time": null,
   "summary": "The model is unsure.",
   "sender_type": null,
   "opportunities": []
@@ -239,19 +211,8 @@
   "company": "Quill Works",
   "role": "Engineer",
   "date": null,
-  "time": null,
   "summary": "A new role at Quill Works.",
   "sender_type": "in-house",
-  "opportunities": []
- },
- "Late call Thu 10:00pm": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-11",
-  "time": "22:00",
-  "summary": "Evening call with Quill Works.",
-  "sender_type": null,
   "opportunities": []
  },
  "Thursday interview moved": {
@@ -259,7 +220,6 @@
   "company": "Quill Works",
   "role": null,
   "date": "2026-12-18",
-  "time": "10:00",
   "summary": "Interview moved to Friday, December 18.",
   "sender_type": "in-house",
   "opportunities": [],
@@ -270,7 +230,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Team lunch cancelled.",
   "sender_type": null,
   "opportunities": []
@@ -280,7 +239,6 @@
   "company": "Larkspur Labs",
   "role": null,
   "date": null,
-  "time": null,
   "summary": "The Larkspur interview is cancelled.",
   "sender_type": "in-house",
   "opportunities": []
@@ -290,19 +248,8 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Cancelled.",
   "sender_type": null,
-  "opportunities": []
- },
- "Thursday interview now on an ISO date": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-18",
-  "time": "10:00",
-  "summary": "Moved to 2026-12-18.",
-  "sender_type": "in-house",
   "opportunities": []
  },
  "Weekly sync": {
@@ -310,7 +257,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Cancelled.",
   "sender_type": null,
   "opportunities": []
@@ -320,7 +266,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Cancelled.",
   "sender_type": null,
   "opportunities": []
@@ -330,7 +275,6 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Jobs.",
   "jobs": {
    "title": "Senior Software Engineer",
@@ -342,110 +286,25 @@
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Jobs.",
   "jobs": [
    []
   ]
- },
- "Can we move your interview from Monday to Wednesday?": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-09",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Interview with Sun Life confirmed": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-15",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Mon prep call, Thu onsite": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-10",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Moving our call from Thursday to Monday": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-14",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": [],
-  "reschedule": true
  },
  "Canceled: Team screen share": {
   "type": "not_job",
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Cancelled.",
   "sender_type": null,
   "opportunities": []
- },
- "Can we move your interview to Mon instead of Thu?": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-14",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Interview Thu with Sun Life": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-15",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Sun Life interview confirmed": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-15",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": []
- },
- "Interview moved to Friday": {
-  "type": "interview_booked",
-  "company": "Quill Works",
-  "role": null,
-  "date": "2026-12-15",
-  "time": null,
-  "summary": "Interview.",
-  "sender_type": "in-house",
-  "opportunities": [],
-  "reschedule": true
  },
  "Alert with one job and one without a url": {
   "type": "job_alert",
   "company": null,
   "role": null,
   "date": null,
-  "time": null,
   "summary": "Jobs.",
   "jobs": [
    {
@@ -459,5 +318,25 @@
     "company": "Quill Works"
    }
   ]
+ },
+ "Call 10:00 ET Dec 17": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-17",
+  "summary": "Call.",
+  "sender_type": "in-house",
+  "opportunities": [],
+  "at": "2026-12-17T10:00:00-05:00"
+ },
+ "Call 8pm PT Dec 17": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-17",
+  "summary": "Call.",
+  "sender_type": "in-house",
+  "opportunities": [],
+  "at": "2026-12-17T20:00:00-08:00"
  }
 }
