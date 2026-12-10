@@ -13,17 +13,10 @@
 // - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.
 import * as db from "../server/db.mjs"
-import { CANCEL, SERVICE, companyKey, eventTitle, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
+import { CANCEL, SERVICE, companyKey, eventTitle, personName, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
 
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const SKIP_TYPES = new Set(["job_alert", "other"])
-// "Hiring Team", "Talent Acquisition", "The Acme Team": a mailbox, not a person, so never a conversation by name.
-const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin|interviews?|scheduling|scheduler|candidates?|experience|coordinat\w*|operations|ops|office|admin|desk|reply)\b/i
-const personName = (e) => {
-  const name = (e.fromName ?? "").replace(/\s+via LinkedIn$/i, "").trim()
-  return /^[\p{L}'.-]+(\s+[\p{L}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
-}
-
 // One conversation: LinkedIn's own thread id when the email links to it, else the person writing, by name, so a
 // recruiter who writes both on LinkedIn and by email is one conversation; else their address. Mail from a
 // service is its own thread.

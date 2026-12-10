@@ -1,0 +1,216 @@
+// The dashboard's three answers, from roles, emails and Calendar events: who is waiting on your reply, where each
+// company stands, and what is coming up in the next 14 days. The one place for these rules; the Overview only shows
+// them (GET /api/graph). Reads link.mjs's fields (replied, cancelled, foldedInto) as they are. Never writes.
+//   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
+import { fileURLToPath } from "node:url"
+import * as db from "../server/db.mjs"
+import { SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm } from "./keys.mjs"
+
+const DAY = 864e5
+const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
+const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response|message replied/i
+// These ask you to act, from any sender (an ATS's "book a time" too); a recruiter's pitch only from a person.
+const ASK_TYPES = new Set(["interview_request", "assessment", "offer"])
+const INTERVIEW_TYPES = new Set(["interview_scheduled", "interview_request"])
+const RANK = ["lead", "applied", "in_process", "offer"]
+const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
+const TYPE_STATUS = { recruiter_outreach: "lead", application_received: "applied", interview_request: "in_process", interview_scheduled: "in_process", assessment: "in_process", offer: "offer" }
+const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
+
+// Model output can be any JSON: a field that should be text and isn't counts as absent.
+const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "title", "calendar"]
+const clean = (doc) => Object.fromEntries(Object.entries(doc).filter(([k, v]) => !TEXT.includes(k) || typeof v === "string"))
+const time = (s) => (typeof s === "string" ? Date.parse(s) : NaN)
+const iso = (t) => new Date(t).toISOString()
+// Local YYYY-MM-DD, the shape of parsed email dates.
+const dayKey = (t) => {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+// A real calendar day ("2026-02-30" is not), as local midnight; NaN otherwise.
+const dayTime = (s) => {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return NaN
+  const t = new Date(`${s}T00:00`).getTime()
+  return dayKey(t) === s ? t : NaN
+}
+const domainOf = (from) => (from ?? "").split("@")[1]?.toLowerCase() ?? ""
+const isLinkedIn = (e) => LINKEDIN.test(e.from ?? "")
+// A firm's own address: not webmail, LinkedIn or a service.
+const firmOf = (e) => {
+  const domain = domainOf(e.from)
+  return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
+}
+
+// The company's own domain, not an agency's: "marlow.example", "marlowhq.example" or "joinmarlow.example" for
+// "Marlow", but not "asapstaffing.example" for "SAP".
+const ownDomain = (domain, names) => names.some((name) => {
+  const key = companyKey(name).replace(/-/g, "")
+  const own = (label) => label === key || (key.length >= 4 && label.startsWith(key)) || ["join", "get", "try", "use"].some((p) => label === p + key)
+  return sameFirm(domain, name) || (!!key && (domain ?? "").split(".").slice(0, -1).some((label) => own(label.replace(/[^a-z0-9]/g, ""))))
+})
+
+// The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
+function counterparty(e) {
+  const person = personName(e)
+  if (person) return { key: `person:${companyKey(person)}`, name: person }
+  const firm = firmOf(e)
+  if (firm) return { key: `firm:${firm}`, name: e.fromName?.trim() || firm }
+  if (companyKey(e.company)) return { key: `co:${companyKey(e.company)}`, name: e.company }
+  return { key: `mail:${e.from}`, name: e.fromName?.trim() || e.from }
+}
+
+function replies(emails, now) {
+  const linkedinMessage = (e) => isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")
+  // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
+  const pitch = (e) => e.type === "recruiter_outreach" && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
+  const ask = (e) => linkedinMessage(e) || ASK_TYPES.has(e.type) || pitch(e)
+  // A booking, confirmation or rejection is never an ask, but it is grouped so it closes an earlier ask from the same counterparty.
+  const grouped = emails.filter((e) => {
+    const t = time(e.received)
+    if (e.status === "unparsed" || e.backfill || !(t > now - 30 * DAY && t <= now) || !(e.from ?? "").includes("@")) return false
+    return ask(e) || e.type === "interview_scheduled" || e.type === "rejection"
+  })
+  // A later booking or rejection closes an ask about the same job: its card, or its company when either has no card.
+  // A booking answers only an interview request or a pitch, from any sender when it is on the ask's card (a generic
+  // Cal.com address), or from the same counterparty when it names no job ("Sam Reyes via Calendly"). A cancelled
+  // booking answers nothing.
+  const booked = grouped.filter((x) => x.type === "interview_scheduled" && !x.cancelled)
+  const bookable = (a) => a.type === "interview_request" || a.type === "recruiter_outreach"
+  const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
+  const noJob = (x) => !x.roleId && !companyKey(x.company)
+  const closed = (a, list) => list.concat(booked.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
+    && ((x.type === "interview_scheduled" && !x.cancelled && bookable(a) && (sameJob(x, a) || (noJob(x) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
+  const job = (a) => a.roleId || companyKey(a.company)
+  // The old Inbox's Done button set status "done" on an ask that link.mjs had not folded.
+  const answered = (e) => e.replied || e.dismissed || (e.status === "done" && !e.foldedInto && (ASK_TYPES.has(e.type) || e.type === "recruiter_outreach"))
+  const reply = [], checkLinkedin = []
+  for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
+    // The newest ask about each job, then the newest of those still open.
+    const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()].map(([a]) => a)
+    const e = asks.filter((a) => !answered(a) && !closed(a, list)).sort((a, b) => time(b.received) - time(a.received))[0]
+    if (!e) continue
+    const firm = list.map(firmOf).find(Boolean), { company, roleId } = e
+    const linkedin = isLinkedIn(e)
+    const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin }
+    const row = { key, name: counterparty(e).name, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), emailIds: list.map((x) => x.id), newest }
+    ;(linkedin ? checkLinkedin : reply).push(row)
+  }
+  const byNewest = (a, b) => b.newest.received.localeCompare(a.newest.received)
+  return { reply: reply.sort(byNewest), checkLinkedin: checkLinkedin.sort(byNewest) }
+}
+
+function statuses(roles, emails, events) {
+  const nodes = new Map(), roleNodes = [], byRole = new Map()
+  const make = (key, name) => {
+    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), titles: new Set() }
+    nodes.set(key, n)
+    return n
+  }
+  for (const r of roles) {
+    const key = companyKey(r.company)
+    if (!key) continue
+    const n = nodes.get(key) ?? make(key, r.company)
+    if (!n.roles.length) roleNodes.push(n)
+    n.roles.push(r)
+    byRole.set(r.id, n)
+  }
+  // A name joins the one role company it matches ("Halberd Media" -> "Halberd"), never a chain of them.
+  const nodeFor = (name) => {
+    const key = companyKey(name)
+    if (!key) return null
+    if (nodes.has(key)) return nodes.get(key)
+    const match = roleNodes.filter((n) => sameCompany(n.name, name))
+    if (match.length === 1) return nodes.set(key, match[0]).get(key)
+    return make(key, name)
+  }
+  for (const n of roleNodes) for (const r of n.roles) {
+    if (r.title) n.titles.add(r.title)
+    if (STAGE_STATUS[r.stage]) n.evidence.push({ status: STAGE_STATUS[r.stage], t: r.stageAt ?? r.updated ?? 0 })
+  }
+  for (const e of emails) {
+    const t = time(e.received)
+    // The linked card wins (link.mjs puts agency mail that names only the agency there), unless the email names
+    // another employer that is not the sender's own firm: a recruiter's Alpha pitch on a Beta card is Alpha's.
+    const card = e.roleId && byRole.get(e.roleId)
+    const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
+    const n = e.type && e.type !== "other" && e.type !== "job_alert" && ((!named && card) || nodeFor(e.company) || card)
+    if (!n) continue
+    if (e.type === "rejection") n.rejections.push(t)
+    else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
+    if (!n.roles.length && e.role) n.titles.add(e.role)
+    const firm = firmOf(e)
+    // The email's company counts as this company's name only when it is one (an agency names itself on agency mail).
+    const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
+    if (firm && !ownDomain(firm, names)) {
+      const name = personName(e) || firm.split(".")[0]
+      n.agencies.set(`${name}|${firm}`, { name, firm })
+    }
+  }
+  for (const ev of events) {
+    const t = time(ev.start)
+    const n = (ev.roleId && byRole.get(ev.roleId)) || nodeFor(ev.company)
+    if (n && !Number.isNaN(t)) n.evidence.push({ status: "in_process", t })
+  }
+  return [...new Set(nodes.values())].map((n) => {
+    // Only what came after the latest rejection counts: a later pitch is a lead, not a revived offer.
+    const rejected = Math.max(-Infinity, ...n.rejections)
+    const after = n.evidence.filter((x) => x.t > rejected)
+    const closed = n.roles.length > 0 && n.roles.every((r) => r.stage === "closed")
+    const status = closed || !after.length ? "rejected" : RANK[Math.max(...after.map((x) => RANK.indexOf(x.status)))]
+    const last = Math.max(0, ...n.evidence.map((x) => x.t), ...n.rejections)
+    return { key: n.key, name: n.name, status, roleIds: n.roles.map((r) => r.id), titles: [...n.titles], agencies: [...n.agencies.values()], last: iso(last) }
+  }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.last.localeCompare(a.last))
+}
+
+function upcoming(roles, emails, events, now) {
+  const end = now + 14 * DAY, today = dayTime(dayKey(now)), last = dayTime(dayKey(end))
+  const roleOf = (id) => roles.find((r) => r.id === id)
+  const titled = (company, title) => (company && !title.toLowerCase().includes(company.toLowerCase()) ? `${company} · ${title}` : title || company || "")
+  const booked = events.flatMap((ev) => {
+    const t = time(ev.start)
+    return Number.isNaN(t) ? [] : [{ ev, t, day: dayKey(t), company: roleOf(ev.roleId)?.company ?? ev.company }]
+  })
+  // An all-day event (local midnight, as agenda.ts shows it) stays listed for its whole day.
+  const allDay = (t) => new Date(t).getHours() === 0 && new Date(t).getMinutes() === 0
+  const out = booked.filter((b) => (allDay(b.t) ? b.day >= dayKey(now) : b.t >= now) && b.t < end).map(({ ev, t, company }) => ({
+    id: `event-${ev.id}`, start: ev.start, timed: true, title: titled(company, ev.title ?? ""), ...(company ? { company } : {}), ...(ev.roleId ? { roleId: ev.roleId } : {}), source: "calendar", detail: ev.calendar, sort: t,
+  }))
+  const shown = []
+  // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
+  // a request for the same company and day.
+  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
+  const confirmed = (e) => Number(e.type === "interview_scheduled")
+  for (const e of mail.sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
+    const same = (x) => x.date === e.date && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
+    if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
+    shown.push(e)
+    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
+  }
+  return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
+}
+
+export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.now()) {
+  // Mail with no readable received time is skipped everywhere.
+  const mail = emails.map(clean).filter((e) => !Number.isNaN(time(e.received)))
+  const [cards, booked] = [roles.map(clean), events.map(clean)]
+  return { version: 1, now: iso(now), ...replies(mail, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
+}
+
+export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)
+
+// Numbers only, safe to paste anywhere.
+export const counts = (g) => ({
+  reply: g.reply.length, checkLinkedin: g.checkLinkedin.length, upcoming14: g.upcoming.length, companies: g.status.length,
+  status: Object.fromEntries(ORDER.map((s) => [s, g.status.filter((x) => x.status === s).length])),
+})
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2), at = args.indexOf("--now")
+  const now = at >= 0 ? Date.parse(args[at + 1]) : Date.now()
+  if (Number.isNaN(now)) {
+    console.error("--now needs an ISO date, e.g. 2026-12-09T12:00:00Z")
+    process.exit(2)
+  }
+  const g = readGraph(now)
+  console.log(JSON.stringify(args.includes("--counts") ? counts(g) : g, null, 2))
+}

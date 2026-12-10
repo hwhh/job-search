@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RoleDialog } from "@/components/RoleDialog"
-import { InboxCard, NextUpCard, SuggestionsView } from "@/components/Views"
-import { TodayBell, TodayPanel, useTodayPanel } from "@/components/TodayPanel"
+import { SuggestionsView } from "@/components/Views"
+import { Overview } from "@/components/Overview"
 import { CalendarView } from "@/components/Calendar"
 import { QuickSearch } from "@/components/QuickSearch"
 import { PipelineBoard } from "@/components/Board"
@@ -12,9 +12,9 @@ import { Button } from "@/components/ui/button"
 import { SetupDialog } from "@/components/Setup"
 import { TONE, type Tone } from "@/lib/tone"
 import { GOOD_FIT, fit } from "@/lib/fit"
-import { daysUntil } from "@/lib/dates"
-import { ACTIVE } from "@/lib/model"
-import { agendaItems, buildPriorities } from "@/lib/agenda"
+import { parseDay } from "@/lib/dates"
+import { agendaItems } from "@/lib/agenda"
+import { useGraph } from "@/lib/graph"
 import type { Target } from "@/lib/search"
 import { useCollection, useDoc, useSetup, type CalEvent, type CompanyTag, type Email, type MailMeta, type Research, type Role, type ScanMeta, type Suggestion } from "@/lib/store"
 import { PrepView } from "@/components/Prep"
@@ -33,11 +33,10 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [tab, setTab] = useState("overview")
-  const [todayOpen, setTodayOpen] = useTodayPanel()
-  // The search result a view should scroll to and show (an Inbox email, a suggestion, a calendar day).
+  const graph = useGraph()
+  // The search result a view should scroll to and show (a suggestion, a calendar day).
   // n remounts the view on every pick, so it starts fresh on the result even if the same one is picked again.
   const [seek, setSeek] = useState<(Target & { n: number }) | null>(null)
-  const closeToday = useCallback(() => setTodayOpen(false), [setTodayOpen])
   const { value: setup } = useSetup()
   const [setupOpen, setSetupOpen] = useState<boolean | null>(null)
   // First run (no config.json): Setup opens by itself once.
@@ -45,18 +44,19 @@ export default function App() {
   const profile = setup?.profile
   const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
-  const priorities = useMemo(() => buildPriorities(roles, emails, suggestions, events), [roles, emails, suggestions, events])
-  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, priorities, agenda: agendaItems(roles, emails, events) }), [roles, emails, events, suggestions, research, tags, priorities])
+  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events) }), [roles, emails, events, suggestions, research, tags])
   const go = (t: Target) => {
     if (t.kind === "role") return setOpenId(t.id)
-    setTab(t.kind === "tab" ? t.tab : { email: "overview", suggestion: "suggestions", day: "calendar" }[t.kind])
+    setTab(t.kind === "tab" ? t.tab : { suggestion: "suggestions", day: "calendar" }[t.kind])
     setSeek({ ...t, n: Date.now() })
   }
   const open = roles.filter((r) => r.stage !== "closed")
+  const week = Date.parse(graph.now) + 7 * 864e5
+  const thisWeek = graph.upcoming.filter((u) => (u.timed ? Date.parse(u.start) : parseDay(u.start).getTime()) < week)
   const kpis = [
-    { label: "In process", icon: Workflow, tone: "violet" as Tone, value: open.filter((r) => ACTIVE.includes(r.stage)).length, hint: "screen to offer" },
+    { label: "In process", icon: Workflow, tone: "violet" as Tone, value: graph.status.filter((c) => c.status === "in_process" || c.status === "offer").length, hint: "companies, screen to offer" },
     { label: "Applications out", icon: Send, tone: "sky" as Tone, value: open.filter((r) => r.stage !== "shortlist").length, hint: `${open.filter((r) => r.stage === "shortlist").length} on shortlist` },
-    { label: "Due this week", icon: CalendarClock, tone: "amber" as Tone, value: open.filter((r) => r.nextDate && daysUntil(r.nextDate) <= 7).length, hint: `${open.filter((r) => r.nextDate && daysUntil(r.nextDate) < 0).length} overdue` },
+    { label: "Upcoming this week", icon: CalendarClock, tone: "amber" as Tone, value: thisWeek.length, hint: `${thisWeek.filter((u) => u.source === "calendar").length} in your calendar` },
     { label: "New matches", icon: Sparkles, tone: "emerald" as Tone, value: new Set(suggestions.filter((s) => s.status === "new" && fit(s) >= GOOD_FIT).map((s) => s.company)).size, hint: `companies with a ${GOOD_FIT}+ role` },
   ]
   const role = roles.find((r) => r.id === openId) ?? null
@@ -74,7 +74,6 @@ export default function App() {
         <div className="flex items-center gap-2">
           <QuickSearch sources={sources} onGo={go} />
           <Button variant="outline" size="icon" aria-label="Setup" onClick={() => setSetupOpen(true)}><Settings /></Button>
-          <TodayBell items={priorities} open={todayOpen} onToggle={() => setTodayOpen((o) => !o)} />
         </div>
       </header>
 
@@ -107,10 +106,7 @@ export default function App() {
           <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           <TabsTrigger value="prep">Prep</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview" className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-          <NextUpCard roles={roles} onOpenRole={setOpenId} />
-          <InboxCard key={seek?.kind === "email" ? seek.n : 0} emails={emails} roles={roles} mail={mail} seek={seek?.kind === "email" ? seek : undefined} />
-        </TabsContent>
+        <TabsContent value="overview"><Overview graph={graph} mail={mail} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} emails={emails} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
@@ -122,7 +118,6 @@ export default function App() {
       <RoleDialog research={research} suggestions={suggestions} events={events} role={adding ? null : role} open={adding || !!openId} onOpenChange={(o) => { if (!o) { setOpenId(null); setAdding(false) } }} />
     </div>
     {setup && showSetup && <SetupDialog state={setup} open onOpenChange={setSetupOpen} />}
-    <TodayPanel items={priorities} open={todayOpen} onClose={closeToday} onOpenRole={setOpenId} onTab={setTab} />
     </div>
   )
 }

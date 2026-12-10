@@ -1,9 +1,8 @@
-// What's on each day (Calendar tab) and what to do first (Today card), from roles, parsed emails and Calendar events.
-// Deterministic rules only: every item says where it came from, so the ranking is predictable.
-import { dayKey, daysSince, daysUntil, shortDate } from "./dates"
-import { STRONG_MATCH, fit } from "./fit"
-import { ACTIVE, AWAITING, COLD_DAYS, FOLLOW_UP_DAYS } from "./model"
-import type { CalEvent, Email, EmailType, Role, Suggestion } from "./store"
+// What's on each day (Calendar tab), from roles, parsed emails and Calendar events.
+// Deterministic rules only: every item says where it came from.
+import { dayKey, daysSince, daysUntil } from "./dates"
+import { AWAITING, COLD_DAYS, FOLLOW_UP_DAYS } from "./model"
+import type { CalEvent, Email, EmailType, Role } from "./store"
 import type { Tone } from "./tone"
 
 export type Kind = "interview" | "email" | "step" | "followup"
@@ -18,9 +17,6 @@ export type AgendaItem = { id: string; day: string; kind: Kind; title: string; d
 
 const INTERVIEW: EmailType[] = ["interview_scheduled", "interview_request"]
 const DATED: EmailType[] = [...INTERVIEW, "assessment", "offer", "recruiter_outreach"]
-// Inbox items that wait on you to answer.
-const REPLY: EmailType[] = ["offer", "interview_request", "assessment", "recruiter_outreach"]
-const URGENT_REPLY: EmailType[] = ["offer", "interview_request", "assessment"]
 
 const who = (r: Role) => (r.title ? `${r.company}, ${r.title}` : r.company)
 const key = (s?: string | null) => (s ?? "").trim().toLowerCase()
@@ -76,35 +72,6 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
   }
   const order = Object.keys(KIND)
   return out.sort((a, b) => a.day.localeCompare(b.day) || order.indexOf(a.kind) - order.indexOf(b.kind))
-}
-
-// kind picks the icon, colour and section in the Today panel; day is the date it shows (due, booked or received).
-export type Priority = { id: string; kind: Kind | "overdue" | "reply" | "nostep" | "matches"; title: string; detail: string; why: string; day?: string; roleId?: string; tab?: string; urgent?: boolean }
-
-// The Today card: one ranked list, lower rank first (ties keep the soonest or newest first):
-// interview today, overdue step, offer/interview request/assessment to answer, step today, interview tomorrow,
-// step tomorrow, active role with no step, follow-up, recruiter to answer, strong new matches.
-export function buildPriorities(roles: Role[], emails: Email[], suggestions: Suggestion[], events: CalEvent[] = []): Priority[] {
-  const ranked: (Priority & { rank: number })[] = []
-  for (const it of agendaItems(roles, emails, events)) {
-    const d = daysUntil(it.day)
-    if (it.kind === "interview" && (d === 0 || d === 1)) ranked.push({ ...it, rank: d === 0 ? 0 : 4, why: `Interview ${d === 0 ? "today" : "tomorrow"}` })
-    if (it.kind === "step" && it.overdue) ranked.push({ ...it, kind: "overdue", rank: 1, urgent: true, why: `Was due ${shortDate(it.day)}` })
-    if (it.kind === "step" && d === 0) ranked.push({ ...it, rank: 3, why: "Next step due today" })
-    if (it.kind === "step" && d === 1) ranked.push({ ...it, rank: 5, why: "Next step due tomorrow" })
-    if (it.kind === "followup" && d === 0) ranked.push({ ...it, rank: 7, why: "No reply yet" })
-  }
-  const inbox = emails.filter((e) => e.status === "new" && e.type && REPLY.includes(e.type)).sort((a, b) => b.received.localeCompare(a.received))
-  for (const e of inbox) {
-    const role = roleFor(e, roles)
-    ranked.push({ id: `reply-${e.id}`, kind: "reply", rank: URGENT_REPLY.includes(e.type!) ? 2 : 8, title: `Reply to ${emailWho(e)}`, detail: e.summary || e.subject, day: dayKey(new Date(e.received)), why: `In your Inbox since ${shortDate(dayKey(new Date(e.received)))}`, roleId: role?.id, tab: role ? undefined : "overview" })
-  }
-  for (const r of live(roles)) {
-    if (ACTIVE.includes(r.stage) && !r.nextDate) ranked.push({ id: `nostep-${r.id}`, kind: "nostep", rank: 6, title: `Set a next step for ${r.company}`, detail: who(r), why: "In process with nothing scheduled", roleId: r.id })
-  }
-  const fresh = suggestions.filter((s) => s.status === "new" && fit(s) >= STRONG_MATCH && daysSince(s.firstSeen) <= 2)
-  if (fresh.length) ranked.push({ id: "new-matches", kind: "matches", rank: 9, title: `Review ${fresh.length} strong new ${fresh.length === 1 ? "match" : "matches"}`, detail: [...new Set(fresh.map((s) => s.company))].slice(0, 5).join(", "), why: "From career boards in the last 2 days", tab: "suggestions" })
-  return ranked.sort((a, b) => a.rank - b.rank).map(({ rank: _rank, ...p }) => (void _rank, p))
 }
 
 export const monthDays = (month: Date) => {

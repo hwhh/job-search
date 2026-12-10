@@ -1,4 +1,4 @@
-// Stage vocabulary, H-1B labels and the thresholds the Today and Calendar rules use (lib/agenda.ts).
+// Stage vocabulary, H-1B labels and the thresholds the Calendar rules use (lib/agenda.ts).
 import type { Stage } from "./store"
 
 export const STAGES: { key: Stage; label: string }[] = [
