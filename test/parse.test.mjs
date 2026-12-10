@@ -208,6 +208,16 @@ test("the weekday backstop only corrects a date when exactly one weekday is name
   assert.deepEqual([e.range.date, e.sun.date, e.two.date, e.move.date], ["2026-12-09", "2026-12-15", "2026-12-10", "2026-12-14"], "the model's dates are kept")
 })
 
+test("an ambiguous weekday never drives a correction, and a reschedule with one weekday is left alone", () => {
+  const { put, rows, run } = workspace()
+  const wednesday = "2026-12-09T15:00:00.000Z"
+  const subjects = { mon: "Can we move your interview to Mon instead of Thu?", sun: "Interview Thu with Sun Life", life: "Sun Life interview confirmed", moved: "Interview moved to Friday" }
+  for (const [id, subject] of Object.entries(subjects)) put("emails", id, mail(subject, { received: wednesday }))
+  run("parse")
+  const e = byId(rows("emails"))
+  assert.deepEqual([e.mon.date, e.sun.date, e.life.date, e.moved.date], ["2026-12-14", "2026-12-15", "2026-12-15", "2026-12-15"], "the model's dates are kept")
+})
+
 test("a Canceled: subject that only says screen share is not an interview cancellation", () => {
   const { put, rows, run } = workspace()
   put("emails", "share", mail("Canceled: Team screen share", { from: "dana@quillworks.example" }))

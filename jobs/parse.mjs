@@ -56,8 +56,9 @@ const opportunities = (list) => (Array.isArray(list) ? list : []).filter((o) => 
 // Deterministic backstops, run after the model.
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response/i
-// Full names, and only the abbreviations that are not also words or names ("Sun Life", "Mon", "Sat").
-const WEEKDAY = /\b(?:(mon|tues|wednes|thurs|fri|satur|sun)day|(tue|tues|wed|thu|thur|thurs|fri))\b/gi
+// Ambiguity can block a correction but never drive one: Mon, Sat and Sun (also names and words: "Sun Life") count as
+// weekdays named, but only a full name or Tue, Tues, Wed, Thu, Thur, Thurs, Fri can say which day to correct to.
+const WEEKDAY = /\b(?:(mon|tues|wednes|thurs|fri|satur|sun)day|(tue|tues|wed|thu|thur|thurs|fri)|(mon|sat|sun))\b/gi
 // A "Canceled:" subject is an interview cancellation only when it names an interview we hold, or says so; a
 // cancelled team lunch from a work address stays not_job.
 const INTERVIEW_WORDS = /interview|phone screen|screening|technical screen|call with|onsite|recruit/i
@@ -75,9 +76,10 @@ const DAY_OF_MONTH = new RegExp(`\\b(?:${MONTH})\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}(
 function settleDate(date, e, summary, reschedule) {
   const text = `${e.subject} ${summary}`
   // Exactly one weekday is named ("Thu 10:00am"): "from Monday to Wednesday" or a reschedule says more than one.
-  const named = new Set([...text.matchAll(WEEKDAY)].map((m) => (m[1] ?? m[2]).slice(0, 3).toLowerCase()))
+  const tokens = [...text.matchAll(WEEKDAY)]
+  const named = new Set(tokens.map((m) => (m[1] ?? m[2] ?? m[3]).slice(0, 3).toLowerCase()))
   const received = new Date(e.received)
-  if (!date || reschedule || named.size !== 1 || DAY_OF_MONTH.test(text) || Number.isNaN(received.getTime())) return date
+  if (!date || reschedule || named.size !== 1 || !tokens.some((m) => m[1] || m[2]) || DAY_OF_MONTH.test(text) || Number.isNaN(received.getTime())) return date
   const want = DAYS.findIndex((d) => d.toLowerCase() === [...named][0])
   const [y, m, d] = date.split("-").map(Number)
   if (new Date(y, m - 1, d).getDay() === want) return date

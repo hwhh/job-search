@@ -398,5 +398,46 @@
   "summary": "Cancelled.",
   "sender_type": null,
   "opportunities": []
+ },
+ "Can we move your interview to Mon instead of Thu?": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-14",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Interview Thu with Sun Life": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-15",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Sun Life interview confirmed": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-15",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Interview moved to Friday": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-15",
+  "time": null,
+  "summary": "Interview.",
+  "sender_type": "in-house",
+  "opportunities": [],
+  "reschedule": true
  }
 }
