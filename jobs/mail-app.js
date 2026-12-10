@@ -1,6 +1,6 @@
 // Reads job email from the Mac Mail app for mail.mjs (JavaScript for Automation; run by osascript).
 // Mail already holds every account you added (Outlook, Gmail, iCloud…), so no sign-in is needed here.
-// Argument: JSON {since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have}. Prints JSON {mine, messages, sent, errors} on stdout.
+// Argument: JSON {since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have, watch}. Prints JSON {mine, messages, sent, repliedIds, errors} on stdout.
 // Mail answers one request at a time and freezes while it does, so every read is in bulk (one request per field for a
 // whole folder, never one per message) and as small as it can be: other folders from `since` (mail.mjs's last sync),
 // headers only for mail it already stored (`have`: Message-IDs and sender|date|subject, as a copy can lack the ID), and a body only for new mail whose sender or subject
@@ -8,6 +8,9 @@
 // Sent folders are read first, over `sentSince` (the whole lookback), headers only (To and Cc addresses, subject, date; never bodies): all mail you sent tells mail.mjs
 // what you replied to, and the people you sent mail with a clearly job subject (sentSubject), or a call/intro
 // subject (sentIntro) to a non-webmail address, count as known for the rest of the run, and the titles of invites you accepted pick out those invites' mail (mail.mjs decides which of them to keep).
+// The folders in `watch` (account/folder of stored mail still awaiting your reply) are also searched over `sentSince`
+// for mail Mail flags replied, whose Message-IDs come back as repliedIds: a reply Mail sent to a relay address
+// (LinkedIn, an ATS) leaves no trace in Sent that names the original sender.
 const SENT = /^(sent|sent items|sent mail|sent messages)$/i
 const ACCEPTED = /^\s*((re|fwd?|fw):\s*)*accepted( event)?:/i
 // An event's title, the same way as eventTitle in keys.mjs: "Accepted: Alex and Sam @ Fri" -> "alex and sam @ fri".
@@ -15,13 +18,13 @@ const title = (s) => (s ?? "").toLowerCase().replace(/^\s*((re|fwd?|fw|aw)\s*:\s
   .replace(/^((updated )?invitation( with note)?|new event|accepted|declined|canceled|cancelled)( event)?( with note)?:\s*/, "").trim()
 
 function run(argv) {
-  const { since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have } = JSON.parse(argv[0])
+  const { since, sentSince, sender, subject, sentSubject, sentIntro, webmail, skip, known, have, watch } = JSON.parse(argv[0])
   const jobSender = new RegExp(sender, "i"), jobSubject = new RegExp(subject, "i"), sentJob = new RegExp(sentSubject, "i"), intro = new RegExp(sentIntro, "i"), webmailDomain = new RegExp(webmail, "i"), skipped = new Set(skip)
   const knownSet = new Set(known.map((k) => k.toLowerCase())), stored = new Set(have)
   const address = (s) => ((s.match(/<([^>]+)>/) ?? [])[1] ?? s).trim().toLowerCase()
   const isKnown = (s) => { const a = address(s); return knownSet.has(a) || knownSet.has(a.split("@")[1]) }
   const Mail = Application("Mail")
-  const mine = [], messages = [], sent = [], errors = [], acceptedTitles = new Set()
+  const mine = [], messages = [], sent = [], repliedIds = [], errors = [], acceptedTitles = new Set()
   const accounts = Mail.accounts().filter((a) => a.enabled())
   const boxes = accounts.flatMap((account) => account.mailboxes().map((box) => ({ account, box, name: box.name().trim() })))
   const sentBoxes = boxes.filter((b) => SENT.test(b.name)), inBoxes = boxes.filter((b) => !SENT.test(b.name) && !skipped.has(b.name))
@@ -29,21 +32,23 @@ function run(argv) {
 
   // Dates cross to Mail and back as local clock time, each side reading them in its own time zone. When the two
   // differ (the Mac's zone changed while Mail kept running, or TZ is set) every date is off by the difference, so it
-  // is measured from one message's top Received header (a true instant) against Mail's date for it, and taken off
-  // every date both ways. Daylight saving moves the difference by date, so it is measured on the newest mail (each
-  // folder lists its newest first), the dates a sync reads. Zones are whole quarter hours; anything else is clock
-  // noise and means no shift.
+  // is measured from messages' top Received header (a true instant) against Mail's date for them, and taken off
+  // every date both ways. Daylight saving moves the difference by date, so it is measured on the newest mail in the
+  // inboxes (each folder lists its newest first; asking every folder takes Mail seconds), the dates a sync reads. Zones are whole quarter hours: two messages must agree
+  // on one, or a slow delivery could pass for a shift, and anything else means no shift.
   const measureSkew = () => {
-    const newest = inBoxes.filter((b) => b.box.messages.length).map((b) => b.box.messages.at(0))
+    const inboxes = inBoxes.filter((b) => /^inbox$/i.test(b.name))
+    const newest = (inboxes.length ? inboxes : inBoxes).filter((b) => b.box.messages.length).map((b) => b.box.messages.at(0))
       .map((m) => ({ m, at: m.dateReceived() })).sort((x, y) => y.at - x.at)
-    for (const { m, at } of newest.slice(0, 3)) {
+    const zones = []
+    for (const { m, at } of newest.slice(0, 4)) {
       const stamp = ((m.allHeaders() ?? "").match(/^Received:[^;]*;\s*([^\r\n]+)/im) ?? [])[1]
       if (!stamp) continue
-      const diff = at.getTime() - Date.parse(stamp.replace(/\s*\(.*\)\s*$/, ""))
-      const zone = Math.round(diff / 9e5) * 9e5
-      return Math.abs(diff - zone) < 120e3 ? zone : 0
+      const diff = at.getTime() - Date.parse(stamp.replace(/\s*\(.*\)\s*$/, "")), zone = Math.round(diff / 9e5) * 9e5
+      zones.push(Math.abs(diff - zone) < 120e3 ? zone : NaN)
+      if (zones.length === 2) break
     }
-    return 0
+    return zones.length === 2 && zones[0] === zones[1] ? zones[0] : 0
   }
   const skew = measureSkew()
   const toMail = (iso) => new Date(Date.parse(iso) + skew), fromMail = (d) => new Date(d.getTime() - skew).toISOString()
@@ -105,5 +110,10 @@ function run(argv) {
       }
     })
   }
-  return JSON.stringify({ mine, messages, sent, errors })
+  for (const b of inBoxes.filter((b) => watch.includes(label(b)))) {
+    sweep(b, toMail(sentSince), (from, to) => {
+      repliedIds.push(...b.box.messages.whose({ _and: [{ dateReceived: { _greaterThan: from } }, { dateReceived: { _lessThan: to } }, { wasRepliedTo: true }] }).messageId())
+    })
+  }
+  return JSON.stringify({ mine, messages, sent, repliedIds, errors })
 }

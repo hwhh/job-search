@@ -56,9 +56,9 @@ function knownContacts() {
 
 // Gmail's "All Mail" is the only home of archived Gmail, but Mail takes minutes to search it, so only the
 // one-off backfill reads it (backfillOnlyMailboxes); copies in other folders share a key and are stored once.
-async function readMail(since, sentSince, backfill, known, have) {
+async function readMail(since, sentSince, backfill, known, have, watch) {
   const skip = backfill ? skipMailboxes : [...skipMailboxes, ...backfillOnlyMailboxes]
-  const arg = JSON.stringify({ since, sentSince, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: `${SENT_JOB.source}|${ACCEPTED.source}`, sentIntro: SENT_INTRO.source, webmail: WEBMAIL.source, skip, known: [...known], have })
+  const arg = JSON.stringify({ since, sentSince, sender: JOB_SENDER.source, subject: `${JOB_SUBJECT.source}|${INVITE.source}|${CANCEL.source}`, sentSubject: `${SENT_JOB.source}|${ACCEPTED.source}`, sentIntro: SENT_INTRO.source, webmail: WEBMAIL.source, skip, known: [...known], have, watch })
   const [cmd, ...args] = reader
   const { stdout } = await promisify(execFile)(cmd, [...args, arg], { cwd: ROOT, maxBuffer: 256 * 2 ** 20, timeout: 60 * 60_000 })
   return JSON.parse(stdout)
@@ -74,7 +74,9 @@ async function syncMail(days, backfill) {
   const emails = db.all("emails"), byMessageId = new Map(emails.filter((e) => e.messageId).map((e) => [e.messageId, e]))
   const recent = new Date(Date.parse(since) - OVERLAP).toISOString()
   const have = emails.filter((e) => e.received >= recent).flatMap((e) => [e.messageId, `${e.from}|${e.received}|${e.subject}`].filter(Boolean))
-  const { mine, messages, sent, errors } = await readMail(since, sentSince, backfill, known, have)
+  // Stored mail still awaiting your reply: the reader checks Mail's replied flag in these folders over the lookback.
+  const watch = [...new Set(emails.filter((e) => !e.replied && e.messageId && e.received >= sentSince).map((e) => e.mailbox))]
+  const { mine, messages, sent, repliedIds, errors } = await readMail(since, sentSince, backfill, known, have, watch)
   for (const s of sent) for (const a of s.to) if (SENT_JOB.test(s.subject) || (SENT_INTRO.test(s.subject) && !WEBMAIL.test(domainOf(a)))) known.add(a)
   // Your sent "Accepted: <title>" replies; each goes to the event's organizer.
   const accepts = sent.filter((s) => ACCEPTED.test(topic(s.subject)))
@@ -116,7 +118,8 @@ async function syncMail(days, backfill) {
     added++
   }
   // Mail stored by an earlier sync is no longer read, but a reply you sent it since still counts.
-  for (const e of db.all("emails")) if (!e.replied && e.received >= sentSince && answered(e.from, e.subject, e.received)) db.patch("emails", e.id, { replied: true })
+  const flagged = new Set(repliedIds)
+  for (const e of db.all("emails")) if (!e.replied && e.received >= sentSince && (flagged.has(e.messageId) || answered(e.from, e.subject, e.received))) db.patch("emails", e.id, { replied: true })
   // The next sync starts here; after a folder failed it starts where this one did, so that folder is read again.
   const bodies = messages.filter((m) => m.content !== undefined).length
   return { since, scanned: messages.length, bodies, added, errors, cursor: errors.length ? last : started.toISOString() }

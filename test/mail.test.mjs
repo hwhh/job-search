@@ -24,10 +24,27 @@ test("mail stores each email once, across folders, a time zone shift and a missi
     try { run("mail") } finally { delete process.env.FAKE_MAIL_SKEW_MINUTES }
     return rows("meta").find((m) => m.id === "mail")
   }
-  assert.equal(sync().added, 2, "the interview (in two folders) and the confirmation")
-  assert.deepEqual(rows("emails").map((e) => e.subject).sort(), ["Staff Engineer interview", "Your application to Larkworks"])
+  assert.equal(sync().added, 3, "the interview (in two folders), the confirmation and the relayed message")
+  assert.deepEqual(rows("emails").map((e) => e.subject).sort(), ["Message from Casey: Senior Engineer role", "Staff Engineer interview", "Your application to Larkworks"])
   const again = sync()
   assert.deepEqual([again.added, again.bodies], [0, 0], "nothing new, and no body read again")
   sync(300) // mail with no Message-ID relies on the real reader taking the shift off its dates, which this fake skips
   assert.equal(rows("emails").filter((e) => e.subject === "Staff Engineer interview").length, 1, "Mail's dates shifted 5 hours: still one row")
+})
+
+// Later syncs read only mail since the last one, less a day; a reply Mail flags on older mail (sent to a relay
+// address, so Sent never names the sender) still marks it replied.
+test("mail reads only since the last sync, and still sees Mail's replied flag on older mail", () => {
+  const { rows, run } = workspace("sync-messages.json")
+  const sync = (env = {}) => {
+    Object.assign(process.env, { FAKE_MAIL_OK: "1", ...env })
+    try { run("mail") } finally { for (const k of ["FAKE_MAIL_OK", ...Object.keys(env)]) delete process.env[k] }
+    return rows("meta").find((m) => m.id === "mail")
+  }
+  const first = sync()
+  const relayed = () => rows("emails").find((e) => e.messageId === "relay-7@linkpost.example")
+  assert.equal(relayed().replied, false)
+  const later = sync({ FAKE_MAIL_REPLIED: "1" })
+  assert.ok(later.scanned < first.scanned, "only mail since the last sync, less a day, is read: not the three-day-old relayed message")
+  assert.equal(relayed().replied, true, "Mail's replied flag")
 })
