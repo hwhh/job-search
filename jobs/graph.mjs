@@ -145,9 +145,10 @@ function statuses(roles, emails, events) {
     // The email's company counts as this company's name only when it is one (an agency names itself on agency mail).
     const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
     if (firm && !ownDomain(firm, names)) {
-      const name = personName(e) || firm.split(".")[0]
-      // One recruiter is one agency, however the name is cased or spaced; the first spelling stays.
-      const key = name.toLowerCase().split(/\s+/).join(" ")
+      const person = personName(e), name = person || firm.split(".")[0]
+      // One recruiter is one agency, however the name is cased or spaced; the first spelling stays. With no person,
+      // the firm's full domain tells two agencies with the same first label apart.
+      const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
       if (!n.agencies.has(key)) n.agencies.set(key, { name, firm })
     }
   }
@@ -187,10 +188,10 @@ function upcoming(roles, emails, events, now) {
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
   const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
-  // A later email from the same counterparty replaces an earlier booking on the same day (a booking), or any earlier
-  // one when it reads as a reschedule (a booking or the recruiter's proposed new time). Both need the same company
-  // when both name one. A plain new booking replaces nothing.
-  const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && e.from)
+  // A later dated email from the same counterparty (same company and card when both name one) replaces an earlier
+  // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
+  // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
+  const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.foldedInto && e.from && !Number.isNaN(dayTime(e.date)))
   const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
   // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
   // ("Meeting scheduled for Alex <> Rhys Lane"); a lone first name is too loose.
@@ -200,9 +201,14 @@ function upcoming(roles, emails, events, now) {
   }
   const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l))
   const superseded = new Set()
-  for (const e of live.filter((x) => x.type === "interview_scheduled")) {
-    const replaced = (l) => time(l.received) > time(e.received) && sameCounterparty(e, l) && (!companyKey(l.company) || !companyKey(e.company) || sameCompany(l.company, e.company))
-      && (moved(l) || (l.type === "interview_scheduled" && l.date === e.date))
+  for (const e of live.filter((x) => !x.cancelled)) {
+    const replaced = (l) => {
+      if (!(time(l.received) > time(e.received) && sameCounterparty(e, l))) return false
+      if (companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company)) return false
+      if (l.roleId && e.roleId && l.roleId !== e.roleId) return false
+      const booking = l.type === "interview_scheduled" && !l.cancelled
+      return e.type === "interview_scheduled" ? moved(l) || (booking && l.date === e.date) : booking
+    }
     if (live.some(replaced)) superseded.add(e.id)
   }
   const confirmed = (e) => Number(e.type === "interview_scheduled")
