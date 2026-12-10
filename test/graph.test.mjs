@@ -239,6 +239,16 @@ test("graph: a rescheduled call is one upcoming row, on the new date", () => {
   assert.deepEqual(g.upcoming.filter((u) => u.id.startsWith("email-mv-")).map((u) => [u.id, u.start]), [["email-mv-moved", "2026-12-15"]])
 })
 
+test("graph: separate bookings from one counterparty stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("rd-1", 3, "no-reply@ats.example", "Pine Hiring", "Round one confirmed", "interview_scheduled", "Pine Co", { date: "2026-12-11" }),
+    email("rd-2", 2, "no-reply@ats.example", "Pine Hiring", "Round two confirmed", "interview_scheduled", "Pine Co", { date: "2026-12-14" }),
+    email("cl-1", 3, "dana@brightpath.example", "Dana Fox", "Call with Alder", "interview_scheduled", "Alder", { date: "2026-12-12" }),
+    email("cl-2", 1, "dana@brightpath.example", "Dana Fox", "Call with Birch", "interview_scheduled", "Birch", { date: "2026-12-15" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => /^email-(rd|cl)-/.test(u.id)).map((u) => u.id), ["email-rd-1", "email-cl-1", "email-rd-2", "email-cl-2"])
+})
+
 test("graph: an interview email with no sender or company supersedes nothing", () => {
   const g = graphWith({ emails: [
     email("nf-a", 3, "", "", "Call booked", "interview_scheduled", null, { date: "2026-12-14" }),

@@ -15,6 +15,7 @@ const INTERVIEW_TYPES = new Set(["interview_scheduled", "interview_request"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
 const TYPE_STATUS = { recruiter_outreach: "lead", application_received: "applied", interview_request: "in_process", interview_scheduled: "in_process", assessment: "in_process", offer: "offer" }
+const RESCHEDULE = /\b(moved|reschedul\w*|new time|updated invitation|changed to)\b/i
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
 // Model output can be any JSON: a field that should be text and isn't counts as absent.
@@ -186,11 +187,16 @@ function upcoming(roles, emails, events, now) {
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
   const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
-  // A later booking from the same counterparty or for the same card replaces an earlier one, whatever its date.
-  const bookings = emails.filter((e) => e.type === "interview_scheduled" && !e.cancelled && !e.foldedInto)
+  // A later booking from the same counterparty replaces an earlier one on the same day, or any earlier one when it
+  // reads as a reschedule (for the same company, when both name one). A plain new booking replaces nothing.
+  const bookings = emails.filter((e) => e.type === "interview_scheduled" && !e.cancelled && !e.foldedInto && e.from)
+  const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
   const superseded = new Set()
-  for (const groups of [Map.groupBy(bookings.filter((e) => e.from), (e) => counterparty(e).key), Map.groupBy(bookings.filter((e) => e.roleId), (e) => e.roleId)]) {
-    for (const list of groups.values()) list.sort((a, b) => time(b.received) - time(a.received)).slice(1).forEach((e) => superseded.add(e.id))
+  for (const list of Map.groupBy(bookings, (e) => counterparty(e).key).values()) {
+    for (const e of list) {
+      const replaced = (l) => time(l.received) > time(e.received) && (l.date === e.date || (moved(l) && (!companyKey(l.company) || !companyKey(e.company) || sameCompany(l.company, e.company))))
+      if (list.some(replaced)) superseded.add(e.id)
+    }
   }
   const confirmed = (e) => Number(e.type === "interview_scheduled")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
