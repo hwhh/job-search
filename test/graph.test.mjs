@@ -123,7 +123,7 @@ test("graph: a later booking on the same card closes the ask, from any sender", 
     ["hb", 2, "pat@halberd.example", "Pat Kim", "Interview for the platform team", "interview_request", "Halberd LP", { roleId: "r-hb" }],
     ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_booked", null, { roleId: "r-hb" }],
   )
-  assert.ok(!names.includes("Pat Kim"), names.join(", "))
+  assert.ok(!names.includes("Dana Okafor"), names.join(", "))
 })
 
 test("graph: a dismissed LinkedIn row goes, and a newer message brings it back", () => {
@@ -246,7 +246,7 @@ test("graph --counts: integers only, no names, never writes", () => {
 })
 
 test("graph: a booking from the same counterparty closes a request that names no company", () => {
-  const request = ["req", 3, "pat@harbor.example", "Pat Kim", "Availability for an interview", "interview_request", null]
-  assert.ok(!replyNames(request, ["book", 1, "pat@harbor.example", "Pat Kim", "Interview booked", "interview_booked", "Quill Works"]).includes("Pat Kim"))
-  assert.ok(replyNames(request, ["other", 1, "lee@elsewhere.example", "Lee Moss", "Interview booked", "interview_booked", "Quill Works"]).includes("Pat Kim"), "another counterparty's booking does not")
+  const request = ["req", 3, "dana@willow.example", "Dana Okafor", "Availability for an interview", "interview_request", null]
+  assert.ok(!replyNames(request, ["book", 1, "dana@willow.example", "Dana Okafor", "Interview booked", "interview_booked", "Quill Works"]).includes("Dana Okafor"))
+  assert.ok(replyNames(request, ["other", 1, "lee@elsewhere.example", "Lee Moss", "Interview booked", "interview_booked", "Quill Works"]).includes("Dana Okafor"), "another counterparty's booking does not")
 })
