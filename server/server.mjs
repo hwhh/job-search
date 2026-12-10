@@ -7,6 +7,7 @@ import { createServer } from "node:http"
 import { extname, join, normalize } from "node:path"
 import { promisify } from "node:util"
 import { configured, loadConfig } from "../jobs/config.mjs"
+import { readGraph } from "../jobs/graph.mjs"
 import * as db from "./db.mjs"
 import { seedDemo } from "./demo.mjs"
 import * as setup from "./setup.mjs"
@@ -36,9 +37,13 @@ async function readJson(req) {
   return body
 }
 
+const localHour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}`
+
 async function api(req, res, parts) {
   const [collection, id] = parts
-  if (collection === "version" && req.method === "GET") return send(res, 200, { version: db.version() })
+  // The hour is part of the version so the Overview's time-dependent answers refresh at least hourly with no write.
+  if (collection === "version" && req.method === "GET") return send(res, 200, { version: `${db.version()}|${localHour()}` })
+  if (collection === "graph") return req.method === "GET" ? send(res, 200, readGraph()) : send(res, 405, { error: "method not allowed" })
   if (collection === "run" && req.method === "POST") return runJob(req, res, id)
   if (collection === "reply" && req.method === "POST") return replyApi(req, res, id)
   if (collection === "setup") return setupApi(req, res, id)

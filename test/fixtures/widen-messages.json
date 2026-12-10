@@ -1,0 +1,7 @@
+[
+  {"account": "Work", "mailbox": "Inbox", "from": "Dana Fox <dana@brightpath.example>", "subject": "Alex <> Dana", "minutesAgo": 600, "content": "Hi Alex, great to connect. I place engineers at a few fintechs and would love to chat."},
+  {"account": "Work", "mailbox": "Inbox", "from": "Lee Moss <lee@zenith.example>", "subject": "Zenith - Availability Request", "minutesAgo": 500, "content": "Hi Alex, could you share your availability next week for a first call?"},
+  {"account": "Work", "mailbox": "Inbox", "from": "Kim Park <kim@candidatefinders.example>", "subject": "Quick hello", "minutesAgo": 400, "content": "Hi Alex, I'm Kim. I have a platform role you might like."},
+  {"account": "Work", "mailbox": "Inbox", "from": "Pat Lane <pat@friends.example>", "subject": "Dinner Saturday?", "minutesAgo": 300, "content": "Are you free?"},
+  {"account": "Work", "mailbox": "Inbox", "from": "Northside Clinic <appointments@northside-clinic.example>", "subject": "Availability for your MRI", "minutesAgo": 200, "content": "Please confirm a time for your scan."}
+]

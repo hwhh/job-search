@@ -1,10 +1,10 @@
-// Job email helpers shared by the Inbox and the Pipeline board: company matching, Inbox grouping, and the
+// Job email helpers for the Pipeline board, quick search and the Overview: company matching and the
 // "From your mail" suggestions (job mail from companies with no open card).
 import { daysSince } from "./dates"
 import { patchDoc, saveDoc, type Email, type EmailType, type Role, type Stage } from "./store"
 
 // Same rules as jobs/keys.mjs (the server's copy), so the board and link.mjs agree on what one company is.
-const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh)\.?$/i
+const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh|lp|llp|l\.p|pbc)\.?$/i
 export const companyKey = (name?: string | null) => (name ?? "").trim().replace(LEGAL, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 export const sameCompany = (a?: string | null, b?: string | null) => {
   const [x, y] = [companyKey(a), companyKey(b)]
@@ -16,35 +16,19 @@ export const EMAIL_LABEL: Record<EmailType, string> = {
   interview_scheduled: "Interview booked", assessment: "Assessment", recruiter_outreach: "Recruiter", offer: "Offer", other: "Other",
 }
 
-// What an email is searched by, in the Inbox and in quick search.
+// What an email is searched by in quick search.
 export const emailText = (e: Email) => `${e.company ?? ""} ${e.fromName} ${e.subject} ${e.summary ?? ""}`
 
 const byNewest = (a: Email, b: Email) => b.received.localeCompare(a.received)
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 
-// Emails about one company (or one sender, when no company was parsed), newest first.
 export type MailGroup = { key: string; name: string; emails: Email[] }
-
-function groupBy(emails: Email[], kind: (e: Email) => string): MailGroup[] {
-  const groups: (MailGroup & { kind: string })[] = []
-  for (const e of [...emails].sort(byNewest)) {
-    const name = e.company || e.fromName || e.from
-    const k = kind(e)
-    const g = groups.find((x) => x.kind === k && sameCompany(x.name, name))
-    if (g) g.emails.push(e)
-    else groups.push({ key: e.id, name, kind: k, emails: [e] })
-  }
-  return groups.map(({ kind: _, ...g }) => g)
-}
-
-// Inbox rows: one per company and email type, so a booking and its reminder are one row with the older folded.
-export const inboxGroups = (emails: Email[]) => groupBy(emails, (e) => e.type ?? "")
 
 // A conversation (one person, by email or on LinkedIn, from jobs/link.mjs), or one company's mail from a service.
 const person = (e: Email) => (e.thread && !e.thread.startsWith("email:") ? e.thread : "")
 // Mail from a person, so there is someone to answer (not a job site's confirmation).
 export const fromPerson = (e: Email) => !!person(e)
-export const senderName = (e: Email) => e.fromName.replace(/\s+via LinkedIn$/i, "") || e.from
+export const senderName = (e: Email) => e.fromName.replace(/\s+via\s+\S.*$/i, "") || e.from
 // What a group of emails is about: the company any of them names, else the person writing.
 const nameFor = (emails: Email[]) => emails.find((e) => e.company)?.company || senderName(emails[0])
 export const isLinkedIn = (e: Email) => LINKEDIN.test(e.from)
@@ -88,7 +72,7 @@ function stageFor(emails: Email[]): Stage {
 }
 
 // Makes the card for a group of emails and links them to it, named as the suggestion is. The id comes from the
-// newest email, so adding the same suggestion twice (two clicks, or from the Inbox and the board) writes one card.
+// newest email, so adding the same suggestion twice (two clicks) writes one card.
 export async function addFromMail(emails: Email[]) {
   const sorted = [...emails].sort(byNewest), e = sorted[0]
   const id = `r-email-${e.id}`
@@ -105,7 +89,7 @@ export async function addFromMail(emails: Email[]) {
 export const dismissMail = (emails: Email[], dismissed = true) => Promise.all(emails.map((e) => patchDoc("emails", e.id, { dismissed })))
 
 // Mail.app opens a message from its Message-ID; LinkedIn mail can only point at your LinkedIn inbox (Mail strips its links).
-export const mailLink = (e: Email) => (e.messageId ? `message://%3c${encodeURIComponent(e.messageId.replace(/^<|>$/g, ""))}%3e` : "")
+export const mailLink = (e: Pick<Email, "messageId">) => (e.messageId ? `message://%3c${encodeURIComponent(e.messageId.replace(/^<|>$/g, ""))}%3e` : "")
 export const LINKEDIN_MESSAGES = "https://www.linkedin.com/messaging/"
 // Email text as Mail gives it, without the invisible padding characters newsletters and LinkedIn add.
 export const cleanBody = (s?: string) => (s ?? "").replace(/[\u034f\u180e\u200b-\u200f\u2060\u00ad\ufeff\ufffc]/g, "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()

@@ -1,6 +1,6 @@
 // Quick search (Cmd+K) across everything the dashboard holds. The page already has every collection in memory
 // (about 1,200 docs), so a plain substring scan per keystroke is well under a millisecond: no index, no server call.
-import type { AgendaItem, Priority } from "./agenda"
+import type { AgendaItem } from "./agenda"
 import { EMAIL_LABEL, companyKey, emailText, sameCompany } from "./mail"
 import { fit } from "./fit"
 import { stageLabel } from "./model"
@@ -20,11 +20,11 @@ export const tagMatches = (t: CompanyTag, q: string) => {
 }
 
 // Where a result opens: a card's window, or a tab with that view pointed at the item.
-export type Target = { kind: "role"; id: string } | { kind: "tab"; tab: string } | { kind: "email"; id: string } | { kind: "suggestion"; id: string } | { kind: "day"; day: string }
+export type Target = { kind: "role"; id: string } | { kind: "tab"; tab: string } | { kind: "suggestion"; id: string } | { kind: "day"; day: string }
 export type Hit = { key: string; title: string; detail: string; target: Target }
 export type HitGroup = { name: string; total: number; hits: Hit[] }
 
-export type Sources = { roles: Role[]; emails: Email[]; suggestions: Suggestion[]; research: Research[]; tags: CompanyTag[]; priorities: Priority[]; agenda: AgendaItem[] }
+export type Sources = { roles: Role[]; emails: Email[]; suggestions: Suggestion[]; research: Research[]; tags: CompanyTag[]; agenda: AgendaItem[] }
 type Entry = Hit & { text: string }
 
 const PER_GROUP = 8
@@ -34,17 +34,16 @@ const roleText = (r: Role) => [r.company, r.title, r.notes, r.next, r.source, ..
 const openRoleFor = (roles: Role[], company?: string | null) => roles.find((r) => r.stage !== "closed" && sameCompany(r.company, company)) ?? roles.find((r) => sameCompany(r.company, company))
 
 // One list per type, in the order each view sorts it, with the text each item is searched by.
-export function searchIndex({ roles, emails, suggestions, research, tags, priorities, agenda }: Sources): { name: string; entries: Entry[] }[] {
+export function searchIndex({ roles, emails, suggestions, research, tags, agenda }: Sources): { name: string; entries: Entry[] }[] {
   const tagOf = new Map(tags.map((t) => [t.id, t]))
   const role = (id: string): Target => ({ kind: "role", id })
   return [
     { name: "Pipeline", entries: [...roles].sort((a, b) => Number(a.stage === "closed") - Number(b.stage === "closed") || (b.updated ?? 0) - (a.updated ?? 0))
       .map((r) => ({ key: `role-${r.id}`, title: r.title ? `${r.company} · ${r.title}` : r.company, detail: [stageLabel(r.stage), r.next].filter(Boolean).join(" · "), target: role(r.id), text: roleText(r) })) },
-    // Inbox mail opens its Inbox row; filed mail opens the card it's logged on. Filed mail with no card has no view, so it's left out.
-    { name: "Email", entries: [...emails].filter((e) => !e.foldedInto).sort((a, b) => b.received.localeCompare(a.received)).flatMap((e) => {
-      const r = e.status === "new" ? undefined : (e.roleId && roles.find((x) => x.id === e.roleId)) || openRoleFor(roles, e.company)
-      if (e.status !== "new" && !r) return []
-      return [{ key: `email-${e.id}`, title: `${e.company || e.fromName || e.from} · ${e.type ? EMAIL_LABEL[e.type] : "Email"}`, detail: e.summary || e.subject, target: r ? role(r.id) : { kind: "email" as const, id: e.id }, text: `${emailText(e)} ${e.from} ${e.role ?? ""}` }]
+    // Mail on a card opens that card; the rest opens the Overview.
+    { name: "Email", entries: [...emails].filter((e) => !e.foldedInto).sort((a, b) => b.received.localeCompare(a.received)).map((e) => {
+      const r = e.roleId && roles.find((x) => x.id === e.roleId)
+      return { key: `email-${e.id}`, title: `${e.company || e.fromName || e.from} · ${e.type ? EMAIL_LABEL[e.type] : "Email"}`, detail: e.summary || e.subject, target: r ? role(r.id) : { kind: "tab", tab: "overview" }, text: `${emailText(e)} ${e.from} ${e.role ?? ""}` }
     }) },
     { name: "Suggestions", entries: [...suggestions].sort((a, b) => Number(a.status === "dismissed") - Number(b.status === "dismissed") || fit(b) - fit(a))
       .map((s) => ({ key: `sugg-${s.id}`, title: `${s.company} · ${s.title}`, detail: [s.why === undefined ? "Not scored" : `Fit ${s.score}`, s.status !== "new" ? s.status : "", s.location].filter(Boolean).join(" · "), target: { kind: "suggestion", id: s.id }, text: suggestionText(s, tagOf.get(companyKey(s.company))) })) },
@@ -53,7 +52,6 @@ export function searchIndex({ roles, emails, suggestions, research, tags, priori
       const r = openRoleFor(roles, b.company)
       return { key: `brief-${b.id}`, title: b.company, detail: b.about || b.summary, target: r ? role(r.id) : { kind: "tab", tab: "prep" }, text: [b.company, b.about, b.summary, ...b.focusAreas, ...b.tips, ...b.stages.flatMap((s) => [s.name, s.focus])].join(" ") }
     }) },
-    { name: "Today", entries: priorities.map((p) => ({ key: `today-${p.id}`, title: p.title, detail: p.detail, target: p.roleId ? role(p.roleId) : { kind: "tab", tab: p.tab ?? "overview" }, text: `${p.title} ${p.detail} ${p.why}` })) },
     { name: "Calendar", entries: agenda.map((a) => ({ key: `cal-${a.id}`, title: a.title, detail: `${new Date(`${a.day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${a.detail}`, target: { kind: "day", day: a.day }, text: `${a.title} ${a.detail} ${a.day}` })) },
   ]
 }

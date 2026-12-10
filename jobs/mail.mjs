@@ -15,8 +15,8 @@ const ROOT = new URL("..", import.meta.url).pathname
 // Job mail: ATS, LinkedIn, Paraform, Google group-calendar and booking-tool senders, a subject that reads like hiring, a calendar invite from a
 // work address (personal invites from webmail stay out), or a sender already in your job mail (knownContacts).
 // Everything else is ignored; the model sorts out the rest.
-const JOB_SENDER = /linkedin\.com|greenhouse|ashbyhq|lever\.co|myworkday|workday|smartrecruiters|icims|gem\.com|goodtime|calendly|cal\.com|paraform|group\.calendar\.google\.com|hire|talent|recruit|careers|jobs/i
-const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|roles?\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)/i
+const JOB_SENDER = /linkedin\.com|greenhouse|ashbyhq|lever\.co|myworkday|workday|smartrecruiters|icims|gem\.com|goodtime|calendly|cal\.com|paraform|group\.calendar\.google\.com|hire|talent|recruit|careers|jobs|candidate/i
+const JOB_SUBJECT = /application|applied|applying|candidacy|interview|engineer|hiring|recruit|opportunit|position|roles?\b|offer|next steps|assessment|coding challenge|hackerrank|codesignal|karat|onsite|phone screen|candidate|job alert|jobs? (for|you)|<>|availability request|interview availability/i
 // Mail you sent with one of these subjects makes its recipients known: words that rarely mean anything but a job.
 const SENT_JOB = /interview|recruit|hiring|roles?\b|position|opportunit|candida|onsite|phone screen/i
 // A call or intro thread you replied to ("Re: Alex<>Sam") makes its recipients known too, but not on webmail,
