@@ -187,14 +187,16 @@ function upcoming(roles, emails, events, now) {
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
   const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
-  // A later booking from the same counterparty replaces an earlier one on the same day, or any earlier one when it
-  // reads as a reschedule (for the same company, when both name one). A plain new booking replaces nothing.
-  const bookings = emails.filter((e) => e.type === "interview_scheduled" && !e.cancelled && !e.foldedInto && e.from)
+  // A later email from the same counterparty replaces an earlier booking on the same day (a booking), or any earlier
+  // one when it reads as a reschedule (a booking or the recruiter's proposed new time). Both need the same company
+  // when both name one. A plain new booking replaces nothing.
+  const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && e.from)
   const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
   const superseded = new Set()
-  for (const list of Map.groupBy(bookings, (e) => counterparty(e).key).values()) {
-    for (const e of list) {
-      const replaced = (l) => time(l.received) > time(e.received) && (l.date === e.date || (moved(l) && (!companyKey(l.company) || !companyKey(e.company) || sameCompany(l.company, e.company))))
+  for (const list of Map.groupBy(live, (e) => counterparty(e).key).values()) {
+    for (const e of list.filter((x) => x.type === "interview_scheduled")) {
+      const replaced = (l) => time(l.received) > time(e.received) && (!companyKey(l.company) || !companyKey(e.company) || sameCompany(l.company, e.company))
+        && (moved(l) || (l.type === "interview_scheduled" && l.date === e.date))
       if (list.some(replaced)) superseded.add(e.id)
     }
   }
