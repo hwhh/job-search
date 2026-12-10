@@ -197,7 +197,7 @@ function upcoming(roles, emails, events, now) {
   const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.foldedInto && e.from && !Number.isNaN(dayTime(e.date)))
   const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
   // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
-  // ("Meeting scheduled for Alex <> Rhys Lane"); a lone first name is too loose.
+  // ("Meeting scheduled for Alex <> Sam Lane"); a lone first name is too loose.
   const names = (e, p) => {
     const words = p.split(/\s+/)
     return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(`${e.subject ?? ""} ${e.summary ?? ""}`)
