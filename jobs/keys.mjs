@@ -32,6 +32,12 @@ export const topic = (s) => (s ?? "").replace(/^\s*((re|fwd?|fw|aw)\s*:\s*)+/i, 
 // The event an invite or cancellation is about, with its time when the subject has one:
 // "Canceled event: Interview @ Thu Dec 10 2pm" -> "interview @ thu dec 10 2pm".
 export const eventTitle = (s) => topic(s).replace(INVITE, "").replace(CANCEL, "").trim()
+// The event a typed cancellation is about: "Canceled: X", "Interview cancellation: X" and "X Cancelled" all name X.
+export const cancelTitle = (s) => eventTitle(s).replace(/^[^:]*cancell?(?:ed|ation)[^:]*:\s*/i, "").replace(/[\s\-\u2013:(\[]*cancell?(?:ed|ation)[)\]]*$/i, "").trim()
+// The same organizer: the same address, or the same work domain (not webmail, a service or a shared calendar).
+const SHARED = /calendar\.google\.com$/i
+const domainOf = (address) => (address ?? "").split("@")[1] ?? ""
+export const sameParty = (a, from) => a === from || (!WEBMAIL.test(domainOf(from)) && !SERVICE.test(from) && !SHARED.test(domainOf(from)) && domainOf(a) === domainOf(from))
 // Whether a sender's domain is the company's own: "kiteworks.example" or "mail.kiteworks.com" for "Kite Works".
 const squash = (s) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
 export const sameFirm = (domain, company) => {

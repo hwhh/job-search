@@ -1,10 +1,10 @@
 // End to end through the real parse job (and mail and link, as sync.mjs runs them) with only the model CLI and the
 // Mail app faked: the v2 categories, the cutover of stored mail, the backstops and bad model output.
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { workspace } from "./workspace.mjs"
+import { fixture, workspace } from "./workspace.mjs"
 
 const NEW_ENUM = ["lead", "application", "interview_request", "interview_booked", "interview_cancelled", "assessment", "rejection", "offer", "recruiter_message", "not_job"]
 const calls = (dir) => readFileSync(join(dir, "model-calls.log"), "utf8").trim().split("\n").length
@@ -162,15 +162,50 @@ test("a day of the month in the text beats the weekday backstop", () => {
   assert.equal(rows("emails")[0].date, "2026-12-18")
 })
 
-test("a cancelled team lunch stays not_job; a cancellation naming a held interview is cancelled", () => {
+test("a cancelled team lunch stays not_job; a cancellation of a held interview by the same organizer is cancelled", () => {
   const { put, rows, run } = workspace()
   put("emails", "lunch", mail("Canceled: Team lunch", { from: "dana@quillworks.example" }))
   put("emails", "held", mail("Invitation: Quill sync", { type: "interview_booked", status: "new", v: 2, received: "2026-11-30T10:00:00.000Z" }))
-  put("emails", "sync", mail("Canceled: Quill sync", { from: "dana@quillworks.example" }))
+  put("emails", "sync", mail("Canceled: Quill sync", { from: "dana@northvale.example" }))
+  // The same title from a different domain names another organizer's event.
+  put("emails", "other-held", mail("Invitation: Weekly sync", { type: "interview_booked", status: "new", v: 2, from: "lee@harbor.example", received: "2026-11-30T10:00:00.000Z" }))
+  put("emails", "other-sync", mail("Canceled: Weekly sync", { from: "dana@quillworks.example" }))
   run("parse")
   const e = byId(rows("emails"))
   assert.equal(e.lunch.type, "not_job")
-  assert.equal(e.sync.type, "interview_cancelled", "the title matches a stored booking")
+  assert.equal(e.sync.type, "interview_cancelled", "the title matches a booking from the same organizer's domain")
+  assert.equal(e["other-sync"].type, "not_job", "a matching title from another organizer's domain is not enough")
+})
+
+test("an ISO date in the text beats the weekday backstop, and reschedule is stored as a boolean", () => {
+  const { put, rows, run } = workspace()
+  put("emails", "iso", mail("Thursday interview now on an ISO date", { received: "2026-12-09T15:00:00.000Z" }))
+  put("emails", "moved", mail("Thursday interview moved", { received: "2026-12-09T15:10:00.000Z" }))
+  run("parse")
+  const e = byId(rows("emails"))
+  assert.equal(e.iso.date, "2026-12-18")
+  assert.deepEqual([e.moved.reschedule, e.iso.reschedule], [true, false])
+})
+
+test("an alert whose jobs field is malformed is left to retry and does not stop the rest", () => {
+  const { put, rows, runFails } = workspace()
+  put("emails", "alert", mail("Alert with a bad jobs field", { received: "2026-12-01T00:00:00.000Z" }))
+  put("emails", "good", mail("Fine one", { received: "2026-12-01T00:01:00.000Z" }))
+  assert.equal(runFails("parse").status, 0)
+  const e = byId(rows("emails"))
+  assert.deepEqual([e.alert.status, e.alert.v], ["unparsed", undefined])
+  assert.deepEqual([e.good.v, e.good.type], [2, "lead"])
+  assert.equal(rows("suggestions").length, 0)
+})
+
+test("a model command that cannot start (missing or not executable) fails parse", () => {
+  for (const cmd of ["/nonexistent/model", fixture("fake-model.mjs")]) {
+    const { dir, put, runFails } = workspace()
+    const config = JSON.parse(readFileSync(join(dir, "config.json")))
+    writeFileSync(join(dir, "config.json"), JSON.stringify({ ...config, llm: { parse: [cmd] } }))
+    put("emails", "a", mail("Fine one"))
+    assert.notEqual(runFails("parse").status, 0, cmd)
+  }
 })
 
 test("a re-parsed email that is an alert now adds its roles even though jobsAdded is 0", () => {

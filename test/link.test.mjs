@@ -193,3 +193,15 @@ test("an email typed interview_cancelled cancels the earlier booking whatever it
   const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
   assert.deepEqual([by.invite.cancelled, by["other-event"].cancelled], [true, undefined])
 })
+
+test("a cancellation cancels only the latest booking of its own company, and trailing markers are ignored", () => {
+  const { put, rows, run } = workspace()
+  const email = (id, at, subject, type, company) => put("emails", id, { subject, from: "notifications@scheduler.example", fromName: "Scheduler", received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: "new", type, company, summary: subject })
+  email("larkspur-old", 1, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
+  email("larkspur-new", 2, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
+  email("quill", 2, "Invitation: Technical Interview", "interview_booked", "Quill Works")
+  email("cancel", 3, "Technical Interview Cancelled", "interview_cancelled", "Larkspur Labs")
+  run("link")
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.deepEqual([by["larkspur-new"].cancelled, by["larkspur-old"].cancelled, by.quill.cancelled], [true, undefined, undefined])
+})

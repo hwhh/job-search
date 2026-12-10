@@ -262,7 +262,8 @@
   "time": "10:00",
   "summary": "Interview moved to Friday, December 18.",
   "sender_type": "in-house",
-  "opportunities": []
+  "opportunities": [],
+  "reschedule": true
  },
  "Canceled: Team lunch": {
   "type": "not_job",
@@ -293,5 +294,47 @@
   "summary": "Cancelled.",
   "sender_type": null,
   "opportunities": []
+ },
+ "Thursday interview now on an ISO date": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-18",
+  "time": "10:00",
+  "summary": "Moved to 2026-12-18.",
+  "sender_type": "in-house",
+  "opportunities": []
+ },
+ "Weekly sync": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Cancelled.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Canceled: Weekly sync": {
+  "type": "not_job",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Cancelled.",
+  "sender_type": null,
+  "opportunities": []
+ },
+ "Alert with a bad jobs field": {
+  "type": "job_alert",
+  "company": null,
+  "role": null,
+  "date": null,
+  "time": null,
+  "summary": "Jobs.",
+  "jobs": {
+   "title": "Senior Software Engineer",
+   "url": "https://www.linkedin.example/jobs/view/7654321"
+  }
  }
 }

@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto"
 import * as db from "../server/db.mjs"
 import { keep } from "./fit.mjs"
-import { CANCEL, eventTitle, topic } from "./keys.mjs"
+import { CANCEL, cancelTitle, eventTitle, sameParty, topic } from "./keys.mjs"
 import { askJson, config, modelName } from "./llm.mjs"
 
 const TYPES = ["lead", "application", "interview_request", "interview_booked", "interview_cancelled", "assessment", "rejection", "offer", "recruiter_message", "not_job"]
@@ -18,7 +18,7 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const weekday = (iso) => DAYS[new Date(iso).getDay()]
 
 const prompt = (emails) => `Classify each job-search email below for a job seeker looking for ${seeking || "software engineering roles"}${places.length ? ` in ${places[0]}` : ""}. Reply with ONLY a JSON array, one object per email, in the same order:
-{"id": "<the email id>", "type": one of ${[...TYPES, "job_alert"].map((t) => `"${t}"`).join(", ")}, "company": "hiring company or null", "role": "job title or null", "date": "YYYY-MM-DD of any interview, deadline or event mentioned, else null", "time": "HH:MM, 24 hour, of that event exactly as written in the email, else null", "summary": "one plain sentence, max 140 characters, saying what happened and what (if anything) to do", "sender_type": "in-house if the sender works for the hiring company or its job site, agency if they recruit for other companies, else null", "opportunities": [each role a recruiter pitches: {"company": "hiring company, or null when undisclosed", "client_hint": "what the email says about an undisclosed client, else empty", "role": "job title"}], "jobs": [only for job_alert: {"title": "...", "company": "...", "location": "...", "url": "https://... job link exactly as written in the email"}]}
+{"id": "<the email id>", "type": one of ${[...TYPES, "job_alert"].map((t) => `"${t}"`).join(", ")}, "company": "hiring company or null", "role": "job title or null", "date": "YYYY-MM-DD of any interview, deadline or event mentioned, else null", "time": "HH:MM, 24 hour, of that event exactly as written in the email, else null", "reschedule": "true only when the email moves an already booked interview to a new time, else false", "summary": "one plain sentence, max 140 characters, saying what happened and what (if anything) to do", "sender_type": "in-house if the sender works for the hiring company or its job site, agency if they recruit for other companies, else null", "opportunities": [each role a recruiter pitches: {"company": "hiring company, or null when undisclosed", "client_hint": "what the email says about an undisclosed client, else empty", "role": "job title"}], "jobs": [only for job_alert: {"title": "...", "company": "...", "location": "...", "url": "https://... job link exactly as written in the email"}]}
 Types: lead = a new, specific opportunity from a recruiter or company; application = confirmation that your application was received; interview_request = a request to schedule or reschedule an interview, or one proposing time slots; interview_booked = a confirmed interview or call with a time; interview_cancelled = a cancelled interview; assessment = a take-home, coding test or similar; rejection; offer; recruiter_message = a person writing about a role you discussed, or replying; job_alert = a digest of job listings; not_job = everything else, such as rental applications, shopping, fitness, newsletters and mail from a former employer.
 Each email's Date line ends with the weekday it was received. Use only facts in the email. Never invent links, dates or companies.
 
@@ -60,7 +60,7 @@ const WEEKDAY = /\b(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|sday|day|nesday|rsday|
 // A "Canceled:" subject is an interview cancellation only when it names an interview we hold, or says so; a
 // cancelled team lunch from a work address stays not_job.
 const INTERVIEW_WORDS = /interview|screen|call with|onsite|recruit/i
-const isInterviewCancel = (e) => CANCEL.test(topic(e.subject)) && (INTERVIEW_WORDS.test(e.subject) || db.all("emails").some((x) => ["interview_booked", "interview_request"].includes(x.type) && eventTitle(x.subject) === eventTitle(e.subject)))
+const isInterviewCancel = (e) => CANCEL.test(topic(e.subject)) && (INTERVIEW_WORDS.test(e.subject) || db.all("emails").some((x) => ["interview_booked", "interview_request"].includes(x.type) && x.received < e.received && sameParty(x.from, e.from) && eventTitle(x.subject) === cancelTitle(e.subject)))
 function settleType(e, type) {
   if (isInterviewCancel(e)) return "interview_cancelled"
   if (LINKEDIN.test(e.from) && LINKEDIN_MESSAGE.test(e.subject ?? "") && (type === "not_job" || type === "lead")) return "recruiter_message"
@@ -70,7 +70,7 @@ function settleType(e, type) {
 // or after the local day the email arrived. Not when the text also names a day of the month ("Friday, December 18"):
 // then the model's date is the one the email gives.
 const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
-const DAY_OF_MONTH = new RegExp(`\\b(?:${MONTH})\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b`, "i")
+const DAY_OF_MONTH = new RegExp(`\\b(?:${MONTH})\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(?:${MONTH})\\b|\\b\\d{1,2}/\\d{1,2}\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b`, "i")
 function settleDate(date, e, summary) {
   const name = [e.subject, summary].map((t) => t?.match(WEEKDAY)?.[1]).find(Boolean)
   if (DAY_OF_MONTH.test(`${e.subject} ${summary}`)) return date
@@ -83,6 +83,9 @@ function settleDate(date, e, summary) {
   day.setDate(day.getDate() + ((want - day.getDay() + 7) % 7))
   return dayKey(day)
 }
+
+// An alert's jobs must be a list of objects whose fields are text.
+const validJobs = (jobs) => jobs == null || (Array.isArray(jobs) && jobs.every((j) => j && typeof j === "object" && ["title", "company", "location", "url"].every((k) => j[k] == null || typeof j[k] === "string")))
 
 // Before v2 a user's "Done" was status done on mail link.mjs had not folded; from here that is dismissed.
 const legacyDone = (e) => e.status === "done" && !e.foldedInto && !e.backfill && !["job_alert", "other"].includes(e.type) && !(e.type === "application_received" && e.roleId)
@@ -108,7 +111,7 @@ for (let i = 0; i < pending.length; i += BATCH) {
   try {
     results = await askJson("parse", prompt(batch))
   } catch (e) {
-    if (e.code === "ENOENT") throw e // the model command itself is missing: nothing can be classified
+    if (e.syscall?.startsWith("spawn")) throw e // the model command cannot start (missing, not executable): nothing can be classified
     console.error(`parse: warning: batch failed, will retry next run: ${e.message}`)
     continue
   }
@@ -118,6 +121,10 @@ for (let i = 0; i < pending.length; i += BATCH) {
     if (!r) continue
     if (!TYPES.includes(r.type) && r.type !== "job_alert") {
       console.error(`parse: warning: ${e.id}: unknown type ${JSON.stringify(r.type)}, left as it was`)
+      continue
+    }
+    if (r.type === "job_alert" && !validJobs(r.jobs)) {
+      console.error(`parse: warning: ${e.id}: malformed jobs list, left to retry`)
       continue
     }
     const type = settleType(e, r.type)
@@ -130,7 +137,7 @@ for (let i = 0; i < pending.length; i += BATCH) {
       ...(e.status === "unparsed" ? { status: HIDDEN.has(type) || e.backfill ? "done" : "new" } : {}),
       ...(legacyDone(e) ? { dismissed: true } : {}),
       ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
-      type, company: clamp(r.company, 120), role: clamp(r.role, 160),
+      type, reschedule: r.reschedule === true, company: clamp(r.company, 120), role: clamp(r.role, 160),
       date: settleDate(realDay(r.date), e, summary), time: realTime(r.time), summary,
       sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
       model: modelName("parse"), v: 2,
