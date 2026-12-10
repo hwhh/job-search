@@ -93,6 +93,14 @@ test("backstops: LinkedIn messages, cancellations, times and a weekday the model
   assert.deepEqual([e.fri.time, e.fri.date], ["09:30", "2026-12-11"], "a date already on the named weekday is kept")
 })
 
+test("the weekday backstop counts the local day the email arrived, not the UTC day", () => {
+  const { put, rows, run } = workspace("mail-messages.json", { TZ: "America/New_York" })
+  // Thursday 21:30 in New York is already Friday in UTC; the model put the call on that Friday.
+  put("emails", "late", mail("Late call Thu 10:00pm", { received: "2026-12-11T02:30:00.000Z" }))
+  run("parse")
+  assert.equal(rows("emails")[0].date, "2026-12-10")
+})
+
 test("bad model output is nulled, clamped or left unwritten, never stored", () => {
   const { put, rows, runFails } = workspace()
   put("emails", "bad", mail("Bad fields"))

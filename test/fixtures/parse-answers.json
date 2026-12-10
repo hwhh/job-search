@@ -243,5 +243,15 @@
   "summary": "A new role at Quill Works.",
   "sender_type": "in-house",
   "opportunities": []
+ },
+ "Late call Thu 10:00pm": {
+  "type": "interview_booked",
+  "company": "Quill Works",
+  "role": null,
+  "date": "2026-12-11",
+  "time": "22:00",
+  "summary": "Evening call with Quill Works.",
+  "sender_type": null,
+  "opportunities": []
  }
 }

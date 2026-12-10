@@ -11,13 +11,13 @@ export const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url).pathna
 const dirs = []
 after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-export function workspace(mailFile = "mail-messages.json") {
+export function workspace(mailFile = "mail-messages.json", env = {}) {
   const dir = mkdtempSync(join(tmpdir(), "job-search-test-"))
   dirs.push(dir)
   writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs"), mailFile], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
   const db = new DatabaseSync(join(dir, "jobs.db"))
   db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
-  const run = (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" })
+  const run = (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, ...env, JOB_SEARCH_DATA: dir }, stdio: "pipe" })
   return {
     dir,
     put: (collection, id, data) => db.prepare("INSERT OR REPLACE INTO docs VALUES (?, ?, ?, 0)").run(collection, id, JSON.stringify(data)),
