@@ -15,7 +15,10 @@ const INTERVIEW_TYPES = new Set(["interview_scheduled", "interview_request"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
 const TYPE_STATUS = { recruiter_outreach: "lead", application_received: "applied", interview_request: "in_process", interview_scheduled: "in_process", assessment: "in_process", offer: "offer" }
-const RESCHEDULE = /\b(moved|reschedul\w*|new time|updated invitation|changed to)\b/i
+// Until the parse step marks reschedules itself: a move to a day, or a reschedule, new time or updated invitation.
+const RESCHEDULE = /\b(moved to (mon|tue|wed|thu|fri|sat|sun)\w*|moved to \d+|reschedul\w*|new time|updated invitation)\b/i
+// Dismissed on a Reply row, these still say the company is in play; only a dismissed pitch is a turned-down suggestion.
+const IN_PLAY = new Set(["interview_request", "interview_scheduled", "assessment", "offer"])
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
 // Model output can be any JSON: a field that should be text and isn't counts as absent.
@@ -137,7 +140,7 @@ function statuses(roles, emails, events) {
     const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
     const n = e.type && e.type !== "other" && e.type !== "job_alert" && ((!named && card) || nodeFor(e.company) || card)
     if (!n) continue
-    if (!e.dismissed) n.live = true
+    if (!e.dismissed || IN_PLAY.has(e.type)) n.live = true
     if (e.type === "rejection") n.rejections.push(t)
     else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
     if (!n.roles.length && e.role) n.titles.add(e.role)
