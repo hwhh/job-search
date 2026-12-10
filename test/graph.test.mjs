@@ -123,7 +123,7 @@ test("graph: a later booking on the same card closes the ask, from any sender", 
     ["hb", 2, "pat@halberd.example", "Pat Kim", "Interview for the platform team", "interview_request", "Halberd LP", { roleId: "r-hb" }],
     ["calcom", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_booked", null, { roleId: "r-hb" }],
   )
-  assert.ok(!names.includes("Dana Okafor"), names.join(", "))
+  assert.ok(!names.includes("Pat Kim"), names.join(", "))
 })
 
 test("graph: a dismissed LinkedIn row goes, and a newer message brings it back", () => {
