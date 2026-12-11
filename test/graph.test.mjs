@@ -685,3 +685,25 @@ test("graph: board follows the card: the linked open card, else the company's si
   assert.equal(conv(g, "Dana Both").board.cards, 1, "one row, one card")
   assert.ok(conv(g, "Dana Both").board.roleId === "r-proc" || conv(g, "Dana Both").board.roleId === "r-offer")
 })
+
+test("graph: via names the agency and its people", () => {
+  const talent = (id, name, from, company, more = {}) => email(id, 2, from, name, "Role for you", "lead", company, more)
+  const g = graphWith({ emails: [
+    talent("cl1", "Ann One", "ann@candidatelabs.example", "Sable"), talent("cl2", "Bo Two", "bo@candidatelabs.example", "Sable"),
+    talent("bp1", "Dana Fox", "dana@brightpath.example", "Brightpath", { roleId: "r-applied", sender_type: "agency" }),
+    talent("bp2", "Eli Fox", "eli@brightpath.example", "Brightpath", { roleId: "r-applied" }),
+    // One named recruiter plus an unnamed mailbox at one firm is one person.
+    talent("tm1", "Tia Moss", "tia@teamfirm.example", "Sable"), talent("tm2", "Talent Team", "team@teamfirm.example", "Sable"),
+    // Bad input: a webmail sender typed agency, an employer's own domain typed agency, and LinkedIn-only mail.
+    talent("gm", "Gus Mail", "gus@gmail.com", "Sable", { sender_type: "agency" }),
+    talent("own", "Olga Own", "olga@sable.example", "Sable", { sender_type: "agency" }),
+  ] })
+  const via = (name) => conv(g, name)?.via
+  assert.deepEqual([via("Ann One"), via("Bo Two")], [{ name: "candidatelabs", people: 2 }, { name: "candidatelabs", people: 2 }])
+  assert.deepEqual(via("Sam Reyes"), { name: "agency", people: 1 })
+  assert.equal(via("Pat Kim"), undefined, "an in-house recruiter at the employer's own domain")
+  assert.deepEqual([via("Dana Fox")?.name, via("Eli Fox")?.name], ["brightpath", "brightpath"], "an agency naming itself on a Fennel Works card, typed or not")
+  assert.deepEqual(via("Tia Moss"), { name: "teamfirm", people: 1 })
+  assert.deepEqual([via("Gus Mail"), via("Olga Own"), via("Priya Shah")], [undefined, undefined, undefined])
+  assert.deepEqual(statusOf(g, "Kestrel Labs").agencies, [{ name: "Sam Reyes", firm: "agency.example" }])
+})

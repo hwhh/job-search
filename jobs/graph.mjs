@@ -49,6 +49,9 @@ const firmOf = (e) => {
   return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
 }
 
+// A firm's short name: the first label of its domain.
+const firmLabel = (domain) => domain.split(".")[0]
+
 // The company's own domain, not an agency's: "marlow.example", "marlowhq.example" or "joinmarlow.example" for
 // "Marlow", but not "asapstaffing.example" for "SAP".
 const ownDomain = (domain, names) => names.some((name) => {
@@ -165,6 +168,14 @@ function conversations(emails, roles, events, now) {
       ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), dismissIds, newest,
     })
   }
+  // Each row from a recruiting firm says which one and how many of its people write to you: a person: key is a
+  // person (a team@ mailbox is not), and a firm is not the card's employer (an agency naming itself is still one).
+  const people = Map.groupBy(out.filter((r) => r.firm && r.key.startsWith("person:")), (r) => r.firm)
+  for (const r of out) {
+    const employer = r.board?.roleId ? roles.find((x) => x.id === r.board.roleId)?.company : r.company
+    if (r.turn === "personal" || !r.firm || ownDomain(r.firm, [employer].filter(Boolean))) continue
+    r.via = { name: firmLabel(r.firm), people: new Set(people.get(r.firm)?.map((x) => x.key)).size }
+  }
   return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
 }
 
@@ -214,7 +225,7 @@ function statuses(roles, emails, events) {
     // The email's company counts as this company's name only when it is one (an agency names itself on agency mail).
     const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
     if (firm && !ownDomain(firm, names)) {
-      const person = personName(e), name = person || firm.split(".")[0]
+      const person = personName(e), name = person || firmLabel(firm)
       // One recruiter is one agency, however the name is cased or spaced; the first spelling stays. With no person,
       // the firm's full domain tells two agencies with the same first label apart.
       const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
