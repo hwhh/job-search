@@ -4,7 +4,7 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, LINKEDIN, SERVICE, WEBMAIL, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INTERVIEW, INVITE, LINKEDIN, SERVICE, WEBMAIL, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
 
 const DAY = 864e5
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response|message replied/i
@@ -202,8 +202,9 @@ function statuses(roles, emails, events) {
   }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.last.localeCompare(a.last))
 }
 
-function upcoming(roles, emails, events, now) {
-  const end = now + 14 * DAY, today = dayTime(dayKey(now)), last = dayTime(dayKey(end))
+// `eligible` limits which mail may be listed, before the same-day dedupe; every mail still counts for supersession.
+function upcoming(roles, emails, events, now, days = 14, eligible = () => true) {
+  const end = now + days * DAY, today = dayTime(dayKey(now)), last = dayTime(dayKey(end))
   const roleOf = (id) => roles.find((r) => r.id === id)
   const titled = (company, title) => (company && !title.toLowerCase().includes(company.toLowerCase()) ? `${company} · ${title}` : title || company || "")
   const booked = events.flatMap((ev) => {
@@ -218,7 +219,7 @@ function upcoming(roles, emails, events, now) {
   const shown = []
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
-  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
+  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && eligible(e) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
   // A later dated email from the same counterparty (same company and card when both name one) replaces an earlier
   // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
   // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
@@ -261,6 +262,28 @@ function upcoming(roles, emails, events, now) {
   return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
 }
 
+// Interviews to come at a company with no open card, earliest first, one per company: Calendar events that read like
+// an interview or whose title names their company, and booking mail (never a request). Rides on upcoming() so a
+// booking's event and its confirmation are one row, over the Calendar's 60 days ahead.
+function bookings(roles, emails, events, now) {
+  const words = (s) => ` ${(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `
+  const reads = (ev) => INTERVIEW.test(ev.title ?? "") || (!!companyKey(ev.company) && words(ev.title).includes(words(companyKey(ev.company))))
+  const mailOf = new Map(emails.map((e) => [`email-${e.id}`, e]))
+  // A booking in the mail, not a request, nor one dismissed, already past or an agency's own: judged before the same-day dedupe,
+  // or a dismissed confirmation could win it and hide a valid one.
+  const bookable = (e) => e.type === "interview_booked" && !e.dismissed && !(time(e.at) < now) && !(e.sender_type === "agency" && ownDomain(domainOf(e.from), [e.company]))
+  // Mail with a stored instant sorts by it; without one, its day stands.
+  const instant = (u) => time(mailOf.get(u.id)?.at)
+  const rows = upcoming(roles, emails, events.filter(reads), now, 60, bookable)
+  const out = []
+  for (const u of rows.sort((a, b) => (instant(a) || time(a.start)) - (instant(b) || time(b.start)))) {
+    const key = companyKey(u.company)
+    if (!key || roles.some((r) => r.stage !== "closed" && sameCompany(r.company, u.company)) || out.some((r) => sameCompany(r.company, u.company))) continue
+    out.push({ key, company: u.company, start: u.start, timed: u.timed, ...(u.time ? { time: u.time } : {}), title: u.title, source: u.source, ...(u.roleId ? { roleId: u.roleId } : {}) })
+  }
+  return out
+}
+
 // An email's event day and time are read in the local zone from its stored instant (`at`), so they follow the user's
 // zone; without one the parsed `date` stands and there is no time.
 function withLocalWhen(e) {
@@ -273,8 +296,8 @@ function withLocalWhen(e) {
 export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.now()) {
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
-  const [cards, booked] = [roles.map(clean), events.map(clean)]
-  return { version: 2, now: iso(now), conversations: conversations(mail, cards, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
+  const [cards, dated] = [roles.map(clean), events.map(clean)]
+  return { version: 2, now: iso(now), conversations: conversations(mail, cards, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)
@@ -282,7 +305,7 @@ export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles
 // Numbers only, safe to paste anywhere.
 const turns = (g, turn) => g.conversations.filter((c) => c.turn === turn).length
 export const counts = (g) => ({
-  yourTurn: turns(g, "yours"), cold: turns(g, "cold"), personal: turns(g, "personal"), upcoming14: g.upcoming.length, companies: g.status.length,
+  yourTurn: turns(g, "yours"), cold: turns(g, "cold"), personal: turns(g, "personal"), upcoming14: g.upcoming.length, booked: g.booked.length, companies: g.status.length,
   status: Object.fromEntries(ORDER.map((s) => [s, g.status.filter((x) => x.status === s).length])),
 })
 

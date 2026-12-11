@@ -517,3 +517,71 @@ test("graph: a later rejection on the same card closes an ask from any sender, a
   assert.equal(conv(graphWith({ emails: [ask, reject("r-applied")] }), "Rae Cole"), undefined)
   assert.equal(conv(graphWith({ emails: [ask, reject("r-proc")] }), "Rae Cole")?.turn, "yours")
 })
+
+test("graph: booked is future interviews at companies with no open card, one per company", () => {
+  const at = (day) => `2026-12-${day}T15:00:00.000Z`
+  const events = [
+    { id: "b-mercor", title: "Interview with Mercor", start: at(14), calendar: "Work", company: "Mercor" },
+    { id: "b-coffee", title: "Coffee with Sam", start: at(14), calendar: "Work", company: "Zephyr" }, // company from an attendee's mail, not the title
+    { id: "b-past", title: "Interview with Plover", start: "2026-12-01T15:00:00.000Z", calendar: "Work", company: "Plover" },
+    { id: "b-none", title: "Phone screen", start: at(16), calendar: "Work" },
+    { id: "b-pdt", title: "PDT Partners Interview Confirmation", start: at(15), calendar: "Work", company: "PDT Partners" },
+    { id: "b-card", title: "Interview with Orchard", start: at(15), calendar: "Work", company: "Orchard" },
+  ]
+  const dated = (id, company, type, date, more = {}) => email(id, 1, `no-reply@${id}.example`, company, "Interview", type, company, { date, ...more })
+  const emails = [
+    dated("pdt", "PDT Partners", "interview_booked", "2026-12-15"),
+    dated("quokka", "Quokka", "interview_request", "2026-12-15"),
+    dated("plover", "Plover", "interview_booked", "2026-12-01"),
+    dated("heron", "Heron", "interview_booked", "2026-12-15", { cancelled: true }),
+    dated("dismissed", "Gannet", "interview_booked", "2026-12-15", { dismissed: true }),
+    dated("feb", "Egret", "interview_booked", "2026-02-30"),
+    dated("nocompany", null, "interview_booked", "2026-12-15"),
+    dated("kite", "Kite", "interview_booked", "2026-12-20"),
+    email("own", 1, "dana@brightpath.example", "Dana Fox", "Interview", "interview_booked", "Brightpath", { date: "2026-12-15", sender_type: "agency" }),
+    dated("orchard", "Orchard", "interview_booked", "2026-12-15"),
+  ]
+  const roles = [{ id: "r-orchard", company: "Orchard", stage: "screen" }, { id: "r-kite", company: "Kite", stage: "closed" }]
+  const g = graphWith({ emails, events, roles })
+  assert.deepEqual(g.booked.map((b) => [b.company, b.source]), [["Mercor", "calendar"], ["PDT Partners", "calendar"], ["Kite", "email"]], "a card at Orchard removes it, a closed one at Kite does not")
+  assert.ok(g.upcoming.some((u) => u.id === "event-b-coffee"), "the coffee stays in upcoming")
+  assert.ok(!g.booked.some((b) => b.company === "Zephyr"), "a company named only by an attendee's mail books nothing")
+  assert.equal(JSON.stringify(g.booked).includes("roleId"), false)
+})
+
+test("graph: counts.booked counts the booked rows", () => {
+  const { put, run } = workspace()
+  seed(put)
+  put("events", "c-mercor", { title: "Interview with Mercor", start: "2026-12-14T15:00:00.000Z", calendar: "Work", company: "Mercor" })
+  assert.equal(JSON.parse(run("graph", "--counts", "--now", NOW)).booked, 1)
+})
+
+test("graph: a dismissed confirmation does not hide another sender's booking for the same company and day", () => {
+  const g = graphWith({ emails: [
+    email("zen-a", 1, "no-reply@zenith.example", "Zenith", "Interview confirmed", "interview_booked", "Zenith", { date: "2026-12-15", dismissed: true }),
+    email("zen-b", 2, "kai@zenith.example", "Kai Moss", "Your interview is booked", "interview_booked", "Zenith", { date: "2026-12-15" }),
+  ] })
+  assert.deepEqual(g.booked.filter((b) => b.company === "Zenith").map((b) => b.source), ["email"])
+})
+
+test("graph: a booking earlier today has gone, and booked rows follow the stored time", () => {
+  const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
+  const booking = (id, company, hours, days = 1) => email(id, days, `no-reply@${id}.example`, company, "Interview confirmed", "interview_booked", company, { date: "2026-12-09", ...(hours === null ? {} : { at: at(hours) }) })
+  const g = graphWith({ emails: [
+    booking("yarrow", "Yarrow", -2), // ended two hours ago
+    booking("walnut", "Walnut", 3),
+    booking("vale", "Vale", 1, 2), // the older mail, the earlier slot
+    booking("quince", "Quince", null), // no time: stays for its day
+  ] })
+  const names = g.booked.map((b) => b.company).filter((c) => ["Yarrow", "Walnut", "Vale", "Quince"].includes(c))
+  assert.deepEqual(names, ["Quince", "Vale", "Walnut"])
+})
+
+test("graph: a finished morning slot does not hide the same company's afternoon one", () => {
+  const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
+  const g = graphWith({ emails: [
+    email("pe-am", 1, "no-reply@peony.example", "Peony", "Interview confirmed", "interview_booked", "Peony", { date: "2026-12-09", at: at(-3) }),
+    email("pe-pm", 2, "kai@peony.example", "Kai Moss", "Second interview", "interview_booked", "Peony", { date: "2026-12-09", at: at(3) }),
+  ] })
+  assert.deepEqual(g.booked.filter((b) => b.company === "Peony").map((b) => b.time), ["15:00"])
+})

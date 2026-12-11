@@ -1,0 +1,40 @@
+{
+  "events": [
+    {
+      "calendar": "Work",
+      "title": "Intro (Google Meet)",
+      "inDays": 2,
+      "attendees": [
+        "sam@northvale.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Recruiter call (via LinkedIn)",
+      "inDays": 3,
+      "attendees": [
+        "sam@northvale.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Interview prep block",
+      "inDays": 4,
+      "attendees": []
+    },
+    {
+      "calendar": "Work",
+      "title": "Mock interview: Meta style system design",
+      "inDays": 5,
+      "attendees": []
+    },
+    {
+      "calendar": "Work",
+      "title": "Interview with Google - Staff",
+      "inDays": 6,
+      "attendees": [
+        "sam@northvale.example"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "events": [
+    {
+      "calendar": "Work",
+      "title": "Interview with Orbit",
+      "inDays": 2,
+      "attendees": [
+        "lee@orbit-recruit.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Kestrel Labs interview",
+      "inDays": 3,
+      "attendees": [
+        "x@elsewhere.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Kestrel / Kestrel Labs interview",
+      "inDays": 4,
+      "attendees": [
+        "sol@other.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Hays interview",
+      "inDays": 5,
+      "attendees": [
+        "sam@hays.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Palantir interview",
+      "inDays": 6,
+      "attendees": [
+        "pat@somewhere.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Hays Recruitment interview",
+      "inDays": 7,
+      "attendees": [
+        "sam@hays-recruitment.example"
+      ]
+    }
+  ]
+}

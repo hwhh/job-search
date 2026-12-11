@@ -1,0 +1,10 @@
+{
+  "events": [
+    { "calendar": "Work", "title": "Interview with Mercor - Applied AI", "inDays": 2, "attendees": ["rae@recruit.example"] },
+    { "calendar": "Work", "title": "Interview with Kestrel Labs", "inDays": 3, "attendees": ["rae@recruit.example"] },
+    { "calendar": "Work", "title": "Kestrel Labs or Mercor interview", "inDays": 4, "attendees": ["sol@other.example"] },
+    { "calendar": "Home", "title": "Interview with the team", "inDays": 5, "attendees": [] },
+    { "calendar": "Home", "title": "Interview with AB", "inDays": 6, "attendees": [] },
+    { "calendar": "Home", "title": "Mercor", "inDays": 7, "attendees": [] }
+  ]
+}

@@ -49,3 +49,6 @@ export const sameFirm = (domain, company) => {
 // A LinkedIn address, and a LinkedIn notice that names a colleague ("You both work at X"): about someone you know, not a job pitch.
 export const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 export const personalNotice = (e) => LINKEDIN.test(e.from ?? "") && typeof e.body === "string" && /\byou\s+both\s+work\s+at\s+\S/i.test(e.body)
+
+// Titles that read like an interview, for Calendar events (calendar.mjs and graph.mjs).
+export const INTERVIEW = /interview|phone screen|technical screen|recruiter|hiring manager|onsite|on-site|system design|take-home|(first|second|final|next) round/i
