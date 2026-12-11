@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
-import { Briefcase, CalendarDays, FileText, ListChecks, Mail, Search, Sparkles } from "lucide-react"
+import { Briefcase, CalendarDays, FileText, Mail, Search, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { search, searchIndex, type Sources, type Target } from "@/lib/search"
 
-const ICON: Record<string, typeof Mail> = { Pipeline: Briefcase, Email: Mail, Suggestions: Sparkles, "Company briefs": FileText, Today: ListChecks, Calendar: CalendarDays }
+const ICON: Record<string, typeof Mail> = { Pipeline: Briefcase, Email: Mail, Suggestions: Sparkles, "Company briefs": FileText, Calendar: CalendarDays }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
 
-// Cmd+K (Ctrl+K) or the header button: one box that finds cards, mail, suggestions, briefs, Today and Calendar items.
-// Enter opens the item where it lives. An empty box lists Today's priorities as a starting point.
+// Cmd+K (Ctrl+K) or the header button: one box that finds cards, mail, suggestions, briefs and Calendar items.
+// Enter opens the item where it lives.
 export function QuickSearch({ sources, onGo }: { sources: Sources; onGo: (t: Target) => void }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -27,7 +27,7 @@ export function QuickSearch({ sources, onGo }: { sources: Sources; onGo: (t: Tar
       <Button variant="outline" className="rounded-full text-muted-foreground" aria-label="Search everything" onClick={() => setOpen(true)}>
         <Search /><span className="hidden sm:inline">Search</span><kbd className="hidden rounded border bg-muted px-1.5 font-sans text-[11px] sm:inline">{MAC ? "⌘" : "Ctrl "}K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search cards, email, suggestions, briefs, Today and Calendar" className="sm:max-w-xl">
+      <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search cards, email, suggestions, briefs and Calendar" className="sm:max-w-xl">
         <Results index={index} onGo={(t) => { setOpen(false); onGo(t) }} />
       </CommandDialog>
     </>
@@ -37,11 +37,7 @@ export function QuickSearch({ sources, onGo }: { sources: Sources; onGo: (t: Tar
 // Inside the dialog, so the query starts empty on each open and stays put while the dialog fades out.
 function Results({ index, onGo }: { index: ReturnType<typeof searchIndex>; onGo: (t: Target) => void }) {
   const [q, setQ] = useState("")
-  const groups = useMemo(() => {
-    if (q.trim()) return search(index, q)
-    const today = index.find((g) => g.name === "Today")!.entries
-    return today.length ? [{ name: "Today", total: today.length, hits: today.slice(0, 8) }] : []
-  }, [index, q])
+  const groups = useMemo(() => search(index, q), [index, q])
   return (
     <Command shouldFilter={false} loop>
       <CommandInput placeholder="Company, role, person, topic…" value={q} onValueChange={setQ} />

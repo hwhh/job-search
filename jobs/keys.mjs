@@ -1,6 +1,6 @@
 // Company, title and mail keys for telling whether two records are the same job or conversation, shared by
 // link.mjs, mail.mjs and scan.mjs.
-const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh)\.?$/i
+const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh|lp|llp|l\.p|pbc)\.?$/i
 
 // Same shape as brief.mjs's slug, after dropping a legal suffix: "Stripe, Inc." and "Stripe" -> "stripe".
 export const companyKey = (name) => (name ?? "").trim().replace(LEGAL, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
@@ -13,10 +13,17 @@ export const sameCompany = (a, b) => {
 
 // Mail keys shared by mail.mjs and link.mjs.
 // A service sends this, not a person: an ATS, a booking tool, a no-reply or team address.
-export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly/i
+export const SERVICE = /no-?reply|do-?not-?reply|no_reply|notifications?@|^(hello|info|support|team|jobs?|careers|talent|recruiting|mailer-daemon)@|greenhouse|ashbyhq|lever\.co|workday|icims|cal\.com$|calendly|paraform/i
 // A personal mailbox: a mail provider's or ISP's consumer domain, listed exactly so the companies' own domains
 // (att.com, a "mail.dev" startup) are not one. Its domain says nothing about a company.
 export const WEBMAIL = /^(gmail\.com|googlemail\.com|(outlook|hotmail|live|yahoo|aol|gmx|yandex)\.(com|net|(co|com)\.[a-z]{2}|[a-z]{2})|msn\.com|ymail\.com|icloud\.com|me\.com|mac\.com|proton\.me|protonmail\.(com|ch)|pm\.me|web\.de|mail\.(com|ru)|zohomail\.com|fastmail\.(com|fm)|hey\.com|duck\.com|privaterelay\.appleid\.com|att\.net|verizon\.net|comcast\.net|sbcglobal\.net|bellsouth\.net|cox\.net|charter\.net|optonline\.net|earthlink\.net|virgin\.net|virginmedia\.com|sky\.com|btinternet\.com|talktalk\.net|free\.fr|orange\.fr|wanadoo\.fr|t-online\.de|libero\.it|telus\.net|shaw\.ca|bigpond\.(com|net\.au))$/i
+// "Hiring Team", "Talent Acquisition", "The Acme Team": a mailbox, not a person, so never a conversation by name.
+const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin|interviews?|scheduling|scheduler|candidates?|experience|coordinat\w*|operations|ops|office|admin|desk|reply)\b/i
+// The person writing, by name: "Sam Reyes via LinkedIn" (or via Calendly, Paraform...) -> "Sam Reyes"; "" for a mailbox.
+export const personName = (e) => {
+  const name = (e.fromName ?? "").replace(/\s+via\s+\S.*$/i, "").trim()
+  return /^[\p{L}'.-]+(\s+[\p{L}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
+}
 // Calendar mail: Google, Outlook, Calendly and Cal.com invites, updates, replies and cancellations.
 export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|declined)( event)?:/i
 export const CANCEL = /^(canceled|cancelled)( event)?( with note)?:/i

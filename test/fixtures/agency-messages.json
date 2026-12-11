@@ -190,5 +190,224 @@
     "subject": "Your X-ray results",
     "minutesAgo": 100,
     "content": "All clear."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Sam Park <sam@brightpath.example>",
+    "subject": "Alex<>Sam",
+    "minutesAgo": 90,
+    "content": "Hi Alex, Sam here. Wanted to introduce a few teams."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "sam@brightpath.example"
+    ],
+    "subject": "Re: Alex<>Sam",
+    "minutesAgo": 80,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Calendar <c_xyz@group.calendar.google.com>",
+    "subject": "Reminder: Sam and Alex @ Thu 2pm",
+    "minutesAgo": 70,
+    "content": "Join with Google Meet."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Paraform <booking@paraform.example>",
+    "subject": "Your call with Riley is confirmed",
+    "minutesAgo": 60,
+    "content": "Your call is Thursday at 3pm."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dana Wu <dana@ridgeline.example>",
+    "subject": "Next steps",
+    "minutesAgo": 500,
+    "content": "Hi Alex, can we talk about next steps?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "dana@ridgeline.example"
+    ],
+    "subject": "Lunch plans",
+    "minutesAgo": 400,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Dana Wu <dana@ridgeline.example>",
+    "subject": "Following up on next steps",
+    "minutesAgo": 300,
+    "content": "Any update?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Lee Orbit <lee@orbit.example>",
+    "subject": "Invitation: Orbit onsite @ Tue",
+    "minutesAgo": 65,
+    "content": "Calendar invite."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "assistant@orbit.example"
+    ],
+    "subject": "Accepted: Orbit onsite @ Tue",
+    "minutesAgo": 64,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Pat Kim <pat@gmail.com>",
+    "subject": "quick call?",
+    "minutesAgo": 55,
+    "content": "Free for a call?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "pat@gmail.com"
+    ],
+    "subject": "Re: quick call?",
+    "minutesAgo": 50,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "DocuSign <dse@docusign.net>",
+    "subject": "Please DocuSign: Lease agreement",
+    "minutesAgo": 45,
+    "content": "Review and sign."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "subject": "Accepted: Panel @ Mon",
+    "minutesAgo": 500,
+    "content": "",
+    "to": [
+      "panel@vector.example"
+    ]
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Casey Bell <casey@vector.example>",
+    "subject": "Invitation: Panel @ Mon",
+    "minutesAgo": 450,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Jamie Ford <jamie@cedar.example>",
+    "subject": "Staff role at Cedar",
+    "minutesAgo": 350,
+    "content": "Hi Alex, are you open to a Staff role at Cedar?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "subject": "Re: Staff role at Cedar",
+    "minutesAgo": 340,
+    "content": "",
+    "to": [
+      "team@cedar.example"
+    ],
+    "cc": [
+      "Jamie@Cedar.example"
+    ]
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Paraform <booking@paraform.example>",
+    "subject": "Paraform call booked: Vale Systems",
+    "minutesAgo": 30,
+    "content": "Your call with Vale Systems is booked."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Paraform <booking@paraform.example>",
+    "subject": "Paraform call booked: intro",
+    "minutesAgo": 20,
+    "content": "Your call is booked."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Ana Ruiz <hr@alpha.example>",
+    "subject": "Invitation: Technical interview",
+    "minutesAgo": 40,
+    "content": "Calendar invite."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Ben Cole <hr@beta.example>",
+    "subject": "Updated invitation: Technical interview",
+    "minutesAgo": 39,
+    "content": "Calendar invite."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "hr@alpha.example"
+    ],
+    "subject": "Accepted: Technical interview",
+    "minutesAgo": 38,
+    "content": ""
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Alpha team <c_alpha@group.calendar.google.com>",
+    "subject": "Invitation: Team sync",
+    "minutesAgo": 37,
+    "content": "Calendar invite."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Beta team <c_beta@group.calendar.google.com>",
+    "subject": "Updated invitation: Team sync",
+    "minutesAgo": 36,
+    "content": "Calendar invite."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Sent Items",
+    "from": "Me <me@example.com>",
+    "to": [
+      "c_alpha@group.calendar.google.com"
+    ],
+    "subject": "Accepted: Team sync",
+    "minutesAgo": 35,
+    "content": ""
   }
 ]

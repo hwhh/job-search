@@ -1,14 +1,10 @@
 // End to end through the real jobs, as sync.mjs and `npm run mail:backfill` run them, each on a throwaway
 // data folder with only the process boundaries faked: the model CLI and the Mail app.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
-import { after, test } from "node:test"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import { fixture, workspace } from "./workspace.mjs"
 
-const fixture = (f) => new URL(`./fixtures/${f}`, import.meta.url).pathname
 const fixtures = JSON.parse(readFileSync(fixture("emails.json")))
 // Mail-app fixture subjects by short name, so assertions can name the email they check.
 const subjectId = {
@@ -17,22 +13,6 @@ const subjectId = {
   "Thank you for your application": "AAMk-palantir", "": "AAMk-malformed", "Your weekly digest": "AAMk-news",
   "Thank you for applying to Figma": "AAMk-figma", "Update on your application to Plaid": "AAMk-plaid-no",
   "Re: Thanks for applying to Plaid!": "AAMk-myreply", "Update on your Stripe application": "AAMk-stripe-no",
-}
-const dirs = []
-after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
-
-function workspace(mailFile = "mail-messages.json") {
-  const dir = mkdtempSync(join(tmpdir(), "job-search-test-"))
-  dirs.push(dir)
-  writeFileSync(join(dir, "config.json"), JSON.stringify({ profile: { roles: "Senior software engineer", places: ["New York"], remoteUS: true }, llm: { parse: [process.execPath, fixture("fake-model.mjs")] }, mail: { lookbackDays: 14, reader: [process.execPath, fixture("fake-mail.mjs"), mailFile], skipMailboxes: [], backfillOnlyMailboxes: ["All Mail"] } }))
-  const db = new DatabaseSync(join(dir, "jobs.db"))
-  db.exec("CREATE TABLE docs (collection TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (collection, id))")
-  return {
-    put: (collection, id, data) => db.prepare("INSERT OR REPLACE INTO docs VALUES (?, ?, ?, 0)").run(collection, id, JSON.stringify(data)),
-    del: (collection, id) => db.prepare("DELETE FROM docs WHERE collection = ? AND id = ?").run(collection, id),
-    rows: (collection) => db.prepare("SELECT id, data FROM docs WHERE collection = ? ORDER BY id").all(collection).map((r) => ({ id: r.id, ...JSON.parse(r.data) })),
-    run: (job, ...args) => execFileSync(process.execPath, [new URL(`../jobs/${job}.mjs`, import.meta.url).pathname, ...args], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" }),
-  }
 }
 
 // Proves LinkedIn mail lands on the existing card, repeats of one thread leave one Inbox item, re-running
@@ -122,6 +102,7 @@ test("agency conversations join the client's card, and replies are detected", ()
   const { put, rows, run } = workspace("agency-messages.json")
   const sync = () => (run("mail"), run("parse"), run("link"))
   put("roles", "r-kestrel", { company: "Kestrel Labs", title: "Staff Engineer", stage: "screen" })
+  put("roles", "r-vale", { company: "Vale Systems", title: "Staff Engineer", stage: "screen" })
   sync()
   const subjects = () => rows("emails").map((e) => e.subject)
   assert.ok(!subjects().includes("Quick catch up"), "first sync: the colleague's firm is not known yet")
@@ -147,6 +128,23 @@ test("agency conversations join the client's card, and replies are detected", ()
   assert.equal(by["Quick catch up"].replied, true, "Mail's replied flag")
   assert.equal(by["Platform role at Orchid"].replied, true, "LinkedIn says they answered your reply")
   assert.equal(by["Platform role at Orchid"].foldedInto, by["Message replied: Platform role at Orchid"].id)
+  // Wider ingest: intro threads, Paraform and group-calendar senders; any later sent mail or an accepted invite is a reply.
+  for (const s of ["Alex<>Sam", "Reminder: Sam and Alex @ Thu 2pm", "Your call with Riley is confirmed"]) assert.ok(by[s], `stored: ${s}`)
+  for (const s of ["quick call?", "Please DocuSign: Lease agreement"]) assert.equal(by[s], undefined, `not job mail: ${s}`)
+  assert.equal(by["Alex<>Sam"].replied, true, "replied by Sent mail")
+  assert.equal(by["Next steps"].replied, true, "any later sent mail to the sender counts, whatever its subject")
+  assert.equal(by["Following up on next steps"].replied, false, "arrived after your last sent mail to them")
+  assert.equal(by["Invitation: Orbit onsite @ Tue"].replied, true, "an accepted invite is replied")
+  assert.equal(by["Invitation: Panel @ Mon"].replied, false, "an acceptance sent before the invite arrived is not its reply")
+  assert.equal(by["Invitation: Technical interview"].replied, true)
+  assert.equal(by["Updated invitation: Technical interview"].replied, false, "accepting one employer's invite does not answer another's of the same title")
+  assert.equal(by["Invitation: Team sync"].replied, true)
+  assert.equal(by["Updated invitation: Team sync"].replied, false, "one shared calendar domain holds many organizers")
+  assert.equal(by["Staff role at Cedar"].replied, true, "sent mail that Cc'd the sender counts")
+  const [booked, intro] = ["Paraform call booked: Vale Systems", "Paraform call booked: intro"].map((s) => by[s])
+  assert.equal(booked.roleId, "r-vale")
+  assert.equal(intro.roleId, undefined, "one shared Paraform mailbox is not one conversation")
+  assert.notEqual(booked.thread, intro.thread)
   assert.ok(rows("emails").every((e) => e.messageId !== undefined), "Mail's message id is kept for Open in Mail")
 })
 

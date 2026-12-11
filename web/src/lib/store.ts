@@ -92,7 +92,7 @@ async function getJson<T>(path: string): Promise<T> {
   return r.json()
 }
 
-function useRemote<T>(path: string, initial: T) {
+export function useRemote<T>(path: string, initial: T) {
   const [value, setValue] = useState<T>(initial)
   const [state, setState] = useState<LoadState>("loading")
   useEffect(() => {
@@ -150,6 +150,9 @@ async function post<T>(path: string, body: object): Promise<T> {
 }
 
 export const setupCheck = (body: { kind: "mail" } | { kind: "cv"; path: string } | { kind: "board"; board: string; token: string }) => post<SetupCheck>("/api/setup/check", body)
+// Mail replies (jobs/reply.mjs): the model's draft for an email's conversation, and Mail's own reply window for it.
+export const draftReply = (emailId: string, hint: string) => post<{ text: string }>("/api/reply/draft", { emailId, hint })
+export const openReply = (emailId: string) => post<{ opened: true }>("/api/reply/open", { emailId })
 // Saving config.json doesn't move the data version, so force every view (Setup included) to re-read.
 export async function saveSetup(body: SetupSave) {
   await post("/api/setup", body)
