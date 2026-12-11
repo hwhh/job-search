@@ -423,6 +423,7 @@ const linkedinNotice = (id, name, body) => email(id, 1, "messages-noreply@linked
 test("graph: a LinkedIn notice that you both work at a company is personal and makes no company row", () => {
   const g = graphWith({ emails: [linkedinNotice("mm", "Manjiri Moghe", "You both work at Coinbase")] })
   assert.deepEqual([conv(g, "Manjiri Moghe").turn, conv(g, "Manjiri Moghe").kind], ["personal", "personal"])
+  assert.deepEqual(conv(g, "Manjiri Moghe").pitchIds, [])
   assert.ok(!statusOf(g, "Coinbase"))
   const { put, run } = workspace()
   put("emails", "mm", { subject: "Manjiri Moghe messaged you", from: "messages-noreply@linkedin.com", fromName: "Manjiri Moghe via LinkedIn", received: ago(1), status: "new", type: "recruiter_message", company: "Coinbase", body: "You both work at Coinbase" })
@@ -436,6 +437,85 @@ test("graph: a non-string body is ignored, and only a LinkedIn sender can be per
   ] })
   assert.deepEqual(["Num Person", "Obj Person", "Ian Bloom"].map((n) => conv(g, n).turn), ["cold", "cold", "cold"])
   assert.ok(statusOf(g, "Sable"), "the non-LinkedIn pitch still makes its company row")
+})
+
+test("graph: a replied reschedule request hides the original request for the same job", () => {
+  const g = graphWith({ emails: [
+    email("rs-1", 5, "ada@orchid.example", "Ada Lowe", "Interview times", "interview_request", "Orchid"),
+    email("rs-2", 1, "ada@orchid.example", "Ada Lowe", "New times", "interview_request", "Orchid", { replied: true }),
+  ] })
+  assert.equal(conv(g, "Ada Lowe"), undefined)
+})
+
+test("graph: a LinkedIn 'Message replied' notice alone is engagement, so the row is yours", () => {
+  const g = graphWith({ emails: [email("mr-1", 1, "messages-noreply@linkedin.com", "Orla Finn via LinkedIn", "Message replied: Platform role at Orchid", "recruiter_message", "Orchid")] })
+  assert.equal(conv(g, "Orla Finn").turn, "yours")
+})
+
+test("graph: people whose names have no Latin letters are separate conversations", () => {
+  const g = graphWith({ emails: [
+    email("zh-old", 20, "wei@alpha.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("zh-mid", 1, "wei@alpha.example", "张 伟", "Another role at Alpha", "lead", "Alpha"),
+    email("zh-new", 1, "na@beta.example", "李 娜", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name)).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["张 伟", "yours"], ["李 娜", "cold"]], "one person's reply does not engage the other")
+  assert.notEqual(rows[0].key, rows[1].key)
+})
+
+test("graph: an ask-type LinkedIn email that is also a personal notice is still yours", () => {
+  const g = graphWith({ emails: [email("pa-1", 1, "messages-noreply@linkedin.com", "Pia Ward via LinkedIn", "Pia Ward messaged you", "interview_request", "Coinbase", { body: "Interview? You both work at Coinbase" })] })
+  assert.equal(conv(g, "Pia Ward").turn, "yours")
+  assert.equal(statusOf(g, "Coinbase")?.status, "in_process")
+})
+
+test("graph: a folded older copy of an answered ask does not resurface", () => {
+  const g = graphWith({ emails: [
+    email("fo-old", 3, "fay@orchid.example", "Fay Moss", "Interview times", "interview_request", "Orchid", { status: "done", foldedInto: "fo-new" }),
+    email("fo-new", 1, "fay@orchid.example", "Fay Moss", "Interview times", "interview_request", "Orchid", { replied: true }),
+  ] })
+  assert.equal(conv(g, "Fay Moss"), undefined)
+})
+
+test("graph: two non-Latin recruiters at one firm stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("fz-old", 20, "wei@firm.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("fz-mid", 1, "wei@firm.example", "张 伟", "Another role at Alpha", "lead", "Alpha"),
+    email("fz-new", 1, "na@firm.example", "李 娜", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name)).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["张 伟", "yours"], ["李 娜", "cold"]])
+})
+
+test("graph: a 'Message replied' notice the model typed not_job is still yours", () => {
+  const g = graphWith({ emails: [email("mr-nj", 1, "messages-noreply@linkedin.com", "Quin Ray via LinkedIn", "Message replied: hello", "not_job", null)] })
+  assert.equal(conv(g, "Quin Ray").turn, "yours")
+})
+
+test("graph: a newer personal notice does not hide an engaged person's open pitch", () => {
+  const g = graphWith({ emails: [
+    pitchFrom("pp-old", 30, "Pru Hale", { replied: true }),
+    pitchFrom("pp-pitch", 3, "Pru Hale", { company: "Sable Two" }),
+    email("pp-note", 1, "messages-noreply@linkedin.com", "Pru Hale via LinkedIn", "Pru Hale messaged you", "recruiter_message", "Coinbase", { body: "You both work at Coinbase" }),
+  ] })
+  assert.deepEqual([conv(g, "Pru Hale").turn, conv(g, "Pru Hale").newest.id], ["yours", "pp-pitch"])
+})
+
+test("graph: names with combining marks are people, and stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("cm-old", 20, "a@firm.example", "Jose\u0301 Diaz", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("cm-mid", 1, "a@firm.example", "Jose\u0301 Diaz", "Another role", "lead", "Alpha"),
+    email("cm-new", 1, "b@firm.example", "Rene\u0301 Roy", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => /Diaz|Roy/.test(r.name)).map((r) => [r.name.normalize("NFC"), r.turn]).sort()
+  assert.deepEqual(rows, [["José Diaz", "yours"], ["René Roy", "cold"]])
+})
+
+test("graph: a later rejection on the same card closes an ask from any sender, another card's does not", () => {
+  const ask = email("rj-ask", 4, "rec@brightpath.example", "Rae Cole", "Interview?", "interview_request", "Fennel Works", { roleId: "r-applied" })
+  const reject = (roleId) => email("rj-no", 1, "no-reply@greenhouse.io", "Fennel Works Recruiting", "Your application", "rejection", "Fennel Works", { roleId })
+  assert.equal(conv(graphWith({ emails: [ask, reject("r-applied")] }), "Rae Cole"), undefined)
+  assert.equal(conv(graphWith({ emails: [ask, reject("r-proc")] }), "Rae Cole")?.turn, "yours")
 })
 
 test("graph: booked is future interviews at companies with no open card, one per company", () => {
