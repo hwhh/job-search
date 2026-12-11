@@ -49,6 +49,9 @@ const firmOf = (e) => {
   return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
 }
 
+// A firm's short name: the first label of its domain.
+const firmLabel = (domain) => domain.split(".")[0]
+
 // The company's own domain, not an agency's: "marlow.example", "marlowhq.example" or "joinmarlow.example" for
 // "Marlow", but not "asapstaffing.example" for "SAP".
 const ownDomain = (domain, names) => names.some((name) => {
@@ -110,13 +113,23 @@ function conversations(emails, roles, events, now) {
   // The card an ask is about: a stage on the board is open (unknown and closed stages don't count). The employer is
   // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
   // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
-  const open = new Map(roles.filter((r) => Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
-  const cardFor = ({ roleId, company, from }) => {
+  const openCards = new Map(roles.filter((r) => typeof r.stage === "string" && Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
+  // The employer an email is about, as statuses() chooses: the linked card wins unless the email names another
+  // employer that isn't the sender's own firm.
+  const employerOf = ({ roleId, company, from }) => {
     const linked = roles.find((r) => r.id === roleId)
     const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
-    const employer = !named && linked ? linked.company : company
-    if (!named && open.has(roleId)) return { roleId, cards: 1 }
-    const cards = [...open.values()].filter((r) => sameCompany(r.company, employer))
+    return { named, employer: !named && linked ? linked.company : company }
+  }
+  const cardFor = (e) => {
+    const { roleId } = e, { named, employer } = employerOf(e)
+    if (!named && openCards.has(roleId)) return { roleId, cards: 1 }
+    // The company is decided over every card, closed ones too: its own name first, else a near name ("Halberd LP")
+    // only when it is one company. Then its open cards.
+    const key = companyKey(employer), keys = roles.map((r) => companyKey(r.company))
+    const near = new Set(roles.filter((r) => sameCompany(r.company, employer)).map((r) => companyKey(r.company)))
+    const own = keys.includes(key) ? key : near.size === 1 ? [...near][0] : ""
+    const cards = own ? [...openCards.values()].filter((r) => companyKey(r.company) === own) : []
     return cards.length === 1 ? { roleId: cards[0].id, cards: 1 } : cards.length ? { cards: cards.length } : undefined
   }
   const out = []
@@ -160,6 +173,15 @@ function conversations(emails, roles, events, now) {
       ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), dismissIds, newest,
     })
   }
+  // Each row from a recruiting firm says which one and how many of its people write to you: the rows that get a via,
+  // by distinct person: key (a team@ mailbox is not a person). The employer is employerOf's, so an agency
+  // naming itself is still an agency; with none known, only an agency-typed row gets a via.
+  const via = out.filter((r) => {
+    const employer = employerOf({ roleId: r.roleId, company: r.company, from: r.newest.from }).employer
+    return r.turn !== "personal" && r.firm && (employer ? !ownDomain(r.firm, [employer]) : r.kind === "agency")
+  })
+  const people = Map.groupBy(via.filter((r) => r.key.startsWith("person:")), (r) => r.firm)
+  for (const r of via) r.via = { name: firmLabel(r.firm), people: new Set(people.get(r.firm)?.map((x) => x.key)).size }
   return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
 }
 
@@ -209,7 +231,7 @@ function statuses(roles, emails, events) {
     // The email's company counts as this company's name only when it is one (an agency names itself on agency mail).
     const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
     if (firm && !ownDomain(firm, names)) {
-      const person = personName(e), name = person || firm.split(".")[0]
+      const person = personName(e), name = person || firmLabel(firm)
       // One recruiter is one agency, however the name is cased or spaced; the first spelling stays. With no person,
       // the firm's full domain tells two agencies with the same first label apart.
       const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
