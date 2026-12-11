@@ -120,11 +120,13 @@ function conversations(emails, roles, now) {
       : senders.has("in-house") ? "in-house"
       : firm && !ownDomain(firm, names) ? "agency"
       : mail.some((x) => companyKey(x.company) && ownDomain(domainOf(x.from), [x.company])) ? "in-house" : null
-    // The mail "Not interested" / "Handled" dismisses: the row's open asks, pitches or notices; nothing else from this
+    // The mail "Not interested" / "Handled" dismisses: the row's open pitches or notices, or on your turn every ask
+    // about an open ask's job (an older request too, or it would come back in Upcoming); nothing else from this
     // person (a booking) is touched.
     const dismissIds = turn === "cold"
       ? list.filter((x) => pitch(x) && !personalNotice(x) && !answered(x) && (!x.roleId || x.id === e.id) && !closed(x, list)).map((x) => x.id)
-      : turn === "personal" ? list.filter((x) => personalNotice(x) && !x.dismissed).map((x) => x.id) : open.map((a) => a.id)
+      : turn === "personal" ? list.filter((x) => personalNotice(x) && !x.dismissed).map((x) => x.id)
+      : list.filter((x) => ask(x) && !answered(x) && open.some((a) => job(a) === job(x))).map((x) => x.id)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin: isLinkedIn(e), type: e.type ?? "" }
     out.push({
       key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), turn, engaged,

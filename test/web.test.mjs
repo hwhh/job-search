@@ -33,16 +33,18 @@ test("agenda: a card's next step and its calendar event on the same day are one 
   const step = (id, company, day) => ({ id, company, stage: "screen", next: `Interview with ${company}`, nextDate: day })
   const event = (id, company, start, roleId) => ({ id, title: `Interview with ${company}`, start, calendar: "Work", company, ...(roleId ? { roleId } : {}) })
   const items = agendaItems(
-    [step("r-mercor", "Mercor", "2026-12-14"), step("r-kite", "Kite", "2026-12-15"), step("r-lark", "Lark", "2026-12-16")],
+    [step("r-mercor", "Mercor", "2026-12-14"), step("r-kite", "Kite", "2026-12-15"), step("r-lark", "Lark", "2026-12-16"), step("r-pike-a", "Pike", "2026-12-17"), step("r-pike-b", "Pike", "2026-12-17")],
     [],
     [
       event("ev-mercor", "Mercor", "2026-12-14T15:00:00.000Z"), // just after "Add card": not linked yet, same company
       event("ev-kite", "Kite", "2026-12-15T15:00:00.000Z", "r-kite"), // linked by the calendar job
       event("ev-other", "Orbit", "2026-12-16T15:00:00.000Z"), // another company's interview that day
+      event("ev-pike", "Pike", "2026-12-17T15:00:00.000Z"), // two open cards at its company: neither is picked
     ],
   )
   const on = (day) => items.filter((i) => i.day === day).map((i) => [i.id, i.roleId])
   assert.deepEqual(on("2026-12-14"), [["event-ev-mercor", "r-mercor"]])
   assert.deepEqual(on("2026-12-15"), [["event-ev-kite", "r-kite"]])
   assert.deepEqual(on("2026-12-16").map(([id]) => id).sort(), ["event-ev-other", "step-r-lark"])
+  assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
 })

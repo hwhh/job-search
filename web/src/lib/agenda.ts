@@ -48,8 +48,9 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
   // shows: it has the time), or an email already set as a card's next step or in your calendar, show once.
   const seen = new Set<string>()
   for (const ev of events) {
-    // Its card, or else the open card at its company: an event read before its card was added ("Add card") is that card's.
-    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId) ?? live(roles).find((r) => !!ev.company && key(r.company) === key(ev.company))
+    // Its card, or else the one open card at its company: an event read before its card was added ("Add card") is that card's.
+    const atCompany = live(roles).filter((r) => !!ev.company && key(r.company) === key(ev.company))
+    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId) ?? (atCompany.length === 1 ? atCompany[0] : undefined)
     const company = role?.company ?? ev.company
     if (company) seen.add(`${day}|${key(company)}`)
     if (role) seen.add(`${day}|${role.id}`)

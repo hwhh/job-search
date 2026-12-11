@@ -597,11 +597,16 @@ test("graph: dismissIds is the row's open pitches or personal notices, never a b
 })
 
 test("graph: dismissIds on a your-turn row is its open asks, never a booking from the same person", () => {
-  const g = graphWith({ emails: [
-    email("dr-ask", 3, "dee@rowan.example", "Dee Rowan", "Can we talk Tuesday?", "interview_request", "Alder"),
+  const emails = [
+    email("dr-old", 5, "dee@rowan.example", "Dee Rowan", "Interview on the 15th?", "interview_request", "Alder", { date: "2026-12-15" }), // an older ask, same job
+    email("dr-ask", 3, "dee@rowan.example", "Dee Rowan", "Can we talk on the 15th?", "interview_request", "Alder", { date: "2026-12-15" }),
     email("dr-book", 1, "dee@rowan.example", "Dee Rowan", "Interview booked", "interview_booked", "Other Co"),
-  ] })
-  assert.deepEqual([conv(g, "Dee Rowan").turn, conv(g, "Dee Rowan").dismissIds], ["yours", ["dr-ask"]])
+  ]
+  const g = graphWith({ emails })
+  assert.deepEqual([conv(g, "Dee Rowan").turn, conv(g, "Dee Rowan").dismissIds.sort()], ["yours", ["dr-ask", "dr-old"]])
+  // Handled: the row goes, and so does its proposed date in Upcoming.
+  const handled = graphWith({ emails: emails.map((e) => (g.conversations.some((c) => c.dismissIds.includes(e.id)) ? { ...e, dismissed: true } : e)) })
+  assert.deepEqual([conv(handled, "Dee Rowan"), handled.upcoming.filter((u) => u.company === "Alder")], [undefined, []])
 })
 
 test("graph: booked rows sort timed ones by their instant and date-only ones by their local day, over the full window", () => {
