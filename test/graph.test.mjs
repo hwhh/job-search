@@ -812,4 +812,25 @@ test("graph: in-house mail never gets a via, even from a domain that is not the 
     email("agy", 2, "lee@staffco.example", "Lee Park", "Role for you", "lead", "Block", { sender_type: "agency" }),
   ] })
   assert.deepEqual([conv(g, "Kai Moore").via, conv(g, "Lee Park").via?.name], [undefined, "staffco"])
+  const viaOf = (name) => statusOf(g, "Block").people.find((p) => p.name === name)?.via
+  assert.deepEqual([viaOf("Kai Moore"), viaOf("Lee Park")], [undefined, "staffco"], "the People list agrees")
+})
+
+test("graph: a role mailbox is spelled out, not guessed from a prefix: peoples@ is a person, recruiting2@ is not", () => {
+  const lead = (id, name, from) => email(id, 3, from, name, "Role for you", "lead", "Vexler", { dismissed: true })
+  const g = graphWith({ roles: [{ id: "r-vx", company: "Vexler", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }], emails: [
+    lead("pe1", "Jane Peoples", "peoples@acme.example"), lead("pe2", "Sam Lee", "recruiting2@acme.example"),
+    lead("pe3", "Ann Roe", "hr-team@acme.example"), lead("pe4", "Bo Roe", "hrteam@acme.example"),
+    lead("pe5", "Cy Roe", "careers2024@acme.example"), lead("pe6", "Di Roe", "recruiter.team@acme.example"),
+    lead("pe7", "Hrishi Rao", "hrishi@acme.example"), lead("pe8", "Peter Vale", "peter@acme.example"),
+  ] })
+  assert.deepEqual(statusOf(g, "Vexler").people.map((p) => p.name).sort(), ["Hrishi Rao", "Jane Peoples", "Peter Vale"])
+})
+
+test("graph: a role mailbox at a firm is keyed by its address, so it adds no person to via", () => {
+  const g = graphWith({ emails: [
+    email("sf1", 2, "sam@staffco.example", "Sam Rowe", "Role for you", "lead", "Sable", { sender_type: "agency" }),
+    email("sf2", 2, "talent-acquisition@staffco.example", "Jane Smith", "Another role", "lead", "Sable", { sender_type: "agency" }),
+  ] })
+  assert.deepEqual([conv(g, "Sam Rowe").via, g.conversations.filter((r) => r.firm === "staffco.example").length], [{ name: "staffco", people: 1 }, 2])
 })
