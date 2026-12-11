@@ -110,13 +110,17 @@ function conversations(emails, roles, events, now) {
   // The card an ask is about: a stage on the board is open (unknown and closed stages don't count). The employer is
   // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
   // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
-  const open = new Map(roles.filter((r) => Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
+  const openCards = new Map(roles.filter((r) => typeof r.stage === "string" && Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
   const cardFor = ({ roleId, company, from }) => {
     const linked = roles.find((r) => r.id === roleId)
     const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
     const employer = !named && linked ? linked.company : company
-    if (!named && open.has(roleId)) return { roleId, cards: 1 }
-    const cards = [...open.values()].filter((r) => sameCompany(r.company, employer))
+    if (!named && openCards.has(roleId)) return { roleId, cards: 1 }
+    // The employer's own name first; a near name ("Halberd LP") only when it is one company.
+    const all = [...openCards.values()], key = companyKey(employer)
+    const exact = all.filter((r) => companyKey(r.company) === key)
+    const near = all.filter((r) => sameCompany(r.company, employer))
+    const cards = key && exact.length ? exact : new Set(near.map((r) => companyKey(r.company))).size === 1 ? near : []
     return cards.length === 1 ? { roleId: cards[0].id, cards: 1 } : cards.length ? { cards: cards.length } : undefined
   }
   const out = []
