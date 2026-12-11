@@ -45,7 +45,7 @@ export default function App() {
   const profile = setup?.profile
   const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
-  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events) }), [roles, emails, events, suggestions, research, tags])
+  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events), status: graph.status }), [roles, emails, events, suggestions, research, tags, graph.status])
   const go = (t: Target) => {
     if (t.kind === "role") return setOpenId(t.id)
     setTab(t.kind === "tab" ? t.tab : { suggestion: "suggestions", day: "calendar" }[t.kind])
@@ -111,7 +111,7 @@ export default function App() {
         <TabsContent value="overview"><Overview graph={graph} roles={roles} emails={emails} mail={mail} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="inbox"><Inbox graph={graph} state={graphState} roles={roles} emails={emails} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
-        <TabsContent value="pipeline"><PipelineBoard roles={roles} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
+        <TabsContent value="pipeline"><PipelineBoard roles={roles} graph={graph} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
         <TabsContent value="prep"><PrepView roles={roles} research={research} progress={progress} /></TabsContent>
       </Tabs>

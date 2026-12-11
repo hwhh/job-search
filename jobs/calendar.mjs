@@ -121,12 +121,16 @@ for (const event of events) {
   kept.set(id, { title: event.title, start: event.start, calendar: event.calendar, ...(role ? { roleId: role.id } : {}), ...(company ? { company } : {}) })
   if (role) linked++
 }
+// Gone from Calendar: stored events in the window this run read and no longer found. A calendar that failed to read
+// keeps its events till a run reads it.
+const gone = db.all("events").filter((e) => !kept.has(e.id) && e.start >= from && e.start < to && !failed.includes(e.calendar))
+// When the event was first stored, near enough when it was booked: graph.mjs closes an ask booked after it. A moved
+// event has a new id, so it keeps the time of the gone one with its title; a company updating the invite is not you
+// booking it.
+for (const [id, event] of kept) event.seenAt = db.get("events", id)?.seenAt ?? gone.find((e) => e.title === event.title && e.seenAt)?.seenAt ?? new Date(now).toISOString()
 db.transaction(() => {
   for (const [id, event] of kept) db.set("events", id, event)
-  // A calendar that failed to read keeps its events till a run reads it.
-  for (const e of db.all("events")) {
-    if (!kept.has(e.id) && e.start >= from && e.start < to && !failed.includes(e.calendar)) db.del("events", e.id)
-  }
+  for (const e of gone) db.del("events", e.id)
   db.set("meta", "calendar", { syncedAt: new Date(now).toISOString(), read: events.length, kept: kept.size, linked, errors })
 })
 console.log(`calendar: ${events.length} events read, ${kept.size} kept, ${linked} on a card${errors.length ? `; skipped: ${errors.join("; ")}` : ""}`)

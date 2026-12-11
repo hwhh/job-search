@@ -2,6 +2,7 @@ import { useState } from "react"
 import { CalendarClock, Plus, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import type { Graph } from "@/lib/graph"
 import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
 import { STAGES } from "@/lib/model"
 import { patchDoc, type Role, type Stage } from "@/lib/store"
@@ -14,7 +15,7 @@ const byUrgency = (a: Role, b: Role) => (a.nextDate || "9").localeCompare(b.next
 
 // Kanban board: one column per stage, showing the first 10 cards. Drag a card to move it; click it for details
 // and the company brief (and to move it on touch screens).
-export function PipelineBoard({ roles, onOpenRole, onAdd }: { roles: Role[]; onOpenRole: (id: string) => void; onAdd: () => void }) {
+export function PipelineBoard({ roles, graph, onOpenRole, onAdd }: { roles: Role[]; graph: Graph; onOpenRole: (id: string) => void; onAdd: () => void }) {
   const [showClosed, setShowClosed] = useState(false)
   const [over, setOver] = useState<Stage | null>(null)
   const [error, setError] = useState("")
@@ -60,7 +61,7 @@ export function PipelineBoard({ roles, onOpenRole, onAdd }: { roles: Role[]; onO
                 <h3 className="text-sm font-semibold">{s.label}</h3>
                 <span className="ml-auto rounded-full bg-background px-2 text-xs tabular-nums text-muted-foreground">{cards.length}</span>
               </header>
-              {cards.slice(0, limit).map((r) => <RoleCard key={r.id} role={r} onOpen={() => onOpenRole(r.id)} />)}
+              {cards.slice(0, limit).map((r) => <RoleCard key={r.id} role={r} waiting={graph.conversations.filter((c) => c.turn === "yours" && c.board?.roleId === r.id).map((c) => c.name)} onOpen={() => onOpenRole(r.id)} />)}
               {cards.length > limit && <Button variant="ghost" size="sm" onClick={() => setShown((m) => ({ ...m, [s.key]: limit + PAGE }))}>{cards.length - limit <= PAGE ? `Show ${cards.length - limit} more` : `Show ${PAGE} more · ${cards.length - limit} hidden`}</Button>}
               {cards.length === 0 && <p className="px-1 py-4 text-center text-xs text-muted-foreground">{q ? "No matches" : "Drop here"}</p>}
             </section>
@@ -71,7 +72,7 @@ export function PipelineBoard({ roles, onOpenRole, onAdd }: { roles: Role[]; onO
   )
 }
 
-function RoleCard({ role: r, onOpen }: { role: Role; onOpen: () => void }) {
+function RoleCard({ role: r, waiting, onOpen }: { role: Role; waiting: string[]; onOpen: () => void }) {
   const d = r.nextDate ? daysUntil(r.nextDate) : null
   const dateTone = d === null ? "" : d < 0 ? "text-destructive" : d <= 2 ? TONE.amber.text : "text-muted-foreground"
   const quiet = r.stageAt ? daysSince(r.stageAt) : null
@@ -84,6 +85,12 @@ function RoleCard({ role: r, onOpen }: { role: Role; onOpen: () => void }) {
     >
       <span className="text-sm font-semibold leading-tight">{r.company}</span>
       {r.title && <span className="line-clamp-2 text-xs text-muted-foreground">{r.title}</span>}
+      {waiting.length > 0 && (
+        <span className="flex items-center gap-1.5 text-xs" title={waiting.join(", ")}>
+          <span className={`size-2 shrink-0 rounded-full ${TONE.rose.dot}`} />
+          <span className="line-clamp-1">{waiting.length} waiting · {waiting.join(", ")}</span>
+        </span>
+      )}
       {(r.next || r.nextDate) && (
         <span className="flex items-start gap-1.5 text-xs">
           <CalendarClock className={`mt-px size-3.5 shrink-0 ${dateTone || "text-muted-foreground"}`} />

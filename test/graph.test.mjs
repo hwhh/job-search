@@ -97,6 +97,25 @@ test("graph: a later booking from the same counterparty closes the ask", () => {
   assert.ok(!names.includes("Sam Reyes"), "Sam Reyes via Calendly is Sam, and a booking answers his pitch")
 })
 
+test("graph: a Calendar event after an ask closes it: on its card, or naming its person", () => {
+  const ask = (id, name, type, more = {}) => email(id, 3, `${id}@ashby.example`, name, "Next round?", type, "Kestrel Labs", { roleId: "r-proc", ...more })
+  const event = (id, title, start, more = {}) => ({ id, title, start, calendar: "Work", seenAt: ago(2), ...more })
+  const names = (emails, events) => graphWith({ emails, events }).conversations.filter((r) => r.turn === "yours").map((r) => r.name)
+  const later = "2026-12-16T15:00:00.000Z", earlier = ago(4), justAfter = ago(1)
+  const request = ask("kl-req", "Kai Lowe", "interview_request")
+  assert.ok(names([request], []).includes("Kai Lowe"))
+  assert.ok(!names([request], [event("e1", "Interview with Kestrel", later, { roleId: "r-proc" })]).includes("Kai Lowe"), "booked on the card")
+  assert.ok(names([request], [event("e2", "Interview with Kestrel", earlier, { roleId: "r-proc" })]).includes("Kai Lowe"), "an event before the ask answers nothing")
+  assert.ok(names([request], [event("e3", "Interview", later, { roleId: "r-lead" })]).includes("Kai Lowe"), "another card's event answers nothing")
+  assert.ok(names([request], [event("e7", "Interview with Kestrel", later, { roleId: "r-proc", seenAt: ago(5) })]).includes("Kai Lowe"), "booked before the ask: it is about something new")
+  assert.ok(names([ask("kl-test", "Kai Lowe", "assessment")], [event("e4", "Interview", later, { roleId: "r-proc" })]).includes("Kai Lowe"), "an assessment stays open")
+  // A LinkedIn reply with no card: a call with the person, after it, answered it; a first name alone does not.
+  const reply = email("nv", 3, "hit-reply@linkedin.com", "Nora Vance via LinkedIn", "Message replied: Staff role", "recruiter_message", null)
+  assert.ok(names([reply], []).includes("Nora Vance"))
+  assert.ok(!names([reply], [event("e5", "Alex Kim and Nora Vance", justAfter, { seenAt: ago(10) })]).includes("Nora Vance"), "the call took place after it")
+  assert.ok(names([reply], [event("e6", "Coffee with Nora", justAfter)]).includes("Nora Vance"))
+})
+
 test("graph: an invite or booking confirmation alone asks for nothing", () => {
   const names = replyNames(
     ["invite", 1, "jane@larkspur.example", "Jane Doe", "Invitation: Interview @ Fri Dec 11", "interview_booked", "Larkspur"],
@@ -620,4 +639,158 @@ test("graph: booked rows sort timed ones by their instant and date-only ones by 
     ],
   })
   assert.deepEqual(g.booked.map((b) => b.company).filter((c) => ["Tern", "Umber", "Wren", "Yew"].includes(c)), ["Tern", "Umber", "Wren"])
+})
+
+test("graph: board follows the card: the linked open card, else the company's single open card, else on the board with none", () => {
+  const ask = (id, name, company, more = {}) => email(id, 2, `${id}@${id}.example`, name, "Interview?", "interview_request", company, more)
+  const g = graphWith({
+    roles: [
+      { id: "r-tw2", company: "Tidewater", title: "SRE", stage: "applied" },
+      { id: "r-pk1", company: "Pike", title: "A", stage: "applied" }, { id: "r-pk2", company: "Pike", title: "B", stage: "applied" },
+      { id: "r-pk3", company: "Pike", title: "C", stage: "archived" }, { id: "r-pk4", company: "Pike", title: "D" }, { id: "r-pk5", company: "Pike", title: "E", stage: "constructor" }, { id: "r-pk6", company: "Pike", title: "F", stage: ["screen"] },
+      { id: "r-kes", company: "Kestrel", title: "Eng", stage: "applied" },
+      { id: "r-nk", company: "Nimbus", title: "Eng", stage: "closed" }, { id: "r-nkl", company: "Nimbus Labs", title: "Eng", stage: "applied" },
+      { id: "r-aw", company: "Alphawave", title: "Eng", stage: "applied" },
+      { id: "r-sole", company: "Sole Co", title: "Eng", stage: "closed" },
+    ],
+    emails: [
+      ask("gone", "Gail Stone", "Kestrel Labs", { roleId: "r-gone" }),
+      ask("closed-only", "Cleo Marsh", "Sole Co", { roleId: "r-sole" }),
+      ask("closed-other", "Cass Ford", "Tidewater", { roleId: "r-closed" }),
+      ask("pike", "Pia Pike", "Pike"),
+      ask("moved", "Mo Vane", "Alphawave", { roleId: "r-hb", from: "mo@talent.example" }),
+      ask("agency", "Bea Wright", "Brightpath", { roleId: "r-applied", from: "bea@brightpath.example" }),
+      ask("kes", "Kes Short", "Kestrel"), ask("kesl", "Kes Long", "Kestrel Labs"),
+      ask("nim", "Nim Short", "Nimbus"),
+      ask("n42", "Nan Fourty", 42, { roleId: "r-gone" }),
+      ask("nul", "Nina Null", null),
+      pitchFrom("lk", 2, "Lou Kane", { company: "Larkspur" }),
+      ask("d1", "Dana Both", "Kestrel Labs"), ask("d2", "Dana Both", "Cobalt Health", { from: "d2@d2.example" }),
+    ],
+  })
+  const board = (name) => conv(g, name).board
+  assert.deepEqual(board("Pat Kim"), { roleId: "r-hb", cards: 1 }, "no roleId: Halberd LP is Halberd's one open card")
+  assert.deepEqual(board("Lou Kane"), { roleId: "r-lead", cards: 1 }, "a cold pitch naming Larkspur")
+  assert.equal(board("Gail Stone").roleId, "r-proc", "a stale roleId falls back to the company's card")
+  assert.equal(board("Cleo Marsh"), undefined, "a closed card is not on the board")
+  assert.equal(board("Cass Ford").roleId, "r-tw2", "a closed roleId yields to the company's one open card")
+  assert.deepEqual(board("Pia Pike"), { cards: 2 }, "two open Pike cards; archived, no-stage and unknown-stage cards don't count")
+  assert.deepEqual(board("Kes Short"), { roleId: "r-kes", cards: 1 }, "an exact company name beats a near name")
+  assert.deepEqual(board("Kes Long"), { roleId: "r-proc", cards: 1 })
+  assert.equal(board("Nim Short"), undefined, "a closed Nimbus card is the company: the pitch doesn't jump to Nimbus Labs")
+  assert.equal(board("Mo Vane").roleId, "r-aw", "an email naming another employer is that employer's, not the linked card's")
+  assert.equal(board("Bea Wright").roleId, "r-applied", "an agency naming itself stays on the card it is linked to")
+  assert.equal(board("Nan Fourty"), undefined, "company 42 counts as absent, and a stale roleId links nothing")
+  assert.equal(board("Nina Null"), undefined)
+  assert.equal(conv(g, "Dana Both").board.cards, 1, "one row, one card")
+  assert.ok(conv(g, "Dana Both").board.roleId === "r-proc" || conv(g, "Dana Both").board.roleId === "r-offer")
+})
+
+test("graph: via names the agency and its people", () => {
+  const talent = (id, name, from, company, more = {}) => email(id, 2, from, name, "Role for you", "lead", company, more)
+  const g = graphWith({ emails: [
+    talent("cl1", "Ann One", "ann@candidatelabs.example", "Sable"), talent("cl2", "Bo Two", "bo@candidatelabs.example", "Sable"),
+    talent("bp1", "Dana Fox", "dana@brightpath.example", "Brightpath", { roleId: "r-applied", sender_type: "agency" }),
+    talent("bp2", "Eli Fox", "eli@brightpath.example", "Brightpath", { roleId: "r-applied" }),
+    // One named recruiter plus an unnamed mailbox at one firm is one person.
+    talent("tm1", "Tia Moss", "tia@teamfirm.example", "Sable"), talent("tm2", "Talent Team", "team@teamfirm.example", "Sable"),
+    // Bad input: a webmail sender typed agency, an employer's own domain typed agency, and LinkedIn-only mail.
+    talent("gm", "Gus Mail", "gus@gmail.com", "Sable", { sender_type: "agency" }),
+    talent("own", "Olga Own", "olga@sable.example", "Sable", { sender_type: "agency" }),
+  ] })
+  const via = (name) => conv(g, name)?.via
+  assert.deepEqual([via("Ann One"), via("Bo Two")], [{ name: "candidatelabs", people: 2 }, { name: "candidatelabs", people: 2 }])
+  assert.deepEqual(via("Sam Reyes"), { name: "agency", people: 1 })
+  assert.equal(via("Pat Kim"), undefined, "an in-house recruiter at the employer's own domain")
+  assert.deepEqual([via("Dana Fox")?.name, via("Eli Fox")?.name], ["brightpath", "brightpath"], "an agency naming itself on a Fennel Works card, typed or not")
+  assert.deepEqual(via("Tia Moss"), { name: "teamfirm", people: 1 })
+  assert.deepEqual([via("Gus Mail"), via("Olga Own"), via("Priya Shah")], [undefined, undefined, undefined])
+  assert.deepEqual(statusOf(g, "Kestrel Labs").agencies, [{ name: "Sam Reyes", firm: "agency.example" }])
+})
+
+test("graph: via's employer is the linked card's company at any stage, and people count only rows that get a via", () => {
+  const card = (id, company, stage) => ({ id, company, title: "Engineer", stage, stageAt: Date.parse(ago(20)) })
+  const naming = (id, name, roleId) => email(id, 2, `${id}@brightpath.example`, name, "Role for you", "lead", "Brightpath", { roleId })
+  const g = graphWith({
+    roles: [card("r-zeta", "Zeta Corp", "closed"), card("r-y0", "Yarn Co", "closed"), card("r-y1", "Yarn Co", "applied"), card("r-y2", "Yarn Co", "applied")],
+    emails: [
+      naming("cz", "Cora Zed", "r-zeta"), naming("cy", "Yuri Yarn", "r-y0"),
+      // Same firm, but in-house at its own domain and a personal notice: neither is an agency person.
+      email("cl1", 2, "ann@candidatelabs.example", "Ann One", "Role for you", "lead", "Sable"),
+      email("cl2", 2, "bo@candidatelabs.example", "Bo Own", "Role for you", "lead", "Candidatelabs"),
+      email("pm1", 9, "pam@candidatelabs.example", "Pam Pale", "Old pitch", "lead", "Sable", { dismissed: true }),
+      email("pm2", 1, "messages-noreply@linkedin.com", "Pam Pale via LinkedIn", "Pam Pale messaged you", "recruiter_message", null, { body: "You both work at Sable" }),
+    ],
+  })
+  assert.equal(conv(g, "Cora Zed").board, undefined)
+  assert.equal(conv(g, "Cora Zed").via?.name, "brightpath", "a closed linked card still names the employer")
+  assert.deepEqual([conv(g, "Yuri Yarn").board, conv(g, "Yuri Yarn").via?.name], [{ cards: 2 }, "brightpath"], "two open cards: still not the agency's own")
+  assert.equal(conv(g, "Pam Pale").turn, "personal")
+  assert.deepEqual(conv(g, "Bo Own").via, undefined)
+  assert.deepEqual(conv(g, "Ann One").via, { name: "candidatelabs", people: 1 })
+})
+
+test("graph: status lists a company's named people and single card", () => {
+  const card = (id, company, stage) => ({ id, company, title: "Engineer", stage, stageAt: Date.parse(ago(20)) })
+  const lead = (id, name, from, company, more = {}) => email(id, 8, from, name, "Role for you", "lead", company, { dismissed: true, ...more })
+  const g = graphWith({
+    roles: [card("r-pk1", "Pike", "applied"), card("r-pk2", "Pike", "applied")],
+    emails: [
+      lead("cb", "Kit Moss", "kit@candidatelabs.example", "Cobalt Health"), // handled, but the company has a card
+      lead("g1", "Ria Cole", "careers@agency.example", "Kestrel Labs"), // a display name on a role-style mailbox
+      lead("g2", "", "careers@agency.example", "Kestrel Labs"),
+      lead("g3", "Talent Team", "team@agency.example", "Kestrel Labs"),
+      lead("g4", "张 伟", "zw@agency.example", "Kestrel Labs"), lead("g5", "李 娜", "ln@agency.example", "Kestrel Labs"),
+      lead("g6", "Nan Fourty", "nan@agency.example", 42),
+      lead("ghost", "Gil Hart", "gil@candidatelabs.example", "Ghost Co"), // only a dismissed pitch, no card
+      email("pn", 1, "messages-noreply@linkedin.com", "Pam Pale via LinkedIn", "Pam Pale messaged you", "recruiter_message", "Kestrel Labs", { body: "You both work at Kestrel Labs" }),
+    ],
+  })
+  const people = (name) => (statusOf(g, name).people ?? []).map((p) => [p.name, p.via])
+  assert.deepEqual(people("Kestrel Labs").sort(), [["Sam Reyes", "agency"], ["张 伟", "agency"], ["李 娜", "agency"]].sort(), "Sam once, though current and agency; no mailbox, notice or company 42")
+  assert.deepEqual(statusOf(g, "Kestrel Labs").people.find((p) => p.name === "Sam Reyes").key, "person:sam-reyes")
+  assert.deepEqual(people("Cobalt Health"), [["Kit Moss", "candidatelabs"]])
+  assert.deepEqual(people("Halberd"), [["Pat Kim", undefined]], "in-house: no via")
+  assert.deepEqual([statusOf(g, "Kestrel Labs").card, statusOf(g, "Cobalt Health").card, statusOf(g, "Halberd").card], ["r-proc", "r-offer", "r-hb"])
+  assert.deepEqual([statusOf(g, "Pike").card, statusOf(g, "Tidewater").card, statusOf(g, "Pike").people], [undefined, undefined, undefined], "two open cards, or only a closed one: no single card")
+  assert.equal(statusOf(g, "Ghost Co"), undefined, "known limit: a dismissed pitch with no card is not in status, so its recruiter is not searchable")
+  assert.ok(!JSON.stringify(g.status).includes("Gil Hart") && !JSON.stringify(g.status).includes("Pam Pale") && !JSON.stringify(g.status).includes("Nan Fourty"))
+})
+
+test("graph: via uses the one employer rule: the email's named employer beats a linked card, and an unknown employer needs an agency", () => {
+  const g = graphWith({
+    roles: [{ id: "r-hbx", company: "Halberd", title: "Engineer", stage: "closed", stageAt: Date.parse(ago(20)) }],
+    emails: [
+      email("al", 2, "kim@halberd.example", "Kim Alpha", "Role at Alphawave", "lead", "Alphawave", { roleId: "r-hbx" }),
+      email("ih", 2, "ian@workco.example", "Ian Home", "Role for you", "lead", null, { sender_type: "in-house" }),
+      email("ag", 2, "ada@recruitco.example", "Ada Gent", "Role for you", "lead", null, { sender_type: "agency" }),
+    ],
+  })
+  assert.equal(conv(g, "Kim Alpha").via?.name, "halberd", "judged against Alphawave, not the stale Halberd card")
+  assert.equal(conv(g, "Ian Home").via, undefined, "an in-house sender with no employer")
+  assert.equal(conv(g, "Ada Gent").via?.name, "recruitco")
+})
+
+test("graph: a company's people stay once their mail is old, replied or dismissed; role mailboxes are never people", () => {
+  const g = graphWith({
+    emails: [
+      email("hb-old", 60, "ann@halberd.example", "Ann Hale", "Intro", "lead", "Halberd", { replied: true, dismissed: true }),
+      email("rm1", 2, "recruitment@agency.example", "Ria Cole", "Role", "lead", "Kestrel Labs"),
+      email("rm2", 2, "team@agency.example", "Sam via Team", "Role", "lead", "Kestrel Labs"),
+      email("rm3", 2, "hr@agency.example", "Hal Reed", "Role", "lead", "Kestrel Labs"),
+      email("rm4", 2, "no-reply@agency.example", "Nora Vale", "Role", "lead", "Kestrel Labs"), // a plain no-reply with a name
+      email("rl", 2, "no-reply@calendly.com", "Cy Dunn via Calendly", "Invitation", "interview_request", "Kestrel Labs"), // a relay carrying a person's name
+    ],
+  })
+  const names = (c) => (statusOf(g, c).people ?? []).map((p) => p.name).sort()
+  assert.deepEqual(names("Halberd"), ["Ann Hale", "Pat Kim"], "an old, replied, dismissed in-house contact stays")
+  assert.deepEqual(names("Kestrel Labs"), ["Cy Dunn", "Sam Reyes"])
+})
+
+test("graph: a plus-tagged role mailbox is no person, and a LinkedIn interview request that names a colleague still lists its sender", () => {
+  const g = graphWith({ emails: [
+    email("pt", 2, "careers+kestrel@agency.example", "Ria Cole", "Role", "lead", "Kestrel Labs"),
+    email("li-ask", 1, "messages-noreply@linkedin.com", "Lia Voss via LinkedIn", "Lia Voss messaged you", "interview_request", "Kestrel Labs", { body: "Interview? You both work at Kestrel Labs" }),
+  ] })
+  assert.deepEqual((statusOf(g, "Kestrel Labs").people ?? []).map((p) => p.name).sort(), ["Lia Voss", "Sam Reyes"])
 })

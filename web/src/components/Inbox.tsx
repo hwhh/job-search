@@ -3,7 +3,7 @@ import { Plus, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ConversationRow, ago } from "@/components/ConversationRow"
+import { CardStage, ConversationRow, ago, viaText } from "@/components/ConversationRow"
 import { dayKey, shortDate } from "@/lib/dates"
 import { eventTime } from "@/lib/agenda"
 import type { BookedRow, Conversation, Graph } from "@/lib/graph"
@@ -46,7 +46,7 @@ export function Inbox({ graph, state, roles, emails, onOpenRole }: { graph: Grap
         <CardHeader><CardTitle>Your turn <Count n={yours.length} /></CardTitle><CardDescription>People waiting on a reply from you</CardDescription></CardHeader>
         <CardContent className="grid gap-1">
           {yours.length === 0 && <p className="text-sm text-muted-foreground">No one is waiting on you.</p>}
-          {yours.map((c) => <ConversationRow key={c.key} c={c} role={roles.find((r) => r.id === c.roleId)} email={emails.find((e) => e.id === c.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
+          {yours.map((c) => <ConversationRow key={c.key} c={c} role={roles.find((r) => r.id === c.board?.roleId)} email={emails.find((e) => e.id === c.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
         </CardContent>
       </Card>
 
@@ -70,22 +70,11 @@ export function Inbox({ graph, state, roles, emails, onOpenRole }: { graph: Grap
             <div key={g[0].key} className={g.length > 1 ? "grid min-w-0 gap-0.5 rounded-lg border border-dashed p-1" : "grid min-w-0"}>
               {g.length > 1 && (
                 <div className="flex items-center gap-2 px-2 pt-1 text-xs text-muted-foreground">
-                  <span className="font-medium">{g[0].firm}</span>{g.length} people
+                  <span className="font-medium">{g[0].via?.name ?? g[0].firm}</span>{g.length} people
                   <Button size="xs" variant="ghost" className="ml-auto" onClick={() => act(dismiss(g.flatMap((c) => c.dismissIds)))}><X />Not interested in all</Button>
                 </div>
               )}
-              {g.map((c) => (
-                <div key={c.key} className="grid min-w-0 gap-0.5 rounded-md px-2 py-1.5 hover:bg-muted/60">
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate text-sm font-medium">{c.name}</span>
-                    {(c.company || c.firm) && <span className="truncate text-xs text-muted-foreground">{[c.company, c.firm].filter(Boolean).join(" · ")}</span>}
-                    <span className="shrink-0 text-[11px] text-muted-foreground">No reply seen</span>
-                    <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(c.newest.received)}</span>
-                    <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => act(dismiss(c.dismissIds))}><X />Not interested</Button>
-                  </div>
-                  <p className="line-clamp-1 text-xs text-muted-foreground">{c.newest.summary || c.newest.subject}</p>
-                </div>
-              ))}
+              {g.map((c) => <PitchRow key={c.key} c={c} role={roles.find((r) => r.id === c.board?.roleId)} onOpenRole={onOpenRole} onDismiss={() => act(dismiss(c.dismissIds))} />)}
             </div>
           ))}
         </CardContent>
@@ -108,6 +97,23 @@ export function Inbox({ graph, state, roles, emails, onOpenRole }: { graph: Grap
           </Card>
         )}
       </div>
+    </div>
+  )
+}
+
+// A recruiter who wrote first. A pitch at a company you have a card for says so, and the stage opens the card.
+export function PitchRow({ c, role, onOpenRole, onDismiss }: { c: Conversation; role?: Role; onOpenRole: (id: string) => void; onDismiss: () => void }) {
+  return (
+    <div className="grid min-w-0 gap-0.5 rounded-md px-2 py-1.5 hover:bg-muted/60">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="truncate text-sm font-medium">{c.name}</span>
+        {(c.company || c.via) && <span className="truncate text-xs text-muted-foreground">{[c.company, viaText(c)].filter(Boolean).join(" · ")}</span>}
+        <span className="shrink-0 text-[11px] text-muted-foreground">{c.board ? "on your board" : "No reply seen"}</span>
+        <CardStage role={role} onOpen={onOpenRole} />
+        <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(c.newest.received)}</span>
+        <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={onDismiss}><X />Not interested</Button>
+      </div>
+      <p className="line-clamp-1 text-xs text-muted-foreground">{c.newest.summary || c.newest.subject}</p>
     </div>
   )
 }

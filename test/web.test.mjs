@@ -48,3 +48,103 @@ test("agenda: a card's next step and its calendar event on the same day are one 
   assert.deepEqual(on("2026-12-16").map(([id]) => id).sort(), ["event-ev-other", "step-r-lark"])
   assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
 })
+
+test("agenda: a day runs by time, untimed items after", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const event = (id, start) => ({ id, title: `Interview ${id}`, start, calendar: "Work", company: id })
+  const items = agendaItems(
+    [{ id: "r-step", company: "Step Co", stage: "screen", next: "Call", nextDate: "2026-12-14" }],
+    [],
+    [event("late", "2026-12-14T18:30:00"), event("early", "2026-12-14T09:00:00"), event("noon", "2026-12-14T12:00:00")],
+  )
+  assert.deepEqual(items.map((i) => i.id), ["event-early", "event-noon", "event-late", "step-r-step"])
+  assert.ok(items.every((i) => !("overdue" in i)))
+})
+
+const convo = (name, turn, more = {}) => ({ key: `person:${name}`, name, kind: "in-house", turn, engaged: true, dismissIds: [], newest: { id: name, subject: "Hi", summary: "Hi", received: "2026-12-09T00:00:00.000Z", from: "x@y.example", linkedin: false, type: "interview_request" }, ...more })
+const card = (id, company, stage) => ({ id, company, stage, title: `Eng at ${company}` })
+const plain = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#x27;", "'")
+
+test("board: a card shows who is waiting on it, by the graph's board, and nothing without one", async () => {
+  const { PipelineBoard } = await load("/src/components/Board.tsx")
+  const roles = [card("r-hb", "Halberd", "applied"), card("r-pk1", "Pike", "applied"), card("r-pk2", "Pike", "applied"), card("r-lead", "Larkspur", "shortlist")]
+  const graph = { ...EMPTY, conversations: [
+    convo("Pat Kim", "yours", { board: { roleId: "r-hb", cards: 1 } }),
+    convo("Pia Pike", "yours", { board: { cards: 2 } }),
+    convo("Lou Kane", "cold", { board: { roleId: "r-lead", cards: 1 } }),
+  ] }
+  const html = (g) => renderToStaticMarkup(createElement(PipelineBoard, { roles, graph: g, onOpenRole() {}, onAdd() {} }))
+  const text = plain(html(graph))
+  assert.match(text, /1 waiting · Pat Kim/)
+  assert.doesNotMatch(text, /Pia Pike|Lou Kane/, "a firm's two-card ask and a cold pitch name no card's asker")
+  assert.equal(text.match(/waiting/g).length, 1)
+  assert.match(html(graph), /bg-rose-500[^>]*><\/span><span[^>]*>1 waiting/)
+  // An empty graph, or rows from an older server with no board key, render the board with no cue.
+  for (const g of [EMPTY, { ...EMPTY, conversations: [convo("Pat Kim", "yours", { roleId: "r-hb" })] }]) assert.doesNotMatch(plain(html(g)), /waiting/)
+})
+
+test("overview and inbox: a row's stage chip follows board.roleId only", async () => {
+  const [{ Overview }, { Inbox }] = await Promise.all([load("/src/components/Overview.tsx"), load("/src/components/Inbox.tsx")])
+  const roles = [card("r-hb", "Halberd", "applied"), card("r-closed", "Tidewater", "closed")]
+  const views = [
+    (graph) => createElement(Overview, { graph, roles, emails: [], mail: null, onOpenRole() {} }),
+    (graph) => createElement(Inbox, { graph, state: "ready", roles, emails: [], onOpenRole() {} }),
+  ]
+  for (const view of views) {
+    const chips = (conversations) => [...renderToStaticMarkup(view({ ...EMPTY, conversations })).matchAll(/title="Open the ([^"]+) card"/g)].map((m) => m[1])
+    assert.deepEqual(chips([convo("Pat Kim", "yours", { roleId: "r-closed", board: { roleId: "r-hb", cards: 1 } })]), ["Halberd"], "a closed stored roleId yields to the open card")
+    assert.deepEqual(chips([convo("Cass Ford", "yours", { roleId: "r-hb" })]), [], "a stored roleId with no board shows no chip")
+    assert.deepEqual(chips([convo("Cleo Marsh", "yours", { roleId: "r-closed" })]), [], "a closed-only roleId shows no chip")
+  }
+})
+
+test("rows and pitches: via text, and a pitch on your board", async () => {
+  const [{ ConversationRow, viaText }, { PitchRow }] = await Promise.all([load("/src/components/ConversationRow.tsx"), load("/src/components/Inbox.tsx")])
+  const roles = [card("r-lead", "Larkspur", "shortlist")]
+  const pitch = (c) => renderToStaticMarkup(createElement(PitchRow, { c, role: roles.find((r) => r.id === c.board?.roleId), onOpenRole() {}, onDismiss() {} }))
+  const firm = { firm: "candidatelabs.example", via: { name: "candidatelabs", people: 2 } }
+  const row = plain(renderToStaticMarkup(createElement(ConversationRow, { c: convo("Ann One", "yours", firm), onOpenRole() {}, onError() {} })))
+  assert.match(row, /via candidatelabs · 2 people/)
+  assert.doesNotMatch(row, /candidatelabs\.example/)
+  assert.equal(viaText(convo("Sam", "yours", { via: { name: "agency", people: 1 } })), "via agency")
+  assert.equal(viaText(convo("Pat", "yours")), "")
+  const on = pitch(convo("Lou Kane", "cold", { company: "Larkspur", board: { roleId: "r-lead", cards: 1 } }))
+  assert.match(plain(on), /on your board/)
+  assert.doesNotMatch(plain(on), /No reply seen/)
+  assert.match(on, /title="Open the Larkspur card"/)
+  const two = pitch(convo("Pia Pike", "cold", { board: { cards: 2 } }))
+  assert.match(plain(two), /on your board/)
+  assert.doesNotMatch(two, /Open the/)
+  // Bad input: no board (or a closed-only company) is a plain cold pitch; no via and no company print nothing extra.
+  const cold = plain(pitch(convo("Cleo Marsh", "cold")))
+  assert.match(cold, /No reply seen/)
+  assert.doesNotMatch(cold, /via|undefined|on your board/)
+})
+
+test("search: People lists a company's named people, opening its single card or else the Inbox", async () => {
+  const { search, searchIndex } = await load("/src/lib/search.ts")
+  const status = [
+    { key: "kestrel-labs", name: "Kestrel Labs", status: "in_process", roleIds: ["r-proc"], card: "r-proc", titles: ["Staff Engineer"], agencies: [], last: "2026-12-09T00:00:00.000Z",
+      people: [{ key: "person:sam-reyes", name: "Sam Reyes", via: "agency" }, { key: "person:pat-kim", name: "Pat Kim" }] },
+    { key: "pike", name: "Pike", status: "applied", roleIds: ["r-pk1", "r-pk2"], titles: [], agencies: [], last: "2026-12-09T00:00:00.000Z", people: [{ key: "person:pia-pike", name: "Pia Pike", via: "agency" }] },
+  ]
+  const sources = { roles: [card("r-proc", "Kestrel Labs", "screen")], emails: [], suggestions: [], research: [], tags: [], agenda: [] }
+  const people = (query, ...s) => search(searchIndex({ ...sources, status: s.length ? s[0] : status }), query).find((g) => g.name === "People")?.hits
+  assert.deepEqual(people("Kestrel").map((h) => [h.title, h.detail, h.target]), [
+    ["Sam Reyes", "Kestrel Labs · via agency", { kind: "role", id: "r-proc" }], ["Pat Kim", "Kestrel Labs", { kind: "role", id: "r-proc" }]])
+  assert.deepEqual(people("pia").map((h) => h.target), [{ kind: "tab", tab: "inbox" }], "two open cards: no single card to open")
+  assert.deepEqual(people("staff engineer sam").map((h) => h.title), ["Sam Reyes"], "name, company, via and titles are all searched")
+  assert.equal(people("agency")?.length, 2)
+  // Bad input: no status, or an empty one, is no group and no throw; an empty query is nothing.
+  assert.deepEqual([people("Kestrel", undefined), people("Kestrel", []), people("zzz")], [undefined, undefined, undefined])
+  assert.deepEqual(search(searchIndex({ ...sources, status }), "  "), [])
+})
+
+test("search: a person's card opens only when it is loaded and open", async () => {
+  const { search, searchIndex } = await load("/src/lib/search.ts")
+  const row = (card) => ({ key: "k", name: "Kestrel Labs", status: "applied", roleIds: [card], card, titles: [], agencies: [], last: "2026-12-09T00:00:00.000Z", people: [{ key: "person:sam-reyes", name: "Sam Reyes" }] })
+  const target = (roles, card) => search(searchIndex({ roles, emails: [], suggestions: [], research: [], tags: [], agenda: [], status: [row(card)] }), "sam")[0].hits[0].target
+  assert.deepEqual(target([card("r-a", "Kestrel Labs", "applied")], "r-a"), { kind: "role", id: "r-a" })
+  assert.deepEqual(target([], "r-a"), { kind: "tab", tab: "inbox" }, "a card id not in the loaded roles")
+  assert.deepEqual(target([card("r-a", "Kestrel Labs", "closed")], "r-a"), { kind: "tab", tab: "inbox" }, "a closed card")
+})
