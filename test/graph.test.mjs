@@ -693,7 +693,7 @@ test("graph: via names the agency and its people", () => {
     talent("bp1", "Dana Fox", "dana@brightpath.example", "Brightpath", { roleId: "r-applied", sender_type: "agency" }),
     talent("bp2", "Eli Fox", "eli@brightpath.example", "Brightpath", { roleId: "r-applied" }),
     // One named recruiter plus an unnamed mailbox at one firm is one person.
-    talent("tm1", "Tia Moss", "tia@teamfirm.example", "Sable"), talent("tm2", "Talent Team", "team@teamfirm.example", "Sable"),
+    talent("tm1", "Tia Moss", "tia@teamfirm.example", "Sable"), talent("tm2", "Talent Team", "team@teamfirm.example", "Sable"), talent("tm3", "Jane Smith", "team-uk@teamfirm.example", "Sable"),
     // Bad input: a webmail sender typed agency, an employer's own domain typed agency, and LinkedIn-only mail.
     talent("gm", "Gus Mail", "gus@gmail.com", "Sable", { sender_type: "agency" }),
     talent("own", "Olga Own", "olga@sable.example", "Sable", { sender_type: "agency" }),
@@ -823,6 +823,7 @@ test("graph: a role mailbox is spelled out, not guessed from a prefix: peoples@ 
     lead("pe3", "Ann Roe", "hr-team@acme.example"), lead("pe4", "Bo Roe", "hrteam@acme.example"),
     lead("pe5", "Cy Roe", "careers2024@acme.example"), lead("pe6", "Di Roe", "recruiter.team@acme.example"),
     lead("pe7", "Hrishi Rao", "hrishi@acme.example"), lead("pe8", "Peter Vale", "peter@acme.example"),
+    lead("pe9", "Jane Smith", "team-uk@acme.example"), lead("pe10", "Jane Smith", "support.emea@acme.example"), lead("pe11", "Jane Smith", "jobs2@acme.example"),
   ] })
   assert.deepEqual(statusOf(g, "Vexler").people.map((p) => p.name).sort(), ["Hrishi Rao", "Jane Peoples", "Peter Vale"])
 })
@@ -833,4 +834,27 @@ test("graph: a role mailbox at a firm is keyed by its address, so it adds no per
     email("sf2", 2, "talent-acquisition@staffco.example", "Jane Smith", "Another role", "lead", "Sable", { sender_type: "agency" }),
   ] })
   assert.deepEqual([conv(g, "Sam Rowe").via, g.conversations.filter((r) => r.firm === "staffco.example").length], [{ name: "staffco", people: 1 }, 2])
+})
+
+test("graph: two role mailboxes at one firm are two conversations; handling one leaves the other's ask", () => {
+  const ask = (id, from, name) => email(id, 2, from, name, "Call about Sable?", "interview_request", "Sable")
+  const g = graphWith({ emails: [ask("rm-a", "talent@staffco.example", "Ann Lo"), ask("rm-b", "careers-uk@staffco.example", "Bo Lo")] })
+  const rows = g.conversations.filter((r) => r.name.endsWith(" Lo")).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.dismissIds]), [["Ann Lo", ["rm-a"]], ["Bo Lo", ["rm-b"]]])
+})
+
+test("graph: the displayed open ask's typing decides in-house or agency, not a newer dismissed mail about another job", () => {
+  const g = graphWith({ emails: [
+    email("ag-open", 3, "pat@staffco.example", "Pat Quinn", "Role for you", "lead", "Sable", { sender_type: "agency" }),
+    email("ag-newer", 1, "pat@staffco.example", "Pat Quinn", "Other role", "lead", "Other Co", { sender_type: "in-house", dismissed: true }),
+  ] })
+  assert.equal(conv(g, "Pat Quinn").via?.name, "staffco")
+})
+
+test("graph: explicit in-house typing on any of a contact's mail beats an untyped domain guess, in either order", () => {
+  const typed = email("lp-t", 2, "lee@workco.example", "Lee Park", "Role", "lead", "Sable", { sender_type: "in-house" })
+  const untyped = email("lp-u", 3, "lee@workco.example", "Lee Park", "Hello", "lead", "Sable")
+  for (const emails of [[typed, untyped], [untyped, typed]]) {
+    assert.equal(statusOf(graphWith({ emails }), "Sable").people.find((p) => p.name === "Lee Park").via, undefined)
+  }
 })
