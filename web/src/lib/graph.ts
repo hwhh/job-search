@@ -10,7 +10,8 @@ export type Conversation = {
 }
 export type StatusRow = { key: string; name: string; status: CompanyStatus; roleIds: string[]; titles: string[]; agencies: { name: string; firm?: string }[]; last: string }
 export type UpcomingRow = { id: string; start: string; timed: boolean; title: string; company?: string; roleId?: string; source: "calendar" | "email"; proposed?: boolean; time?: string; detail?: string }
-export type Graph = { version: 2; now: string; conversations: Conversation[]; status: StatusRow[]; upcoming: UpcomingRow[] }
+export type BookedRow = { key: string; company: string; start: string; timed: boolean; time?: string; title: string; source: "calendar" | "email"; roleId?: string }
+export type Graph = { version: 2; now: string; conversations: Conversation[]; status: StatusRow[]; upcoming: UpcomingRow[]; booked: BookedRow[] }
 
-const EMPTY: Graph = { version: 2, now: "", conversations: [], status: [], upcoming: [] }
+const EMPTY: Graph = { version: 2, now: "", conversations: [], status: [], upcoming: [], booked: [] }
 export const useGraph = () => useRemote<Graph>("/api/graph", EMPTY).value

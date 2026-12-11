@@ -1,6 +1,7 @@
 // End to end through the real calendar job on a throwaway data folder, with only the Calendar app faked.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -85,4 +86,33 @@ test("calendar events land on the right card; personal events are never stored",
   assert.notEqual(rows("events").find((e) => e.title === "Orbit Mobility onsite").start, onsite, "moved event replaced")
   assert.equal(rows("events").filter((e) => e.title === "Orbit Mobility onsite").length, 1)
   assert.deepEqual(rows("meta").find((m) => m.id === "calendar").errors, ["Team: Shared: AppleEvent timed out"])
+})
+
+test("a title naming exactly one known employer decides the card, over an attendee's mail", () => {
+  db.exec("DELETE FROM docs")
+  put("roles", "r-google", { company: "Google", stage: "applied" })
+  put("roles", "r-kestrel", { company: "Kestrel Labs", stage: "screen" })
+  // A recruiter whose mail is on the Google card, writing about Mercor; and two short or generic company names.
+  put("emails", "e1", { from: "rae@recruit.example", type: "interview_request", company: "Mercor", roleId: "r-google", received: "2026-01-01T00:00:00Z" })
+  put("roles", "r-heron", { company: "Heron", stage: "applied" })
+  put("emails", "e3", { from: "sol@other.example", type: "lead", company: "Heron", roleId: "r-heron", received: "2026-01-01T00:00:00Z" })
+  put("emails", "e2", { from: "x@ab.example", type: "lead", company: "AB", received: "2026-01-01T00:00:00Z" })
+  // The copy a run before this rule stored: same event, on the Google card.
+  const start = new Date(Math.floor(Date.now() / 864e5) * 864e5 + 15 * 3600_000 + 2 * 864e5).toISOString()
+  const title = "Interview with Mercor - Applied AI"
+  put("events", createHash("sha1").update(`${title}|${start}`).digest("hex").slice(0, 24), { title, start, calendar: "Work", roleId: "r-google", company: "Google" })
+  const status = () => JSON.parse(execFileSync(process.execPath, [new URL("../jobs/graph.mjs", import.meta.url).pathname, "--json"], { env: { ...process.env, JOB_SEARCH_DATA: dir }, stdio: "pipe" })).status.find((s) => s.name === "Google").status
+  assert.equal(status(), "in_process", "the mislinked event counts as evidence for Google")
+  run("calendar-titles.json")
+  const event = (t) => rows("events").find((e) => e.title === t)
+  assert.deepEqual([event(title).company, event(title).roleId], ["Mercor", undefined], "named employer without a card: no card")
+  assert.equal(rows("events").filter((e) => e.title === title).length, 1)
+  assert.equal(status(), "applied", "the overwritten event is no evidence for Google")
+  assert.equal(event("Interview with Kestrel Labs").roleId, "r-kestrel", "its own card, though the attendee is on another")
+  assert.equal(event("Kestrel Labs or Mercor interview").roleId, "r-heron", "two employers named: the attendee decides as before")
+  for (const t of ["Interview with the team", "Interview with AB"]) assert.deepEqual([event(t).roleId, event(t).company], [undefined, undefined], t)
+  assert.equal(event("Mercor"), undefined, "a bare company name with no attendee or interview word is private")
+  put("roles", "r-mercor", { company: "Mercor", stage: "screen" })
+  run("calendar-titles.json")
+  assert.equal(event(title).roleId, "r-mercor", "with an open card it links there")
 })
