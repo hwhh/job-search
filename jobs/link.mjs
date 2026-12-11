@@ -29,9 +29,12 @@ function threadKey(e) {
 }
 const domainOf = (e) => (LINKEDIN.test(e.from) ? "" : e.from.split("@")[1] ?? "")
 
-// The open role for this email: the only open role at the company, or the one whose title matches.
+// The open role for this email: of the open roles at the company, those named exactly ("Scale AI" over "Scale")
+// first; then the only one, or the one whose title matches.
 function findRole(e, roles) {
-  const same = roles.filter((r) => r.stage !== "closed" && sameCompany(r.company, e.company))
+  const near = roles.filter((r) => r.stage !== "closed" && sameCompany(r.company, e.company))
+  const exact = near.filter((r) => companyKey(r.company) === companyKey(e.company))
+  const same = exact.length ? exact : near
   if (same.length <= 1) return same[0] ?? null
   return same.find((r) => titleKey(r.title) === titleKey(e.role)) ?? null
 }

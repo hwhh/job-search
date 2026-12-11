@@ -794,3 +794,22 @@ test("graph: a plus-tagged role mailbox is no person, and a LinkedIn interview r
   ] })
   assert.deepEqual((statusOf(g, "Kestrel Labs").people ?? []).map((p) => p.name).sort(), ["Lia Voss", "Sam Reyes"])
 })
+
+test("graph: a role mailbox is not a person, however it is spelled, and a name that starts like one is", () => {
+  const card = { id: "r-vx", company: "Vexler", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }
+  const lead = (id, name, from) => email(id, 3, from, name, "Role for you", "lead", "Vexler", { dismissed: true })
+  const g = graphWith({ roles: [card], emails: [
+    lead("rm1", "Jane Smith", "talent-acquisition@acme.example"), lead("rm2", "Jane Smith", "peopleops+x@acme.example"),
+    lead("rm3", "Jane Smith", "hiring-team@acme.example"), lead("rm4", "Jane Smith", "talentteam@acme.example"),
+    lead("rm5", "Hrishi Rao", "hrishi@acme.example"), lead("rm6", "Peter Vale", "peter@acme.example"),
+  ] })
+  assert.deepEqual(statusOf(g, "Vexler").people.map((p) => p.name).sort(), ["Hrishi Rao", "Peter Vale"])
+})
+
+test("graph: in-house mail never gets a via, even from a domain that is not the company's name", () => {
+  const g = graphWith({ emails: [
+    email("blk", 2, "kai@squareup.example", "Kai Moore", "Role for you", "lead", "Block", { sender_type: "in-house" }),
+    email("agy", 2, "lee@staffco.example", "Lee Park", "Role for you", "lead", "Block", { sender_type: "agency" }),
+  ] })
+  assert.deepEqual([conv(g, "Kai Moore").via, conv(g, "Lee Park").via?.name], [undefined, "staffco"])
+})
