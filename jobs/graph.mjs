@@ -4,7 +4,7 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm } from "./keys.mjs"
+import { CANCEL, INVITE, SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm, topic } from "./keys.mjs"
 
 const DAY = 864e5
 const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
@@ -18,6 +18,10 @@ const HIDDEN_TYPES = new Set(["not_job", "job_alert", "interview_cancelled"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
 const TYPE_STATUS = { lead: "lead", recruiter_message: "lead", application: "applied", interview_request: "in_process", interview_booked: "in_process", assessment: "in_process", offer: "offer" }
+// Until the parse step marks reschedules itself: a move to a day, or a reschedule, new time or updated invitation.
+const RESCHEDULE = /\b(moved to (mon|tue|wed|thu|fri|sat|sun)\w*|moved to \d+|reschedul\w*|new time|updated invitation)\b/i
+// Dismissed on a Reply row, these still say the company is in play; only a dismissed pitch is a turned-down suggestion.
+const IN_PLAY = new Set(["interview_request", "interview_booked", "assessment", "offer"])
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
 // Model output can be any JSON: a field that should be text and isn't counts as absent.
@@ -104,7 +108,7 @@ function replies(emails, now) {
 function statuses(roles, emails, events) {
   const nodes = new Map(), roleNodes = [], byRole = new Map()
   const make = (key, name) => {
-    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), titles: new Set() }
+    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), live: false, titles: new Set() }
     nodes.set(key, n)
     return n
   }
@@ -114,6 +118,7 @@ function statuses(roles, emails, events) {
     const n = nodes.get(key) ?? make(key, r.company)
     if (!n.roles.length) roleNodes.push(n)
     n.roles.push(r)
+    n.live = true
     byRole.set(r.id, n)
   }
   // A name joins the one role company it matches ("Halberd Media" -> "Halberd"), never a chain of them.
@@ -137,6 +142,7 @@ function statuses(roles, emails, events) {
     const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
     const n = e.type && !HIDDEN_TYPES.has(e.type) && ((!named && card) || nodeFor(e.company) || card)
     if (!n) continue
+    if (!e.dismissed || IN_PLAY.has(e.type)) n.live = true
     if (e.type === "rejection") n.rejections.push(t)
     else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
     if (!n.roles.length && e.role) n.titles.add(e.role)
@@ -144,16 +150,22 @@ function statuses(roles, emails, events) {
     // The email's company counts as this company's name only when it is one (an agency names itself on agency mail).
     const names = [n.name, ...n.roles.map((r) => r.company), ...(sameCompany(e.company, n.name) ? [e.company] : [])]
     if (firm && !ownDomain(firm, names)) {
-      const name = personName(e) || firm.split(".")[0]
-      n.agencies.set(`${name}|${firm}`, { name, firm })
+      const person = personName(e), name = person || firm.split(".")[0]
+      // One recruiter is one agency, however the name is cased or spaced; the first spelling stays. With no person,
+      // the firm's full domain tells two agencies with the same first label apart.
+      const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
+      if (!n.agencies.has(key)) n.agencies.set(key, { name, firm })
     }
   }
   for (const ev of events) {
     const t = time(ev.start)
     const n = (ev.roleId && byRole.get(ev.roleId)) || nodeFor(ev.company)
-    if (n && !Number.isNaN(t)) n.evidence.push({ status: "in_process", t })
+    if (!n || Number.isNaN(t)) continue
+    n.live = true
+    n.evidence.push({ status: "in_process", t })
   }
-  return [...new Set(nodes.values())].map((n) => {
+  // A company with no card whose every email was dismissed is a suggestion the user turned down.
+  return [...new Set(nodes.values())].filter((n) => n.live).map((n) => {
     // Only what came after the latest rejection counts: a later pitch is a lead, not a revived offer.
     const rejected = Math.max(-Infinity, ...n.rejections)
     const after = n.evidence.filter((x) => x.t > rejected)
@@ -181,9 +193,41 @@ function upcoming(roles, emails, events, now) {
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
   const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
+  // A later dated email from the same counterparty (same company and card when both name one) replaces an earlier
+  // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
+  // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
+  const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.foldedInto && e.from && !Number.isNaN(dayTime(e.date)))
+  const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
+  // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
+  // ("Meeting scheduled for Alex <> Sam Lane"); a lone first name is too loose.
+  const names = (e, p) => {
+    const words = p.split(/\s+/)
+    return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(`${e.subject ?? ""} ${e.summary ?? ""}`)
+  }
+  const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l)) || (SERVICE.test(l.from) && names(l, personName(e)))
+  // A calendar invitation's event, without its " @ time" tail: two titles apart are two rounds, not a move.
+  // Cancellation prefix first, then invitation: "Cancelled event: Updated invitation: Phone screen @ Tue".
+  const round = (e) => {
+    const t = topic(e.subject)
+    if (!INVITE.test(t) && !CANCEL.test(t)) return ""
+    return t.replace(CANCEL, "").trim().replace(INVITE, "").split(" @ ")[0].trim()
+  }
+  const otherRound = (e, l) => !!round(e) && !!round(l) && round(e) !== round(l)
+  const superseded = new Set()
+  for (const e of live.filter((x) => !x.cancelled)) {
+    const replaced = (l) => {
+      if (!(time(l.received) > time(e.received) && sameCounterparty(e, l))) return false
+      if (companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company)) return false
+      if (l.roleId && e.roleId && l.roleId !== e.roleId) return false
+      if (otherRound(e, l)) return false
+      const booking = l.type === "interview_booked" && !l.cancelled
+      return e.type === "interview_booked" ? moved(l) || (booking && l.date === e.date) : booking
+    }
+    if (live.some(replaced)) superseded.add(e.id)
+  }
   const confirmed = (e) => Number(e.type === "interview_booked")
-  for (const e of mail.sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
-    const same = (x) => x.date === e.date && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
+  for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
+    const same = (x) => x.date === e.date && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
     if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
     shown.push(e)
     out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(typeof e.time === "string" ? { time: e.time } : {}), ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })

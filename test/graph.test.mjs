@@ -224,10 +224,139 @@ test("graph: a row's job comes from its open ask, and only that job's mail close
 
 test("graph: upcoming treats a request and a confirmation for one company that day as one", () => {
   const g = graphWith({ emails: [
-    email("k-conf", 2, "no-reply@kestrel.example", "Kestrel Labs", "Interview confirmed", "interview_booked", "Kestrel Labs", { date: "2026-12-18" }),
-    email("k-req", 1, "no-reply@kestrel.example", "Kestrel", "Pick a time", "interview_request", "Kestrel", { date: "2026-12-18" }),
+    email("k-conf", 2, "no-reply@wren.example", "Wren Labs", "Interview confirmed", "interview_booked", "Wren Labs", { date: "2026-12-18" }),
+    email("k-req", 1, "no-reply@wren.example", "Wren", "Pick a time", "interview_request", "Wren", { date: "2026-12-18" }),
   ] })
   assert.deepEqual(g.upcoming.filter((u) => u.start === "2026-12-18").map((u) => u.id), ["email-k-conf"])
+})
+
+test("graph: a rescheduled call is one upcoming row, on the new date", () => {
+  const g = graphWith({ emails: [
+    email("mv-invite", 3, "dana@brightpath.example", "Dana Fox", "Invitation: Intro call", "interview_booked", null, { date: "2026-12-14" }),
+    email("mv-confirm", 2.9, "no-reply@slotwise.example", "Dana Fox via Slotwise", "Your call is confirmed", "interview_booked", null, { date: "2026-12-14" }),
+    email("mv-tool", 2.8, "noreply@booking.example", "Slotwise", "Meeting scheduled for Alex <> Dana Fox", "interview_booked", null, { date: "2026-12-14" }),
+    email("mv-moved", 1, "dana@brightpath.example", "Dana Fox", "Call moved to Tue 15 Dec", "interview_request", null, { date: "2026-12-15" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => u.id.startsWith("email-mv-")).map((u) => [u.id, u.start, u.proposed]), [["email-mv-moved", "2026-12-15", true]])
+})
+
+test("graph: separate bookings from one counterparty stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("rd-1", 3, "no-reply@ats.example", "Pine Hiring", "Round one confirmed", "interview_booked", "Pine Co", { date: "2026-12-11" }),
+    email("rd-2", 2, "no-reply@ats.example", "Pine Hiring", "Round two confirmed", "interview_booked", "Pine Co", { date: "2026-12-14" }),
+    email("cl-1", 3, "dana@brightpath.example", "Dana Fox", "Call with Alder", "interview_booked", "Alder", { date: "2026-12-12" }),
+    email("sd-1", 2, "dana@brightpath.example", "Dana Fox", "Call with Cedar", "interview_booked", "Cedar", { date: "2026-12-17" }),
+    email("sd-2", 1.5, "dana@brightpath.example", "Dana Fox", "Call with Dune", "interview_booked", "Dune", { date: "2026-12-17" }),
+    email("cl-2", 1, "dana@brightpath.example", "Dana Fox", "Call with Birch", "interview_booked", "Birch", { date: "2026-12-15" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => /^email-(rd|cl|sd)-/.test(u.id)).map((u) => u.id).sort(), ["email-rd-1", "email-cl-1", "email-rd-2", "email-cl-2", "email-sd-1", "email-sd-2"].sort())
+})
+
+test("graph: a lone first name in a booking tool's subject does not tie it to a recruiter", () => {
+  const g = graphWith({ emails: [
+    email("fn-tool", 3, "noreply@booking.example", "Slotwise", "Meeting scheduled for Alex <> Sam", "interview_booked", null, { date: "2026-12-14" }),
+    email("fn-moved", 1, "sam@brightpath.example", "Sam", "Call moved to Tue 15 Dec", "interview_request", null, { date: "2026-12-15" }),
+    email("fn-two", 3, "noreply@booking.example", "Slotwise", "Meeting scheduled for Alex <> Sam Reed", "interview_booked", null, { date: "2026-12-16" }),
+    email("fn-moved2", 1, "sam@brightpath.example", "Sam Reed", "Call moved to Fri 18 Dec", "interview_request", null, { date: "2026-12-18" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => u.id.startsWith("email-fn-")).map((u) => u.id).sort(), ["email-fn-moved", "email-fn-moved2", "email-fn-tool"])
+})
+
+const rowsOf = (prefix, ...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).upcoming.filter((u) => u.id.startsWith(`email-${prefix}-`)).map((u) => [u.id, u.start])
+const dana = ["dana@brightpath.example", "Dana Fox"]
+
+test("graph: an undated reschedule request erases no booking", () => {
+  assert.deepEqual(rowsOf("ud", ["ud-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["ud-b", 1, ...dana, "Can we reschedule?", "interview_request", "Alder"]), [["email-ud-a", "2026-12-14"]])
+})
+
+test("graph: a replacement dated past the window still supersedes", () => {
+  assert.deepEqual(rowsOf("fw", ["fw-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["fw-b", 1, ...dana, "Call rescheduled to January", "interview_booked", "Alder", { date: "2027-01-12" }]), [])
+})
+
+test("graph: conflicting cards never supersede each other", () => {
+  assert.deepEqual(rowsOf("rc", ["rc-a", 3, ...dana, "Call booked", "interview_booked", null, { date: "2026-12-14", roleId: "r-applied" }], ["rc-b", 1, ...dana, "Call booked", "interview_booked", null, { date: "2026-12-14", roleId: "r-lead" }], ["rc-c", 2, ...dana, "Call rescheduled", "interview_booked", null, { date: "2026-12-16", roleId: "r-proc" }]).map((r) => r[0]).sort(), ["email-rc-a", "email-rc-b", "email-rc-c"])
+})
+
+test("graph: a cancelled reschedule still retires the booking it replaced", () => {
+  assert.deepEqual(rowsOf("cx", ["cx-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["cx-b", 1, ...dana, "Updated invitation: call", "interview_booked", "Alder", { date: "2026-12-15", cancelled: true }]), [])
+})
+
+test("graph: a later booking replaces an earlier proposal", () => {
+  assert.deepEqual(rowsOf("pr", ["pr-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["pr-b", 2, ...dana, "Call rescheduled to the 15th", "interview_request", "Alder", { date: "2026-12-15" }], ["pr-c", 1, ...dana, "Call confirmed", "interview_booked", "Alder", { date: "2026-12-16" }]), [["email-pr-c", "2026-12-16"]])
+})
+
+test("graph: a cancelled invitation for another round removes no booking", () => {
+  assert.deepEqual(rowsOf("rn", ["rn-a", 3, ...dana, "Invitation: Phone screen @ Mon Dec 14 2pm", "interview_booked", "Alder", { date: "2026-12-14" }], ["rn-b", 1, ...dana, "Cancelled event: Updated invitation: Technical panel @ Tue Dec 15", "interview_booked", "Alder", { date: "2026-12-15", cancelled: true }]), [["email-rn-a", "2026-12-14"]])
+})
+
+test("graph: a confirmation for one round leaves another round's proposal", () => {
+  assert.deepEqual(rowsOf("rp", ["rp-a", 3, ...dana, "Invitation: Technical panel @ Tue Dec 15", "interview_request", "Alder", { date: "2026-12-15" }], ["rp-b", 1, ...dana, "Invitation: Phone screen @ Wed Dec 16", "interview_booked", "Alder", { date: "2026-12-16" }]).map((r) => r[0]).sort(), ["email-rp-a", "email-rp-b"])
+})
+
+test("graph: a booking tool's confirmation naming an earlier proposer replaces the proposal", () => {
+  assert.deepEqual(rowsOf("sy", ["sy-a", 3, ...dana, "Call on the 14th?", "interview_request", null, { date: "2026-12-14" }], ["sy-b", 1, "noreply@booking.example", "Cal.com", "Meeting scheduled for Alex <> Dana Fox", "interview_booked", null, { date: "2026-12-16" }]), [["email-sy-b", "2026-12-16"]])
+})
+
+test("graph: a cancelled update of the same round retires the earlier booking", () => {
+  assert.deepEqual(rowsOf("sr", ["sr-a", 3, ...dana, "Invitation: Phone screen @ Mon Dec 14 2pm", "interview_booked", "Alder", { date: "2026-12-14" }], ["sr-b", 1, ...dana, "Cancelled event: Updated invitation: Phone screen @ Tue Dec 15 2pm", "interview_booked", "Alder", { date: "2026-12-15", cancelled: true }]), [])
+})
+
+test("graph: two rounds for one company on one day are two rows", () => {
+  assert.deepEqual(rowsOf("dr", ["dr-a", 3, "no-reply@alder.example", "Alder", "Invitation: Systems design @ Wed Dec 16", "interview_request", "Alder", { date: "2026-12-16" }], ["dr-b", 1, "no-reply@alder.example", "Alder", "Invitation: Coding interview @ Wed Dec 16", "interview_booked", "Alder", { date: "2026-12-16" }]).map((r) => r[0]).sort(), ["email-dr-a", "email-dr-b"])
+})
+
+test("graph: a person's mail naming an earlier sender does not replace their proposal", () => {
+  assert.deepEqual(rowsOf("pn", ["pn-a", 3, ...dana, "Call on the 14th?", "interview_request", null, { date: "2026-12-14" }], ["pn-b", 1, "riley@brightpath.example", "Riley Chen", "Intro call confirmed", "interview_booked", null, { date: "2026-12-16", summary: "Intro with Dana Fox" }]).map((r) => r[0]).sort(), ["email-pn-a", "email-pn-b"])
+})
+
+test("graph: a move to the final round is not a reschedule, nor is a changed dress code", () => {
+  assert.deepEqual(rowsOf("fr", ["fr-a", 3, ...dana, "Phone screen confirmed", "interview_booked", "Alder", { date: "2026-12-14" }], ["fr-b", 1, ...dana, "You have moved to the final round, free on the 18th?", "interview_request", "Alder", { date: "2026-12-18" }]).map((r) => r[0]).sort(), ["email-fr-a", "email-fr-b"])
+  assert.deepEqual(rowsOf("dc", ["dc-a", 3, ...dana, "Onsite booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["dc-b", 1, ...dana, "Onsite booked; dress code changed to casual", "interview_booked", "Alder", { date: "2026-12-16" }]).map((r) => r[0]).sort(), ["email-dc-a", "email-dc-b"])
+})
+
+test("graph: a dismissed booking or request keeps its company in play, a dismissed pitch does not", () => {
+  const g = graphWith({ emails: [
+    email("dp-1", 3, "lee@sedge.example", "Lee Moss", "Call booked", "interview_booked", "Sedge", { dismissed: true, date: "2026-12-14" }),
+    email("dp-2", 2, "lee@sedge.example", "Lee Moss", "Pick a time", "interview_request", "Sedge", { dismissed: true }),
+    email("dp-3", 2, "lee@reed.example", "Lee Moss", "Role at Reed", "lead", "Reed", { dismissed: true }),
+  ] })
+  assert.deepEqual([statusOf(g, "Sedge")?.status, !!statusOf(g, "Reed")], ["in_process", false])
+})
+
+test("graph: agencies with no named person stay apart by full domain", () => {
+  const g = graphWith({ emails: [
+    email("fd-1", 2, "sam@recruiting.brightpath.example", "Brightpath", "Interview with the team", "interview_request", "Fennel Works", { roleId: "r-applied" }),
+    email("fd-2", 1, "sam@recruiting.fairway.example", "Fairway", "Interview with the team", "interview_request", "Fennel Works", { roleId: "r-applied" }),
+  ] })
+  assert.deepEqual(statusOf(g, "Fennel Works").agencies.map((a) => a.firm).sort(), ["recruiting.brightpath.example", "recruiting.fairway.example"])
+})
+
+test("graph: an interview email with no sender or company supersedes nothing", () => {
+  const g = graphWith({ emails: [
+    email("nf-a", 3, "", "", "Call booked", "interview_booked", null, { date: "2026-12-14" }),
+    email("nf-b", 1, undefined, undefined, "Call booked", "interview_booked", null, { date: "2026-12-15" }),
+    email("nf-c", 2, "dana@brightpath.example", "Dana Fox", "Call booked", "interview_booked", null, { date: "2026-12-16" }),
+  ] })
+  assert.deepEqual(g.upcoming.filter((u) => u.id.startsWith("email-nf-c")).length, 1)
+})
+
+test("graph: a company with no card whose every email was dismissed is not listed", () => {
+  const g = graphWith({ emails: [
+    email("dm-1", 3, "lee@sedge.example", "Lee Moss", "Role at Sedge", "lead", "Sedge", { dismissed: true }),
+    email("dm-2", 2, "lee@sedge.example", "Lee Moss", "Role at Sedge, again", "lead", "Sedge", { dismissed: true }),
+    email("dm-3", 2, "lee@reed.example", "Lee Moss", "Role at Reed", "lead", "Reed", { dismissed: true }),
+    email("dm-4", 1, "lee@reed.example", "Lee Moss", "Reed follow-up", "lead", "Reed"),
+    email("dm-5", 1, "lee@larkspur.example", "Lee Moss", "Role at Larkspur", "lead", "Larkspur", { dismissed: true }),
+  ] })
+  assert.deepEqual([!!statusOf(g, "Sedge"), !!statusOf(g, "Reed"), !!statusOf(g, "Larkspur")], [false, true, true], "a live email or a card keeps the company")
+})
+
+test("graph: one recruiter is one agency, however the name is cased", () => {
+  const g = graphWith({ emails: [
+    email("ag-1", 2, "tamsin@brightpath.example", "Tamsin Orr", "Interview with the team", "interview_request", "Fennel Works", { roleId: "r-applied" }),
+    email("ag-2", 1, "tamsin@brightpath.example", "tamsin  orr", "Interview with the team", "interview_request", "Fennel Works", { roleId: "r-applied" }),
+  ] })
+  assert.deepEqual(statusOf(g, "Fennel Works").agencies.map((a) => a.name.toLowerCase()), ["tamsin orr"])
 })
 
 test("graph --counts: integers only, no names, never writes", () => {

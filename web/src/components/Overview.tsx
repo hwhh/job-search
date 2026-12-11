@@ -3,11 +3,12 @@ import { Check, ExternalLink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ReplyDraft } from "@/components/ReplyDraft"
 import { eventTime } from "@/lib/agenda"
 import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
 import type { CompanyStatus, Graph, ReplyRow } from "@/lib/graph"
-import { LINKEDIN_MESSAGES, mailLink } from "@/lib/mail"
-import { patchDoc, runJob, type MailMeta } from "@/lib/store"
+import { LINKEDIN_MESSAGES, fromPerson, mailLink } from "@/lib/mail"
+import { patchDoc, runJob, type Email, type MailMeta } from "@/lib/store"
 import { TONE, chip, type Tone } from "@/lib/tone"
 
 const STATUS: { key: CompanyStatus; label: string; tone: Tone }[] = [
@@ -21,11 +22,11 @@ const ago = (iso: string) => relDays(-daysSince(Date.parse(iso)))
 const fold = "mx-2 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
 
 // The Overview tab: what waits on your reply, what's coming up, and where each company stands (jobs/graph.mjs).
-export function Overview({ graph, mail, onOpenRole }: { graph: Graph; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
+export function Overview({ graph, emails, mail, onOpenRole }: { graph: Graph; emails: Email[]; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="grid gap-4">
-        <ReplyCard graph={graph} mail={mail} />
+        <ReplyCard graph={graph} emails={emails} mail={mail} />
         <UpcomingCard graph={graph} onOpenRole={onOpenRole} />
       </div>
       <StatusCard graph={graph} onOpenRole={onOpenRole} />
@@ -33,7 +34,7 @@ export function Overview({ graph, mail, onOpenRole }: { graph: Graph; mail: Mail
   )
 }
 
-function ReplyCard({ graph, mail }: { graph: Graph; mail: MailMeta | null }) {
+function ReplyCard({ graph, emails, mail }: { graph: Graph; emails: Email[]; mail: MailMeta | null }) {
   const [error, setError] = useState("")
   const [linkedin, setLinkedin] = useState(false)
   const act = (p: Promise<unknown>) => p.catch((e) => setError(e.message))
@@ -51,6 +52,7 @@ function ReplyCard({ graph, mail }: { graph: Graph; mail: MailMeta | null }) {
         {graph.reply.length === 0 && <p className="text-sm text-muted-foreground">No one is waiting on you.</p>}
         {graph.reply.map((r) => {
           const href = mailLink(r.newest)
+          const email = emails.find((e) => e.id === r.newest.id)
           return (
             <div key={r.key} className="grid gap-0.5 rounded-lg px-2 py-2 hover:bg-muted/60">
               <div className="flex items-baseline gap-2">
@@ -63,6 +65,7 @@ function ReplyCard({ graph, mail }: { graph: Graph; mail: MailMeta | null }) {
                 {href && <Button size="xs" variant="outline" asChild><a href={href}><ExternalLink />Open in Mail</a></Button>}
                 <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => handled(r)}><Check />Handled</Button>
               </div>
+              {email && fromPerson(email) && <ReplyDraft key={email.id} email={email} />}
             </div>
           )
         })}
