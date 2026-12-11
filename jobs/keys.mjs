@@ -4,6 +4,8 @@ const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh|lp|llp|l\.
 
 // Same shape as brief.mjs's slug, after dropping a legal suffix: "Stripe, Inc." and "Stripe" -> "stripe".
 export const companyKey = (name) => (name ?? "").trim().replace(LEGAL, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+// One person by name, in any script: "Sam Reyes" -> "sam-reyes", "张 伟" -> "张-伟". "" when the name has no letters or digits.
+export const personKey = (name) => (name ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")
 export const titleKey = (t) => (t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 // "Palantir" and "Palantir Technologies" are one company: equal keys, or one is the other plus more words.
 export const sameCompany = (a, b) => {

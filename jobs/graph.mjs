@@ -4,7 +4,7 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, LINKEDIN, SERVICE, WEBMAIL, companyKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INVITE, LINKEDIN, SERVICE, WEBMAIL, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
 
 const DAY = 864e5
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response|message replied/i
@@ -60,7 +60,7 @@ const ownDomain = (domain, names) => names.some((name) => {
 // The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
 function counterparty(e) {
   const person = personName(e)
-  if (person && companyKey(person)) return { key: `person:${companyKey(person)}`, name: person }
+  if (person && personKey(person)) return { key: `person:${personKey(person)}`, name: person }
   const firm = firmOf(e)
   if (firm) return { key: `firm:${firm}`, name: e.fromName?.trim() || firm }
   if (companyKey(e.company)) return { key: `co:${companyKey(e.company)}`, name: e.company }
@@ -89,6 +89,7 @@ function conversations(emails, roles, now) {
   const closed = (a, list) => list.concat(booked.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
     && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
   const job = (a) => a.roleId || companyKey(a.company)
+  const repliedNotice = (e) => isLinkedIn(e) && /^message replied:/i.test(e.subject ?? "")
   const answered = (e) => e.replied || e.dismissed
   // Engagement and the firm come from all of a counterparty's mail, not only the 30-day window.
   const all = Map.groupBy(emails, (e) => counterparty(e).key)
@@ -98,7 +99,7 @@ function conversations(emails, roles, now) {
     // Each job's open ask-type ask if it has one, else its newest ask; then those still open, newest first.
     const isOpen = (a) => !answered(a) && !closed(a, list)
     const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()]
-      .map((group) => group.find((a) => ASK_TYPES.has(a.type) && isOpen(a)) ?? group[0])
+      .map((group) => group.find((a) => ASK_TYPES.has(a.type) && !a.foldedInto && isOpen(a)) ?? group[0])
     const open = asks.filter(isOpen).sort((a, b) => time(b.received) - time(a.received))
     if (!open.length) continue
     const e = open.find((a) => ASK_TYPES.has(a.type)) ?? open[0]
@@ -107,10 +108,11 @@ function conversations(emails, roles, now) {
     const replied = mail.filter((x) => x.replied === true)
     const repliedAt = replied.length ? Math.max(...replied.map((x) => time(x.received))) : NaN
     // "Message replied: ..." means they answered a message you sent; its own time says nothing about when you replied.
-    const engaged = replied.length > 0 || mail.some((x) => isLinkedIn(x) && /^message replied:/i.test(x.subject ?? "")) || mail.some((x) => ENGAGED_STAGES.has(stageOf.get(x.roleId)))
+    const engaged = replied.length > 0 || mail.some(repliedNotice) || mail.some((x) => ENGAGED_STAGES.has(stageOf.get(x.roleId)))
     // An open ask-type ask is yours even when it also names a colleague.
     const personal = personalNotice(e) && !open.some((a) => ASK_TYPES.has(a.type))
     const turn = personal ? "personal"
+      : repliedNotice(e) ? "yours"
       : open.some((a) => ASK_TYPES.has(a.type)) || (engaged && (Number.isNaN(repliedAt) || time(e.received) > repliedAt) && e.type !== "not_job") ? "yours" : "cold"
     const names = mail.map((x) => x.company).filter(companyKey)
     const senders = new Set(mail.map((x) => x.sender_type))
@@ -159,7 +161,7 @@ function statuses(roles, emails, events) {
     if (STAGE_STATUS[r.stage]) n.evidence.push({ status: STAGE_STATUS[r.stage], t: r.stageAt ?? r.updated ?? 0 })
   }
   for (const e of emails) {
-    if (personalNotice(e)) continue
+    if (personalNotice(e) && !ASK_TYPES.has(e.type)) continue
     const t = time(e.received)
     // The linked card wins (link.mjs puts agency mail that names only the agency there), unless the email names
     // another employer that is not the sender's own firm: a recruiter's Alpha pitch on a Beta card is Alpha's.

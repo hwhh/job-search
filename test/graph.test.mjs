@@ -466,4 +466,28 @@ test("graph: people whose names have no Latin letters are separate conversations
 test("graph: an ask-type LinkedIn email that is also a personal notice is still yours", () => {
   const g = graphWith({ emails: [email("pa-1", 1, "messages-noreply@linkedin.com", "Pia Ward via LinkedIn", "Pia Ward messaged you", "interview_request", "Coinbase", { body: "Interview? You both work at Coinbase" })] })
   assert.equal(conv(g, "Pia Ward").turn, "yours")
+  assert.equal(statusOf(g, "Coinbase")?.status, "in_process")
+})
+
+test("graph: a folded older copy of an answered ask does not resurface", () => {
+  const g = graphWith({ emails: [
+    email("fo-old", 3, "fay@orchid.example", "Fay Moss", "Interview times", "interview_request", "Orchid", { status: "done", foldedInto: "fo-new" }),
+    email("fo-new", 1, "fay@orchid.example", "Fay Moss", "Interview times", "interview_request", "Orchid", { replied: true }),
+  ] })
+  assert.equal(conv(g, "Fay Moss"), undefined)
+})
+
+test("graph: two non-Latin recruiters at one firm stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("fz-old", 20, "wei@firm.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("fz-mid", 1, "wei@firm.example", "张 伟", "Another role at Alpha", "lead", "Alpha"),
+    email("fz-new", 1, "na@firm.example", "李 娜", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name)).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["张 伟", "yours"], ["李 娜", "cold"]])
+})
+
+test("graph: a 'Message replied' notice the model typed not_job is still yours", () => {
+  const g = graphWith({ emails: [email("mr-nj", 1, "messages-noreply@linkedin.com", "Quin Ray via LinkedIn", "Message replied: hello", "not_job", null)] })
+  assert.equal(conv(g, "Quin Ray").turn, "yours")
 })
