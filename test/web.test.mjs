@@ -1,0 +1,62 @@
+// The dashboard's own modules, loaded through Vite as the build loads them (JSX, the "@" alias) and rendered on the
+// server: what a view shows for a given graph, and the Calendar tab's agenda. Needs web/node_modules (npm ci --prefix web).
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { after, before, test } from "node:test"
+
+process.env.TZ = "America/New_York"
+const root = new URL("../web/", import.meta.url).pathname
+// React is the one copy Vite's server-side modules import, so hooks work across the two.
+const require = createRequire(`${root}package.json`)
+const { createElement } = require("react")
+const { renderToStaticMarkup } = require("react-dom/server")
+let vite
+before(async () => {
+  const { createServer } = await import(`${root}node_modules/vite/dist/node/index.js`)
+  vite = await createServer({ root, configFile: `${root}vite.config.ts`, server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "error" })
+})
+after(() => vite.close())
+const load = (path) => vite.ssrLoadModule(path)
+
+const EMPTY = { version: 2, now: "", conversations: [], status: [], upcoming: [], booked: [] }
+
+test("inbox: a graph that failed to load says so, not that nothing is waiting", async () => {
+  const { Inbox } = await load("/src/components/Inbox.tsx")
+  const text = (state) => renderToStaticMarkup(createElement(Inbox, { graph: EMPTY, state, roles: [], emails: [], onOpenRole() {} })).replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'")
+  assert.match(text("error"), /Couldn't load your inbox/)
+  assert.doesNotMatch(text("error"), /No one is waiting on you|Every booked interview has a card|No cold pitches/)
+  assert.match(text("ready"), /No one is waiting on you/)
+})
+
+test("agenda: a card's next step and its calendar event on the same day are one item", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const step = (id, company, day) => ({ id, company, stage: "screen", next: `Interview with ${company}`, nextDate: day })
+  const event = (id, company, start, roleId) => ({ id, title: `Interview with ${company}`, start, calendar: "Work", company, ...(roleId ? { roleId } : {}) })
+  const items = agendaItems(
+    [step("r-mercor", "Mercor", "2026-12-14"), step("r-kite", "Kite", "2026-12-15"), step("r-lark", "Lark", "2026-12-16"), step("r-pike-a", "Pike", "2026-12-17"), step("r-pike-b", "Pike", "2026-12-17")],
+    [],
+    [
+      event("ev-mercor", "Mercor", "2026-12-14T15:00:00.000Z"), // just after "Add card": not linked yet, same company
+      event("ev-kite", "Kite", "2026-12-15T15:00:00.000Z", "r-kite"), // linked by the calendar job
+      event("ev-other", "Orbit", "2026-12-16T15:00:00.000Z"), // another company's interview that day
+      event("ev-pike", "Pike", "2026-12-17T15:00:00.000Z"), // two open cards at its company: neither is picked
+    ],
+  )
+  const on = (day) => items.filter((i) => i.day === day).map((i) => [i.id, i.roleId])
+  assert.deepEqual(on("2026-12-14"), [["event-ev-mercor", "r-mercor"]])
+  assert.deepEqual(on("2026-12-15"), [["event-ev-kite", "r-kite"]])
+  assert.deepEqual(on("2026-12-16").map(([id]) => id).sort(), ["event-ev-other", "step-r-lark"])
+  assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
+})
+
+test("agenda: a day runs by time, untimed items after", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const event = (id, start) => ({ id, title: `Interview ${id}`, start, calendar: "Work", company: id })
+  const items = agendaItems(
+    [{ id: "r-step", company: "Step Co", stage: "screen", next: "Call", nextDate: "2026-12-14" }],
+    [],
+    [event("late", "2026-12-14T18:30:00"), event("early", "2026-12-14T09:00:00"), event("noon", "2026-12-14T12:00:00")],
+  )
+  assert.deepEqual(items.map((i) => i.id), ["event-early", "event-noon", "event-late", "step-r-step"])
+  assert.ok(items.every((i) => !("overdue" in i)))
+})

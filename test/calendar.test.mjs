@@ -146,6 +146,7 @@ test("an employer's name used as a plain word in a title does not override the a
   db.exec("DELETE FROM docs")
   put("roles", "r-k", { company: "Kestrel Labs", stage: "screen" })
   put("roles", "r-g", { company: "Google", stage: "applied" })
+  put("roles", "r-zi", { company: "ZoomInfo", stage: "applied" })
   put("emails", "e1", { from: "sam@northvale.example", type: "lead", company: "Kestrel Labs", roleId: "r-k", received: "2026-01-01T00:00:00Z" })
   for (const [i, company] of ["LinkedIn", "Block", "Meta"].entries()) put("emails", `m${i}`, { from: `x${i}@job.example`, type: "lead", company, received: "2026-01-01T00:00:00Z" })
   // Agency mail with a non-text company must not stop the run.
@@ -158,4 +159,6 @@ test("an employer's name used as a plain word in a title does not override the a
   assert.deepEqual(cardAndCompany("Interview prep block"), [undefined, undefined])
   assert.deepEqual(cardAndCompany("Mock interview: Meta style system design"), [undefined, undefined])
   assert.equal(event("Interview with Google - Staff").roleId, "r-g", "a real interview title still decides")
+  assert.deepEqual(cardAndCompany("Recruiter call - LinkedIn"), ["r-k", "Kestrel Labs"], "a job source is never the employer")
+  assert.equal(event("Interview with ZoomInfo").roleId, "r-zi", "a company whose name starts with a platform's is still named")
 })
