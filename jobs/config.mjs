@@ -29,10 +29,10 @@ export const PROVIDERS = {
   },
 }
 
-// Which CLI (by file name, so a full path to it counts) and model a stored command names.
+// Which CLI (by file name in any case, so a full path to it counts) and model a stored command names.
 export const aiOf = ([cmd, ...args]) => {
   const flag = args.findIndex((a) => a === "--model" || a === "-m")
-  return { provider: basename(cmd ?? ""), model: flag >= 0 ? args[flag + 1] : "" }
+  return { provider: basename(cmd ?? "").toLowerCase(), model: flag >= 0 ? args[flag + 1] : "" }
 }
 
 // config.json keeps the "parse" command Setup wrote, but only the CLI and model are read from it: its flags always
