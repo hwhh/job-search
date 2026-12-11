@@ -79,7 +79,9 @@ Azure app registration, which personal accounts often can't create; Mail already
 
 1. Add your accounts in **System Settings > Internet Accounts** (or Mail > Settings > Accounts) and let Mail sync.
 2. Press **Check Mail** in Setup. macOS asks to let your terminal control Mail: allow it.
-3. From then on the running dashboard syncs every 15 minutes. It opens Mail if it is closed.
+3. From then on the running dashboard syncs every 15 minutes. It opens Mail if it is closed. The first sync reads
+   the last 14 days (`mail.lookbackDays`); later ones read only mail since the one before (with a day's overlap) and
+   skip the body of mail already stored, so each takes Mail seconds.
 4. Optional, once: `npm run mail:backfill` sweeps the last 365 days of every folder (Work, Deleted Items, …) and
    files past mail on your cards; past applications with no card show on the board under "From your mail". Mail
    older than 14 days is history: it never asks for a reply. Reading a year of mail takes Mail several
