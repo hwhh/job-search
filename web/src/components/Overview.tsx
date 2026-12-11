@@ -5,7 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ConversationRow } from "@/components/ConversationRow"
 import { eventTime } from "@/lib/agenda"
 import { daysUntil, relDays, shortDate } from "@/lib/dates"
-import type { CompanyStatus, Graph } from "@/lib/graph"
+import type { CompanyStatus, Graph, UpcomingRow } from "@/lib/graph"
 import { runJob, type Email, type MailMeta, type Role } from "@/lib/store"
 import { TONE, chip, type Tone } from "@/lib/tone"
 
@@ -60,24 +60,31 @@ function UpcomingCard({ graph, onOpenRole }: { graph: Graph; onOpenRole: (id: st
       </CardHeader>
       <CardContent>
         {graph.upcoming.length === 0 && <p className="text-sm text-muted-foreground">Nothing booked in the next two weeks.</p>}
-        <ol className="grid">
-          {graph.upcoming.map((u) => {
-            const day = u.timed ? new Date(u.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : shortDate(u.start)
-            return (
-              <li key={u.id}>
-                <button disabled={!u.roleId} onClick={() => u.roleId && onOpenRole(u.roleId)} className="grid w-full grid-cols-[6.5rem_1fr] gap-3 rounded-md px-2 py-2 text-left enabled:hover:bg-muted">
-                  <span className="grid text-sm font-semibold tabular-nums">{day}<span className="text-xs font-normal text-muted-foreground">{u.timed ? eventTime(u.start) : u.time ?? relDays(daysUntil(u.start))}</span></span>
-                  <span className="grid">
-                    <span className="text-sm font-medium">{u.title}</span>
-                    <span className="text-xs text-muted-foreground">{u.proposed ? "requested, " : ""}from {u.source}</span>
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ol>
+        <UpcomingList rows={graph.upcoming} onOpenRole={onOpenRole} />
       </CardContent>
     </Card>
+  )
+}
+
+// Interviews by day and time; a click opens the card (Overview and Today).
+export function UpcomingList({ rows, onOpenRole }: { rows: UpcomingRow[]; onOpenRole: (id: string) => void }) {
+  return (
+    <ol className="grid">
+      {rows.map((u) => {
+        const day = u.timed ? new Date(u.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : shortDate(u.start)
+        return (
+          <li key={u.id}>
+            <button disabled={!u.roleId} onClick={() => u.roleId && onOpenRole(u.roleId)} className="grid w-full grid-cols-[6.5rem_1fr] gap-3 rounded-md px-2 py-2 text-left enabled:hover:bg-muted">
+              <span className="grid text-sm font-semibold tabular-nums">{day}<span className="text-xs font-normal text-muted-foreground">{u.timed ? eventTime(u.start) : u.time ?? relDays(daysUntil(u.start))}</span></span>
+              <span className="grid">
+                <span className="text-sm font-medium">{u.title}</span>
+                <span className="text-xs text-muted-foreground">{u.proposed ? "requested, " : ""}from {u.source}</span>
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 

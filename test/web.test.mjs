@@ -48,3 +48,31 @@ test("agenda: a card's next step and its calendar event on the same day are one 
   assert.deepEqual(on("2026-12-16").map(([id]) => id).sort(), ["event-ev-other", "step-r-lark"])
   assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
 })
+
+test("today: replies by urgency then longest waiting; interviews split today and tomorrow; due steps include past ones", async () => {
+  const { todayList } = await load("/src/lib/today.ts")
+  const convo = (key, type, received, engaged = false) => ({ key, name: key, kind: null, turn: "yours", engaged, dismissIds: [], newest: { id: key, subject: "", summary: "", received, from: "", linkedin: false, type } })
+  const up = (id, start, timed = true) => ({ id, start, timed, title: id, source: "calendar" })
+  const graph = {
+    ...EMPTY,
+    conversations: [
+      convo("pitch-old", "recruiter_message", "2026-12-01T10:00:00Z"),
+      convo("engaged", "recruiter_message", "2026-12-09T10:00:00Z", true),
+      convo("request-new", "interview_request", "2026-12-10T10:00:00Z"),
+      convo("request-old", "interview_request", "2026-12-05T10:00:00Z"),
+      convo("offer", "offer", "2026-12-10T12:00:00Z"),
+      { ...convo("cold", "lead", "2026-12-01T10:00:00Z"), turn: "cold" },
+    ],
+    upcoming: [up("today-call", "2026-12-11T19:00:00"), up("tomorrow-call", "2026-12-12T09:00:00"), up("tomorrow-allday", "2026-12-12", false), up("later", "2026-12-15T09:00:00")],
+  }
+  const roles = [
+    { id: "r-past", company: "Past", stage: "screen", next: "Send take-home", nextDate: "2026-12-08" },
+    { id: "r-today", company: "Now", stage: "screen", next: "Call back", nextDate: "2026-12-11" },
+    { id: "r-later", company: "Later", stage: "screen", next: "Onsite", nextDate: "2026-12-14" },
+  ]
+  const t = todayList(graph, roles, [], new Date("2026-12-11T08:00:00"))
+  assert.deepEqual(t.replies.map((c) => c.key), ["offer", "request-old", "request-new", "engaged", "pitch-old"])
+  assert.deepEqual(t.interviews.map((u) => u.id), ["today-call"])
+  assert.deepEqual(t.tomorrow.map((u) => u.id), ["tomorrow-call", "tomorrow-allday"])
+  assert.deepEqual(t.due.map((i) => i.id).sort(), ["step-r-past", "step-r-today"])
+})
