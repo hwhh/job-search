@@ -39,8 +39,10 @@ export const aiOf = ([cmd, ...args]) => {
 }
 
 // config.json keeps the commands Setup wrote, but only the CLI and model are read from them: their flags always come
-// from PROVIDERS, so taking tools away reaches a config.json saved earlier. Any other command runs as written.
+// from PROVIDERS, so taking tools away reaches a config.json saved earlier. Any other command runs as written, and
+// one that is not a list is left for the job that runs it to report.
 const fromCode = (task, command = []) => {
+  if (!Array.isArray(command)) return command
   const { provider, model } = aiOf(command)
   return Object.hasOwn(PROVIDERS, provider) ? [command[0], ...PROVIDERS[provider](model)[task].slice(1)] : command
 }
