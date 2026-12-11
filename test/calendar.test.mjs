@@ -128,8 +128,13 @@ test("a title naming one employer picks among its cards by attendee; a shorter n
   put("emails", "e2", { from: "sol@other.example", type: "lead", company: "Kestrel", roleId: "r-kestrel", received: "2026-01-01T00:00:00Z" })
   // An agency's own mail: its firm is not an employer, so its attendee's event stays on the client's card.
   put("emails", "e3", { from: "sam@hays.example", type: "lead", company: "Hays", sender_type: "agency", roleId: "r-acme", received: "2026-01-01T00:00:00Z" })
+  put("roles", "r-palantir", { company: "Palantir Technologies", stage: "applied" })
+  put("emails", "e4", { from: "pat@somewhere.example", type: "lead", company: "Palantir", received: "2026-01-01T00:00:00Z" })
+  put("emails", "e5", { from: "sam@hays-recruitment.example", type: "lead", company: "Hays Recruitment", sender_type: "agency", roleId: "r-acme", received: "2026-01-01T00:00:00Z" })
   run("calendar-employers.json")
   assert.deepEqual(stored(), {
+    "Palantir interview": "r-palantir", // "Palantir" in mail, "Palantir Technologies" on the card
+    "Hays Recruitment catch-up": "r-acme", // a hyphenated agency domain is still the agency's own
     "Interview with Orbit": "r-orbit-b", // two Orbit cards: the attendee's mail picks one
     "Kestrel Labs intro": "r-labs", // "Kestrel" only inside "Kestrel Labs"
     "Kestrel / Kestrel Labs sync": "r-kestrel", // two employers named: the attendee decides as before

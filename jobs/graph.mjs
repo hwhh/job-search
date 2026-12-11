@@ -269,12 +269,12 @@ function bookings(roles, emails, events, now) {
   const words = (s) => ` ${(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `
   const reads = (ev) => INTERVIEW.test(ev.title ?? "") || (!!companyKey(ev.company) && words(ev.title).includes(words(companyKey(ev.company))))
   const mailOf = new Map(emails.map((e) => [`email-${e.id}`, e]))
-  // A booking in the mail, not a request, nor one dismissed, nor an agency's own: judged before the same-day dedupe,
+  // A booking in the mail, not a request, nor one dismissed, already past or an agency's own: judged before the same-day dedupe,
   // or a dismissed confirmation could win it and hide a valid one.
-  const bookable = (e) => e.type === "interview_booked" && !e.dismissed && !(e.sender_type === "agency" && ownDomain(domainOf(e.from), [e.company]))
-  // Mail with a stored instant is gone once it has passed and sorts by it; without one, its day stands.
+  const bookable = (e) => e.type === "interview_booked" && !e.dismissed && !(time(e.at) < now) && !(e.sender_type === "agency" && ownDomain(domainOf(e.from), [e.company]))
+  // Mail with a stored instant sorts by it; without one, its day stands.
   const instant = (u) => time(mailOf.get(u.id)?.at)
-  const rows = upcoming(roles, emails, events.filter(reads), now, 60, bookable).filter((u) => !(instant(u) < now))
+  const rows = upcoming(roles, emails, events.filter(reads), now, 60, bookable)
   const out = []
   for (const u of rows.sort((a, b) => (instant(a) || time(a.start)) - (instant(b) || time(b.start)))) {
     const key = companyKey(u.company)

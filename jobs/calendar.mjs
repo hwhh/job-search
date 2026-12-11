@@ -13,7 +13,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { promisify } from "node:util"
 import * as db from "../server/db.mjs"
-import { INTERVIEW, SERVICE, WEBMAIL, companyKey, sameCompany } from "./keys.mjs"
+import { INTERVIEW, SERVICE, WEBMAIL, companyKey, sameCompany, sameFirm } from "./keys.mjs"
 import { config } from "./llm.mjs"
 
 const { reader, pastDays, aheadDays } = config.calendar
@@ -61,7 +61,10 @@ function roleFor(event, roles, contacts, employers) {
   const attendees = event.attendees.map((a) => a.toLowerCase())
   const titled = attendees.length || INTERVIEW.test(event.title) ? namedIn(event.title, employers) : null
   if (!titled) return { role: byAttendeeOrTitle(event, attendees, roles, contacts) }
-  const own = roles.filter((r) => companyKey(r.company) === companyKey(titled))
+  // The employer's own cards; else the cards of the one company that reads as it ("Palantir" for "Palantir Technologies").
+  const exact = roles.filter((r) => companyKey(r.company) === companyKey(titled))
+  const near = roles.filter((r) => sameCompany(r.company, titled))
+  const own = exact.length || new Set(near.map((r) => companyKey(r.company))).size !== 1 ? exact : near
   const ids = new Set(own.map((r) => r.id))
   const scoped = new Map([...contacts].map(([a, rs]) => [a, rs.filter((r) => ids.has(r.id))]))
   return { role: only(own) ?? byAttendeeOrTitle(event, attendees, own, scoped), titled }
@@ -92,7 +95,7 @@ const known = (name) => {
 roles.forEach((r) => known(r.company))
 for (const e of db.all("emails").sort((a, b) => (a.received ?? "").localeCompare(b.received ?? ""))) {
   // An agency writing from its own domain is no employer: its mail is about someone else's job.
-  const agencyItself = e.sender_type === "agency" && ownDomain(domainOf(e.from ?? ""), e.company ?? "")
+  const agencyItself = e.sender_type === "agency" && sameFirm(domainOf(e.from ?? ""), e.company)
   if (e.type && e.type !== "interview_cancelled" && !NOT_JOB.has(e.type) && !agencyItself) known(e.company)
   if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from) || LINKEDIN.test(e.from)) continue
   people.set(e.from, e.company || people.get(e.from) || "")

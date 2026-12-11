@@ -576,3 +576,12 @@ test("graph: a booking earlier today has gone, and booked rows follow the stored
   const names = g.booked.map((b) => b.company).filter((c) => ["Yarrow", "Walnut", "Vale", "Quince"].includes(c))
   assert.deepEqual(names, ["Quince", "Vale", "Walnut"])
 })
+
+test("graph: a finished morning slot does not hide the same company's afternoon one", () => {
+  const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
+  const g = graphWith({ emails: [
+    email("pe-am", 1, "no-reply@peony.example", "Peony", "Interview confirmed", "interview_booked", "Peony", { date: "2026-12-09", at: at(-3) }),
+    email("pe-pm", 2, "kai@peony.example", "Kai Moss", "Second interview", "interview_booked", "Peony", { date: "2026-12-09", at: at(3) }),
+  ] })
+  assert.deepEqual(g.booked.filter((b) => b.company === "Peony").map((b) => b.time), ["15:00"])
+})
