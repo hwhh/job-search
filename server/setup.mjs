@@ -5,26 +5,12 @@ import { existsSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { promisify } from "node:util"
 import { BOARDS } from "../jobs/boards.mjs"
-import { configured, loadConfig, localConfig, localFile } from "../jobs/config.mjs"
+import { PROVIDERS, aiOf, configured, loadConfig, localConfig, localFile } from "../jobs/config.mjs"
 import { cvText } from "../jobs/match.mjs"
 import * as db from "./db.mjs"
 import { clearDemo, demoCount } from "./demo.mjs"
 
 const run = promisify(execFile)
-
-// The command lines each model CLI runs headless with the prompt on stdin. `--setting-sources project`
-// keeps your own Claude hooks out of these calls.
-const PROVIDERS = {
-  claude: (model) => {
-    const base = ["claude", "-p", "--model", model || "haiku", "--output-format", "text"]
-    const tail = ["--permission-mode", "dontAsk", "--setting-sources", "project"]
-    return { parse: [...base, ...tail], research: [...base, "--allowedTools", "WebSearch,WebFetch", ...tail] }
-  },
-  codex: (model) => {
-    const exec = ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", ...(model ? ["-m", model] : []), "-"]
-    return { parse: ["codex", ...exec], research: ["codex", "--search", ...exec] }
-  },
-}
 
 const onPath = async (cmd) => {
   try {
@@ -34,18 +20,12 @@ const onPath = async (cmd) => {
   }
 }
 
-const currentAi = (llm) => {
-  const [provider, ...args] = llm.parse
-  const flag = args.findIndex((a) => a === "--model" || a === "-m")
-  return { provider, model: flag >= 0 ? args[flag + 1] : "" }
-}
-
 export async function state() {
   const c = loadConfig()
   return {
     configured: configured(),
     profile: c.profile,
-    ai: currentAi(c.llm),
+    ai: aiOf(c.llm.parse),
     found: { claude: await onPath("claude"), codex: await onPath("codex") },
     skipMailboxes: c.mail.skipMailboxes,
     companies: c.companies,
