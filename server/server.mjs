@@ -61,6 +61,8 @@ async function api(req, res, parts) {
   }
   const body = await readJson(req)
   const before = db.get(collection, id)
+  // Create-only write: a stale "add" must not overwrite a doc that has appeared since the page loaded.
+  if (req.method === "PUT" && req.headers["if-none-match"] === "*" && before) return send(res, 412, { error: "exists" })
   if (req.method === "PUT") db.set(collection, id, body)
   else if (req.method === "PATCH") {
     if (!db.patch(collection, id, body)) return send(res, 404, { error: "not found" })

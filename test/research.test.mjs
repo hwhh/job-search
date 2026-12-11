@@ -34,9 +34,11 @@ async function boot() {
   const { JOB_SEARCH_DATA: _, ...env } = process.env
   server = spawn(process.execPath, [join(dir, "server/server.mjs")], { env: { ...env, PORT: port }, stdio: ["ignore", "pipe", "inherit"] })
   await once(server.stdout, "data")
-  const call = (method, path, body) => fetch(`http://127.0.0.1:${port}/api/${path}`, { method, headers: { "content-type": "application/json" }, body })
+  const call = (method, path, body, headers) => fetch(`http://127.0.0.1:${port}/api/${path}`, { method, headers: { "content-type": "application/json", ...headers }, body })
   return {
     write: async (method, id, role) => (await call(method, `roles/${id}`, JSON.stringify(role))).status,
+    create: async (id, role) => (await call("PUT", `roles/${id}`, JSON.stringify(role), { "if-none-match": "*" })).status,
+    get: async (id) => (await call("GET", `roles/${id}`)).json(),
     raw: async (method, id, body) => (await call(method, `roles/${id}`, body)).status,
     brief: (id) => until(`a brief for ${id}`, async () => (await call("GET", `research/${id}`)).json()),
     // The job's own log (data/research.log) says when a run ended without a brief.
@@ -74,6 +76,11 @@ test("a card that moves past Applied has its company researched once", async () 
   assert.equal(await api.write("PUT", "e", { company: "Beta", stage: "applied" }), 200)
   assert.equal(await api.write("PATCH", "e", { stage: "interviewing" }), 200) // not a stage
   assert.equal(await api.write("PATCH", "g", { stage: "loop" }), 200) // already interviewing
+
+  // A create-only write (Inbox "Add card") never overwrites: 412 when the id exists, and the card is untouched.
+  assert.equal(await api.create("n", { company: "New Co", stage: "applied" }), 200)
+  assert.equal(await api.create("n", { company: "Other", stage: "shortlist" }), 412)
+  assert.equal((await api.get("n")).company, "New Co")
 
   // A card added straight into a later stage counts too. It started last, so the runs above (if any) are done.
   assert.equal(await api.write("PUT", "f", { company: "Gamma Labs", title: "Engineer", stage: "offer" }), 200)

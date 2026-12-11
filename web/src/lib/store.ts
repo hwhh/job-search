@@ -127,17 +127,22 @@ export function useDoc<T>(collection: string, id: string) {
   return useRemote<T | null>(`/api/${collection}/${encodeURIComponent(id)}`, null).value
 }
 
-async function write(method: string, collection: string, id: string, data?: object) {
+export class Exists extends Error {}
+
+async function write(method: string, collection: string, id: string, data?: object, createOnly = false) {
   const r = await fetch(`/api/${collection}/${encodeURIComponent(id)}`, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(createOnly ? { "if-none-match": "*" } : {}) },
     body: data ? JSON.stringify(data) : undefined,
   })
+  if (r.status === 412) throw new Exists("exists")
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `Save failed (${r.status})`)
   await poll()
 }
 
 export const saveDoc = (collection: string, id: string, data: object) => write("PUT", collection, id, data)
+// Fails with Exists (the server's 412) when the doc is already there.
+export const createDoc = (collection: string, id: string, data: object) => write("PUT", collection, id, data, true)
 export const patchDoc = (collection: string, id: string, data: object) => write("PATCH", collection, id, data)
 export const deleteDoc = (collection: string, id: string) => write("DELETE", collection, id)
 

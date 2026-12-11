@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RoleDialog } from "@/components/RoleDialog"
 import { SuggestionsView } from "@/components/Views"
 import { Overview } from "@/components/Overview"
+import { Inbox } from "@/components/Inbox"
 import { CalendarView } from "@/components/Calendar"
 import { QuickSearch } from "@/components/QuickSearch"
 import { PipelineBoard } from "@/components/Board"
@@ -101,14 +102,16 @@ export default function App() {
       <Tabs value={tab} onValueChange={(t) => { setTab(t); setSeek(null) }} className="gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="inbox">Inbox</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
           <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
           <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           <TabsTrigger value="prep">Prep</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><Overview graph={graph} roles={roles} emails={emails} mail={mail} onOpenRole={setOpenId} /></TabsContent>
+        <TabsContent value="inbox"><Inbox graph={graph} roles={roles} emails={emails} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
-        <TabsContent value="pipeline"><PipelineBoard roles={roles} emails={emails} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
+        <TabsContent value="pipeline"><PipelineBoard roles={roles} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
         <TabsContent value="prep"><PrepView roles={roles} research={research} progress={progress} /></TabsContent>
       </Tabs>

@@ -4,8 +4,7 @@
 // - Links each email to its open role (email.roleId) by company key, so the Inbox acts on the right card. An
 //   email that names no company, or only the recruiter's own agency, joins the card the rest of its
 //   conversation is on (an agency recruiter's "Re: staff role" belongs to the client's card).
-// - Never creates a card: job mail from a company with no open card shows on the Pipeline board as a
-//   suggestion you add or dismiss (web/src/lib/mail.ts).
+// - Never creates a card: job mail from a company with no open card stays on the Inbox tab (jobs/graph.mjs).
 // - An application confirmation for a card you have is done once it is on that card's activity, so the
 //   Inbox only holds mail that needs you.
 // - Folds repeats in one conversation ("X is waiting for your response", "Re: …") into one Inbox item: the newest.

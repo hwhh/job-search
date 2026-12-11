@@ -391,7 +391,7 @@ test("graph: turn is yours for an open ask type, even first contact, and the row
   const g = graphWith({ emails: [email("pk-pitch", 0.5, "pat@halberd.example", "Pat Kim", "Another role", "lead", "Other Co")] })
   const pat = conv(g, "Pat Kim")
   assert.deepEqual([pat.turn, pat.newest.id, pat.newest.type], ["yours", "hb", "interview_request"], "the newer pitch about another job does not hide the request")
-  assert.deepEqual([conv(g, "Sam Reyes").turn, conv(g, "Sam Reyes").engaged, conv(g, "Sam Reyes").pitchIds.sort()], ["cold", false, ["sam1", "sam2"]])
+  assert.deepEqual([conv(g, "Sam Reyes").turn, conv(g, "Sam Reyes").engaged, conv(g, "Sam Reyes").dismissIds.sort()], ["cold", false, ["sam1", "sam2"]])
 })
 
 test("graph: an engaged person's pitch after their last reply is yours, one before it is cold", () => {
@@ -423,7 +423,7 @@ const linkedinNotice = (id, name, body) => email(id, 1, "messages-noreply@linked
 test("graph: a LinkedIn notice that you both work at a company is personal and makes no company row", () => {
   const g = graphWith({ emails: [linkedinNotice("mm", "Manjiri Moghe", "You both work at Coinbase")] })
   assert.deepEqual([conv(g, "Manjiri Moghe").turn, conv(g, "Manjiri Moghe").kind], ["personal", "personal"])
-  assert.deepEqual(conv(g, "Manjiri Moghe").pitchIds, [])
+  assert.deepEqual(conv(g, "Manjiri Moghe").dismissIds, ["mm"])
   assert.ok(!statusOf(g, "Coinbase"))
   const { put, run } = workspace()
   put("emails", "mm", { subject: "Manjiri Moghe messaged you", from: "messages-noreply@linkedin.com", fromName: "Manjiri Moghe via LinkedIn", received: ago(1), status: "new", type: "recruiter_message", company: "Coinbase", body: "You both work at Coinbase" })
@@ -584,4 +584,14 @@ test("graph: a finished morning slot does not hide the same company's afternoon 
     email("pe-pm", 2, "kai@peony.example", "Kai Moss", "Second interview", "interview_booked", "Peony", { date: "2026-12-09", at: at(3) }),
   ] })
   assert.deepEqual(g.booked.filter((b) => b.company === "Peony").map((b) => b.time), ["15:00"])
+})
+
+test("graph: dismissIds is the row's open pitches or personal notices, never a booking from the same person", () => {
+  const g = graphWith({ emails: [
+    pitchFrom("dp-pitch", 3, "Dee Park"), email("dp-book", 1, "dee@talent.example", "Dee Park", "Interview booked", "interview_booked", "Other Co"),
+    linkedinNotice("pn1", "Pia Nash", "You both work at Coinbase"), linkedinNotice("pn2", "Pia Nash", "You both work at Coinbase"),
+    email("pn-book", 1, "pia@elsewhere.example", "Pia Nash", "Interview booked", "interview_booked", "Other Co"),
+  ] })
+  assert.deepEqual(conv(g, "Dee Park").dismissIds, ["dp-pitch"])
+  assert.deepEqual(conv(g, "Pia Nash").dismissIds.sort(), ["pn1", "pn2"])
 })
