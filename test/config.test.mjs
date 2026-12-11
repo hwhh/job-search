@@ -10,12 +10,12 @@ const dir = mkdtempSync(join(tmpdir(), "job-search-config-"))
 after(() => rmSync(dir, { recursive: true, force: true }))
 
 // Proves the text-only command a job runs has no tools even when config.json still holds the command Setup wrote
-// before that change, here with a full path to the CLI, and that the CLI and model picked there are kept.
+// before that change, here with a full path to the CLI in capitals (the same file on a Mac), and that the CLI and model picked there are kept.
 test("a config.json saved before the text-only command lost its tools runs without tools", () => {
-  const saved = [join(dir, "claude"), "-p", "--model", "sonnet", "--output-format", "text", "--permission-mode", "dontAsk", "--setting-sources", "project"]
+  const saved = [join(dir, "CLAUDE"), "-p", "--model", "sonnet", "--output-format", "text", "--permission-mode", "dontAsk", "--setting-sources", "project"]
   writeFileSync(join(dir, "config.json"), JSON.stringify({ llm: { parse: saved }, companies: [{ name: "Acme", board: "greenhouse", token: "acme" }] }))
   const fake = new URL("./fixtures/fake-tags-model.mjs", import.meta.url).pathname
-  writeFileSync(join(dir, "claude"), `#!/bin/sh\nprintf '%s\\n' "$@" > "$JOB_SEARCH_DATA/argv.log"\nexec "${process.execPath}" "${fake}"\n`, { mode: 0o755 })
+  writeFileSync(join(dir, "CLAUDE"), `#!/bin/sh\nprintf '%s\\n' "$@" > "$JOB_SEARCH_DATA/argv.log"\nexec "${process.execPath}" "${fake}"\n`, { mode: 0o755 })
 
   const out = execFileSync(process.execPath, [new URL("../jobs/tags.mjs", import.meta.url).pathname], { env: { ...process.env, JOB_SEARCH_DATA: dir }, encoding: "utf8" })
   assert.match(out, /1 companies tagged/)
