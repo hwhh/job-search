@@ -6,12 +6,11 @@
 import { execFileSync } from "node:child_process"
 import * as db from "../server/db.mjs"
 import { configured } from "./config.mjs"
-import { sameCompany } from "./keys.mjs"
+import { LINKEDIN, sameCompany } from "./keys.mjs"
 import { askJson, config } from "./llm.mjs"
 import { cvText } from "./match.mjs"
 
 const ROOT = new URL("..", import.meta.url).pathname
-const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const KEPT = 5 // emails shown to the model, the one to answer included
 const BODY = 4000
 const clip = (e) => (e.body ?? "").slice(0, BODY)

@@ -52,10 +52,11 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   const { put, run } = workspace()
   seed(put)
   let g = graph(run)
-  assert.deepEqual(g.reply.map((r) => r.name), ["Pat Kim", "Acme", "Sam Reyes"], "replied, dismissed, dismissed, ATS confirmations and bookings make no row")
-  const sam = g.reply.find((r) => r.name === "Sam Reyes")
+  const plain = (g) => g.conversations.filter((r) => !r.newest.linkedin)
+  assert.deepEqual(plain(g).map((r) => r.name), ["Pat Kim", "Acme", "Sam Reyes"], "replied, dismissed, dismissed, ATS confirmations and bookings make no row")
+  const sam = g.conversations.find((r) => r.name === "Sam Reyes")
   assert.deepEqual([sam.newest.id, sam.emailIds.sort(), sam.firm], ["sam2", ["sam1", "sam2"], "agency.example"])
-  assert.deepEqual(g.checkLinkedin.map((r) => r.name), ["Priya Shah"])
+  assert.deepEqual(g.conversations.filter((r) => r.newest.linkedin).map((r) => r.name), ["Priya Shah"])
 
   const status = Object.fromEntries(g.status.map((s) => [s.name, s.status]))
   assert.deepEqual(status, { Larkspur: "lead", "Fennel Works": "applied", "Kestrel Labs": "in_process", Acme: "in_process", Halberd: "in_process", "Cobalt Health": "offer", Tidewater: "rejected", Orchid: "rejected", "Quarry, L.P.": "applied" })
@@ -71,7 +72,7 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   // A newer LinkedIn message moves Sam to "Check LinkedIn".
   put("emails", "sam4", { subject: "Sam Reyes sent you a new message", from: "messages-noreply@linkedin.com", fromName: "Sam Reyes via LinkedIn", received: ago(0.5), status: "new", type: "recruiter_message" })
   g = graph(run)
-  assert.deepEqual([g.reply.map((r) => r.name), g.checkLinkedin.map((r) => r.name)], [["Pat Kim", "Acme"], ["Sam Reyes", "Priya Shah"]])
+  assert.deepEqual([plain(g).map((r) => r.name), g.conversations.filter((r) => r.newest.linkedin).map((r) => r.name)], [["Pat Kim", "Acme"], ["Sam Reyes", "Priya Shah"]])
 })
 
 // The seed plus a few more docs, so each rule is proved on its own and fails alone when it breaks.
@@ -84,7 +85,7 @@ function graphWith({ emails = [], events = [], roles = [], now = NOW } = {}) {
   return JSON.parse(run("graph", "--json", "--now", now))
 }
 const email = (id, days, from, fromName, subject, type, company, more = {}) => ({ id, days, from, fromName, subject, type, company, ...more })
-const replyNames = (...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).reply.map((r) => r.name)
+const replyNames = (...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).conversations.filter((r) => !r.newest.linkedin).map((r) => r.name)
 const statusOf = (g, name) => g.status.find((s) => s.name === name)
 
 test("graph: an ATS no-reply interview request asks for a reply", () => {
@@ -106,7 +107,7 @@ test("graph: an invite or booking confirmation alone asks for nothing", () => {
 
 test("graph: a model field of the wrong type is ignored, and the rest still shows", () => {
   const g = graphWith({ emails: [email("bad-obj", 1, "x@odd.example", { a: 1 }, ["x"], {}, { name: "Odd Co" })] })
-  assert.ok(g.reply.some((r) => r.name === "Pat Kim") && g.status.length > 0)
+  assert.ok(g.conversations.some((r) => r.name === "Pat Kim") && g.status.length > 0)
 })
 
 test("graph: agency mail on a card advances the employer, not the agency", () => {
@@ -128,7 +129,7 @@ test("graph: a later booking on the same card closes the ask, from any sender", 
 
 test("graph: a dismissed LinkedIn row goes, and a newer message brings it back", () => {
   const priya = ["priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "recruiter_message", null, { dismissed: true }]
-  const linkedin = (...extra) => graphWith({ emails: [priya, ...extra].map((x) => email(...x)) }).checkLinkedin.map((r) => r.name)
+  const linkedin = (...extra) => graphWith({ emails: [priya, ...extra].map((x) => email(...x)) }).conversations.filter((r) => r.newest.linkedin).map((r) => r.name)
   assert.deepEqual(linkedin(), [])
   assert.deepEqual(linkedin(["priya2", 0.5, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah sent you a new message", "recruiter_message", null, {}]), ["Priya Shah"])
 })
@@ -218,7 +219,7 @@ test("graph: a row's job comes from its open ask, and only that job's mail close
     email("jc-alpha", 3, "jamie.cole@harborpeople.example", "Jamie Cole", "Alphawave is hiring", "lead", "Alphawave"),
     email("jc-book", 1, "hello@cal.com", "Cal.com", "Booking confirmed", "interview_booked", null, { roleId: "r-applied" }),
   ] })
-  const row = (name) => g.reply.find((r) => r.name === name)
+  const row = (name) => g.conversations.find((r) => r.name === name)
   assert.deepEqual([row("Casey Rowe")?.company, row("Jamie Cole")?.company, row("Jamie Cole")?.roleId], ["Alphawave", "Alphawave", undefined])
 })
 
@@ -366,7 +367,10 @@ test("graph --counts: integers only, no names, never writes", () => {
   const out = run("graph", "--counts", "--now", NOW).toString()
   assert.deepEqual(stamp(), before, "the DB is unchanged")
   const leaves = (o) => Object.values(o).flatMap((v) => (typeof v === "object" ? leaves(v) : [v]))
-  assert.ok(leaves(JSON.parse(out)).every(Number.isInteger))
+  const c = JSON.parse(out)
+  assert.ok(leaves(c).every(Number.isInteger))
+  assert.deepEqual([c.yourTurn, c.cold, c.personal], [2, 2, 0], "Pat and Acme are yours; Sam and Priya's pitches are cold")
+  assert.equal(workspace().runFails("graph", "--now", "garbage").status, 2)
   for (const name of ["Sam", "Reyes", "Kestrel", "Halberd", "Priya", "Orchid", "Larkspur", "agency"]) assert.ok(!out.includes(name), name)
 
   const empty = workspace()
@@ -378,4 +382,138 @@ test("graph: a booking from the same counterparty closes a request that names no
   const request = ["req", 3, "dana@willow.example", "Dana Okafor", "Availability for an interview", "interview_request", null]
   assert.ok(!replyNames(request, ["book", 1, "dana@willow.example", "Dana Okafor", "Interview booked", "interview_booked", "Quill Works"]).includes("Dana Okafor"))
   assert.ok(replyNames(request, ["other", 1, "lee@elsewhere.example", "Lee Moss", "Interview booked", "interview_booked", "Quill Works"]).includes("Dana Okafor"), "another counterparty's booking does not")
+})
+
+const conv = (g, name) => g.conversations.find((r) => r.name === name)
+const pitchFrom = (id, days, name, more = {}) => email(id, days, `${id}@talent.example`, name, "Role for you", "lead", "Sable", more)
+
+test("graph: turn is yours for an open ask type, even first contact, and the row's newest is that ask", () => {
+  const g = graphWith({ emails: [email("pk-pitch", 0.5, "pat@halberd.example", "Pat Kim", "Another role", "lead", "Other Co")] })
+  const pat = conv(g, "Pat Kim")
+  assert.deepEqual([pat.turn, pat.newest.id, pat.newest.type], ["yours", "hb", "interview_request"], "the newer pitch about another job does not hide the request")
+  assert.deepEqual([conv(g, "Sam Reyes").turn, conv(g, "Sam Reyes").engaged, conv(g, "Sam Reyes").pitchIds.sort()], ["cold", false, ["sam1", "sam2"]])
+})
+
+test("graph: an engaged person's pitch after their last reply is yours, one before it is cold", () => {
+  const g = graphWith({ emails: [pitchFrom("qa-old", 40, "Quinn Ames", { replied: true }), pitchFrom("qa-new", 1, "Quinn Ames", { company: "Sable Two" })] })
+  assert.deepEqual([conv(g, "Quinn Ames").turn, conv(g, "Quinn Ames").repliedAt], ["yours", new Date(Date.parse(NOW) - 40 * 864e5).toISOString()])
+  // The pitch is about Alpha, received before a replied email about Beta: an open row, but cold.
+  const h = graphWith({ emails: [
+    pitchFrom("rb-pitch", 5, "Rory Bell", { company: "Alpha" }),
+    pitchFrom("rb-replied", 2, "Rory Bell", { company: "Beta", replied: true }),
+  ] })
+  assert.deepEqual([conv(h, "Rory Bell").turn, conv(h, "Rory Bell").engaged, conv(h, "Rory Bell").newest.id], ["cold", true, "rb-pitch"])
+})
+
+test("graph: a replied flag that is not exactly true, or is another person's, is not engagement", () => {
+  const g = graphWith({ emails: [
+    pitchFrom("qa-old", 40, "Quinn Ames", { replied: "yes" }), pitchFrom("qa-new", 1, "Quinn Ames", { company: "Sable Two" }),
+    pitchFrom("lo-new", 1, "Lou Ames"), pitchFrom("sk-old", 40, "Skye Ames", { replied: true }),
+  ] })
+  assert.deepEqual([conv(g, "Quinn Ames").turn, conv(g, "Lou Ames").turn, conv(g, "Quinn Ames").repliedAt], ["cold", "cold", undefined])
+})
+
+test("graph: mail on a card in process engages a pitcher, a shortlist card does not", () => {
+  const g = graphWith({ emails: [pitchFrom("on-screen", 1, "Ona Reed", { roleId: "r-proc" }), pitchFrom("on-list", 1, "Lia Reed", { roleId: "r-lead" })] })
+  assert.deepEqual([conv(g, "Ona Reed").turn, conv(g, "Lia Reed").turn, conv(g, "Lia Reed").engaged], ["yours", "cold", false])
+})
+
+const linkedinNotice = (id, name, body) => email(id, 1, "messages-noreply@linkedin.com", `${name} via LinkedIn`, `${name} messaged you`, "recruiter_message", "Coinbase", { body })
+
+test("graph: a LinkedIn notice that you both work at a company is personal and makes no company row", () => {
+  const g = graphWith({ emails: [linkedinNotice("mm", "Manjiri Moghe", "You both work at Coinbase")] })
+  assert.deepEqual([conv(g, "Manjiri Moghe").turn, conv(g, "Manjiri Moghe").kind], ["personal", "personal"])
+  assert.deepEqual(conv(g, "Manjiri Moghe").pitchIds, [])
+  assert.ok(!statusOf(g, "Coinbase"))
+  const { put, run } = workspace()
+  put("emails", "mm", { subject: "Manjiri Moghe messaged you", from: "messages-noreply@linkedin.com", fromName: "Manjiri Moghe via LinkedIn", received: ago(1), status: "new", type: "recruiter_message", company: "Coinbase", body: "You both work at Coinbase" })
+  assert.equal(JSON.parse(run("graph", "--counts", "--now", NOW)).personal, 1)
+})
+
+test("graph: a non-string body is ignored, and only a LinkedIn sender can be personal", () => {
+  const g = graphWith({ emails: [
+    linkedinNotice("mm-num", "Num Person", 42), linkedinNotice("mm-obj", "Obj Person", { a: 1 }),
+    email("intro", 1, "ian@sable.example", "Ian Bloom", "Intro", "lead", "Sable", { body: "I'd like to introduce you both. You both work at Sable" }),
+  ] })
+  assert.deepEqual(["Num Person", "Obj Person", "Ian Bloom"].map((n) => conv(g, n).turn), ["cold", "cold", "cold"])
+  assert.ok(statusOf(g, "Sable"), "the non-LinkedIn pitch still makes its company row")
+})
+
+test("graph: a replied reschedule request hides the original request for the same job", () => {
+  const g = graphWith({ emails: [
+    email("rs-1", 5, "ada@orchid.example", "Ada Lowe", "Interview times", "interview_request", "Orchid"),
+    email("rs-2", 1, "ada@orchid.example", "Ada Lowe", "New times", "interview_request", "Orchid", { replied: true }),
+  ] })
+  assert.equal(conv(g, "Ada Lowe"), undefined)
+})
+
+test("graph: a LinkedIn 'Message replied' notice alone is engagement, so the row is yours", () => {
+  const g = graphWith({ emails: [email("mr-1", 1, "messages-noreply@linkedin.com", "Orla Finn via LinkedIn", "Message replied: Platform role at Orchid", "recruiter_message", "Orchid")] })
+  assert.equal(conv(g, "Orla Finn").turn, "yours")
+})
+
+test("graph: people whose names have no Latin letters are separate conversations", () => {
+  const g = graphWith({ emails: [
+    email("zh-old", 20, "wei@alpha.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("zh-mid", 1, "wei@alpha.example", "张 伟", "Another role at Alpha", "lead", "Alpha"),
+    email("zh-new", 1, "na@beta.example", "李 娜", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name)).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["张 伟", "yours"], ["李 娜", "cold"]], "one person's reply does not engage the other")
+  assert.notEqual(rows[0].key, rows[1].key)
+})
+
+test("graph: an ask-type LinkedIn email that is also a personal notice is still yours", () => {
+  const g = graphWith({ emails: [email("pa-1", 1, "messages-noreply@linkedin.com", "Pia Ward via LinkedIn", "Pia Ward messaged you", "interview_request", "Coinbase", { body: "Interview? You both work at Coinbase" })] })
+  assert.equal(conv(g, "Pia Ward").turn, "yours")
+  assert.equal(statusOf(g, "Coinbase")?.status, "in_process")
+})
+
+test("graph: a folded older copy of an answered ask does not resurface", () => {
+  const g = graphWith({ emails: [
+    email("fo-old", 3, "fay@orchid.example", "Fay Moss", "Interview times", "interview_request", "Orchid", { status: "done", foldedInto: "fo-new" }),
+    email("fo-new", 1, "fay@orchid.example", "Fay Moss", "Interview times", "interview_request", "Orchid", { replied: true }),
+  ] })
+  assert.equal(conv(g, "Fay Moss"), undefined)
+})
+
+test("graph: two non-Latin recruiters at one firm stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("fz-old", 20, "wei@firm.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("fz-mid", 1, "wei@firm.example", "张 伟", "Another role at Alpha", "lead", "Alpha"),
+    email("fz-new", 1, "na@firm.example", "李 娜", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name)).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["张 伟", "yours"], ["李 娜", "cold"]])
+})
+
+test("graph: a 'Message replied' notice the model typed not_job is still yours", () => {
+  const g = graphWith({ emails: [email("mr-nj", 1, "messages-noreply@linkedin.com", "Quin Ray via LinkedIn", "Message replied: hello", "not_job", null)] })
+  assert.equal(conv(g, "Quin Ray").turn, "yours")
+})
+
+test("graph: a newer personal notice does not hide an engaged person's open pitch", () => {
+  const g = graphWith({ emails: [
+    pitchFrom("pp-old", 30, "Pru Hale", { replied: true }),
+    pitchFrom("pp-pitch", 3, "Pru Hale", { company: "Sable Two" }),
+    email("pp-note", 1, "messages-noreply@linkedin.com", "Pru Hale via LinkedIn", "Pru Hale messaged you", "recruiter_message", "Coinbase", { body: "You both work at Coinbase" }),
+  ] })
+  assert.deepEqual([conv(g, "Pru Hale").turn, conv(g, "Pru Hale").newest.id], ["yours", "pp-pitch"])
+})
+
+test("graph: names with combining marks are people, and stay separate rows", () => {
+  const g = graphWith({ emails: [
+    email("cm-old", 20, "a@firm.example", "Jose\u0301 Diaz", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("cm-mid", 1, "a@firm.example", "Jose\u0301 Diaz", "Another role", "lead", "Alpha"),
+    email("cm-new", 1, "b@firm.example", "Rene\u0301 Roy", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => /Diaz|Roy/.test(r.name)).map((r) => [r.name.normalize("NFC"), r.turn]).sort()
+  assert.deepEqual(rows, [["José Diaz", "yours"], ["René Roy", "cold"]])
+})
+
+test("graph: a later rejection on the same card closes an ask from any sender, another card's does not", () => {
+  const ask = email("rj-ask", 4, "rec@brightpath.example", "Rae Cole", "Interview?", "interview_request", "Fennel Works", { roleId: "r-applied" })
+  const reject = (roleId) => email("rj-no", 1, "no-reply@greenhouse.io", "Fennel Works Recruiting", "Your application", "rejection", "Fennel Works", { roleId })
+  assert.equal(conv(graphWith({ emails: [ask, reject("r-applied")] }), "Rae Cole"), undefined)
+  assert.equal(conv(graphWith({ emails: [ask, reject("r-proc")] }), "Rae Cole")?.turn, "yours")
 })
