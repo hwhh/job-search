@@ -74,6 +74,7 @@ test("calendar events land on the right card; personal events are never stored",
   put("events", "old", { title: "Orbit Mobility recruiter call", start: new Date(Date.now() - 40 * 864e5).toISOString(), calendar: "Home", roleId: "r-orbit" })
   put("events", "far", { title: "Orbit Mobility offer call", start: new Date(Date.now() + 70 * 864e5).toISOString(), calendar: "Home", roleId: "r-orbit" })
   const onsite = rows("events").find((e) => e.title === "Orbit Mobility onsite").start
+  const seen = rows("events").find((e) => e.title === "Kestrel Labs final round").seenAt
   run("calendar-events-later.json")
   assert.deepEqual(stored(), {
     "Alex and Sam Reyes": "r-kestrel",
@@ -84,6 +85,7 @@ test("calendar events land on the right card; personal events are never stored",
     "Orbit Mobility offer call": "r-orbit", // after the window: not read, so kept
   })
   assert.notEqual(rows("events").find((e) => e.title === "Orbit Mobility onsite").start, onsite, "moved event replaced")
+  assert.ok(seen && rows("events").find((e) => e.title === "Kestrel Labs final round").seenAt === seen, "an event keeps when it was first seen")
   assert.equal(rows("events").filter((e) => e.title === "Orbit Mobility onsite").length, 1)
   assert.deepEqual(rows("meta").find((m) => m.id === "calendar").errors, ["Team: Shared: AppleEvent timed out"])
 })

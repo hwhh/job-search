@@ -118,7 +118,9 @@ for (const event of events) {
   // One meeting invited to two accounts sits in two calendars: stored once.
   const id = createHash("sha1").update(`${event.title}|${event.start}`).digest("hex").slice(0, 24)
   if (kept.has(id)) continue
-  kept.set(id, { title: event.title, start: event.start, calendar: event.calendar, ...(role ? { roleId: role.id } : {}), ...(company ? { company } : {}) })
+  // When the event first appeared in Calendar, near enough when it was booked: graph.mjs closes an ask booked after it.
+  const seenAt = db.get("events", id)?.seenAt ?? new Date(now).toISOString()
+  kept.set(id, { title: event.title, start: event.start, calendar: event.calendar, seenAt, ...(role ? { roleId: role.id } : {}), ...(company ? { company } : {}) })
   if (role) linked++
 }
 db.transaction(() => {

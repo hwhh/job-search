@@ -97,6 +97,25 @@ test("graph: a later booking from the same counterparty closes the ask", () => {
   assert.ok(!names.includes("Sam Reyes"), "Sam Reyes via Calendly is Sam, and a booking answers his pitch")
 })
 
+test("graph: a Calendar event after an ask closes it: on its card, or naming its person", () => {
+  const ask = (id, name, type, more = {}) => email(id, 3, `${id}@ashby.example`, name, "Next round?", type, "Kestrel Labs", { roleId: "r-proc", ...more })
+  const event = (id, title, start, more = {}) => ({ id, title, start, calendar: "Work", seenAt: ago(2), ...more })
+  const names = (emails, events) => graphWith({ emails, events }).conversations.filter((r) => r.turn === "yours").map((r) => r.name)
+  const later = "2026-12-16T15:00:00.000Z", earlier = ago(4), justAfter = ago(1)
+  const request = ask("kl-req", "Kai Lowe", "interview_request")
+  assert.ok(names([request], []).includes("Kai Lowe"))
+  assert.ok(!names([request], [event("e1", "Interview with Kestrel", later, { roleId: "r-proc" })]).includes("Kai Lowe"), "booked on the card")
+  assert.ok(names([request], [event("e2", "Interview with Kestrel", earlier, { roleId: "r-proc" })]).includes("Kai Lowe"), "an event before the ask answers nothing")
+  assert.ok(names([request], [event("e3", "Interview", later, { roleId: "r-lead" })]).includes("Kai Lowe"), "another card's event answers nothing")
+  assert.ok(names([request], [event("e7", "Interview with Kestrel", later, { roleId: "r-proc", seenAt: ago(5) })]).includes("Kai Lowe"), "booked before the ask: it is about something new")
+  assert.ok(names([ask("kl-test", "Kai Lowe", "assessment")], [event("e4", "Interview", later, { roleId: "r-proc" })]).includes("Kai Lowe"), "an assessment stays open")
+  // A LinkedIn reply with no card: a call with the person, after it, answered it; a first name alone does not.
+  const reply = email("nv", 3, "hit-reply@linkedin.com", "Nora Vance via LinkedIn", "Message replied: Staff role", "recruiter_message", null)
+  assert.ok(names([reply], []).includes("Nora Vance"))
+  assert.ok(!names([reply], [event("e5", "Alex Kim and Nora Vance", justAfter, { seenAt: ago(10) })]).includes("Nora Vance"), "the call took place after it")
+  assert.ok(names([reply], [event("e6", "Coffee with Nora", justAfter)]).includes("Nora Vance"))
+})
+
 test("graph: an invite or booking confirmation alone asks for nothing", () => {
   const names = replyNames(
     ["invite", 1, "jane@larkspur.example", "Jane Doe", "Invitation: Interview @ Fri Dec 11", "interview_booked", "Larkspur"],
