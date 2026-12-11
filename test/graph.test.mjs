@@ -649,6 +649,7 @@ test("graph: board follows the card: the linked open card, else the company's si
       { id: "r-pk1", company: "Pike", title: "A", stage: "applied" }, { id: "r-pk2", company: "Pike", title: "B", stage: "applied" },
       { id: "r-pk3", company: "Pike", title: "C", stage: "archived" }, { id: "r-pk4", company: "Pike", title: "D" }, { id: "r-pk5", company: "Pike", title: "E", stage: "constructor" }, { id: "r-pk6", company: "Pike", title: "F", stage: ["screen"] },
       { id: "r-kes", company: "Kestrel", title: "Eng", stage: "applied" },
+      { id: "r-nk", company: "Nimbus", title: "Eng", stage: "closed" }, { id: "r-nkl", company: "Nimbus Labs", title: "Eng", stage: "applied" },
       { id: "r-aw", company: "Alphawave", title: "Eng", stage: "applied" },
       { id: "r-sole", company: "Sole Co", title: "Eng", stage: "closed" },
     ],
@@ -660,6 +661,7 @@ test("graph: board follows the card: the linked open card, else the company's si
       ask("moved", "Mo Vane", "Alphawave", { roleId: "r-hb", from: "mo@talent.example" }),
       ask("agency", "Bea Wright", "Brightpath", { roleId: "r-applied", from: "bea@brightpath.example" }),
       ask("kes", "Kes Short", "Kestrel"), ask("kesl", "Kes Long", "Kestrel Labs"),
+      ask("nim", "Nim Short", "Nimbus"),
       ask("n42", "Nan Fourty", 42, { roleId: "r-gone" }),
       ask("nul", "Nina Null", null),
       pitchFrom("lk", 2, "Lou Kane", { company: "Larkspur" }),
@@ -675,6 +677,7 @@ test("graph: board follows the card: the linked open card, else the company's si
   assert.deepEqual(board("Pia Pike"), { cards: 2 }, "two open Pike cards; archived, no-stage and unknown-stage cards don't count")
   assert.deepEqual(board("Kes Short"), { roleId: "r-kes", cards: 1 }, "an exact company name beats a near name")
   assert.deepEqual(board("Kes Long"), { roleId: "r-proc", cards: 1 })
+  assert.equal(board("Nim Short"), undefined, "a closed Nimbus card is the company: the pitch doesn't jump to Nimbus Labs")
   assert.equal(board("Mo Vane").roleId, "r-aw", "an email naming another employer is that employer's, not the linked card's")
   assert.equal(board("Bea Wright").roleId, "r-applied", "an agency naming itself stays on the card it is linked to")
   assert.equal(board("Nan Fourty"), undefined, "company 42 counts as absent, and a stale roleId links nothing")

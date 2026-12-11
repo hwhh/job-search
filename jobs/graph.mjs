@@ -116,11 +116,12 @@ function conversations(emails, roles, events, now) {
     const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
     const employer = !named && linked ? linked.company : company
     if (!named && openCards.has(roleId)) return { roleId, cards: 1 }
-    // The employer's own name first; a near name ("Halberd LP") only when it is one company.
-    const all = [...openCards.values()], key = companyKey(employer)
-    const exact = all.filter((r) => companyKey(r.company) === key)
-    const near = all.filter((r) => sameCompany(r.company, employer))
-    const cards = key && exact.length ? exact : new Set(near.map((r) => companyKey(r.company))).size === 1 ? near : []
+    // The company is decided over every card, closed ones too: its own name first, else a near name ("Halberd LP")
+    // only when it is one company. Then its open cards.
+    const key = companyKey(employer), keys = roles.map((r) => companyKey(r.company))
+    const near = new Set(roles.filter((r) => sameCompany(r.company, employer)).map((r) => companyKey(r.company)))
+    const own = keys.includes(key) ? key : near.size === 1 ? [...near][0] : ""
+    const cards = own ? [...openCards.values()].filter((r) => companyKey(r.company) === own) : []
     return cards.length === 1 ? { roleId: cards[0].id, cards: 1 } : cards.length ? { cards: cards.length } : undefined
   }
   const out = []
