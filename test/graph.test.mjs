@@ -770,3 +770,19 @@ test("graph: via uses the one employer rule: the email's named employer beats a 
   assert.equal(conv(g, "Ian Home").via, undefined, "an in-house sender with no employer")
   assert.equal(conv(g, "Ada Gent").via?.name, "recruitco")
 })
+
+test("graph: a company's people stay once their mail is old, replied or dismissed; role mailboxes are never people", () => {
+  const g = graphWith({
+    emails: [
+      email("hb-old", 60, "ann@halberd.example", "Ann Hale", "Intro", "lead", "Halberd", { replied: true, dismissed: true }),
+      email("rm1", 2, "recruitment@agency.example", "Ria Cole", "Role", "lead", "Kestrel Labs"),
+      email("rm2", 2, "team@agency.example", "Sam via Team", "Role", "lead", "Kestrel Labs"),
+      email("rm3", 2, "hr@agency.example", "Hal Reed", "Role", "lead", "Kestrel Labs"),
+      email("rm4", 2, "no-reply@agency.example", "Nora Vale", "Role", "lead", "Kestrel Labs"), // a plain no-reply with a name
+      email("rl", 2, "no-reply@calendly.com", "Cy Dunn via Calendly", "Invitation", "interview_request", "Kestrel Labs"), // a relay carrying a person's name
+    ],
+  })
+  const names = (c) => (statusOf(g, c).people ?? []).map((p) => p.name).sort()
+  assert.deepEqual(names("Halberd"), ["Ann Hale", "Pat Kim"], "an old, replied, dismissed in-house contact stays")
+  assert.deepEqual(names("Kestrel Labs"), ["Cy Dunn", "Sam Reyes"])
+})

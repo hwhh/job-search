@@ -51,9 +51,13 @@ const firmOf = (e) => {
   return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
 }
 
-// A named person writing: not a mailbox, even one with a display name ("Sam Reyes <careers@agency.example>"), unless
-// writing through a booking tool ("Sam Reyes via Calendly").
-const namedPerson = (e) => (!SERVICE.test(e.from ?? "") || /\svia\s/i.test(e.fromName ?? "") ? personName(e) : "")
+// A named person writing: never a role mailbox (recruitment@, team@, hr@), even with a display name; a service
+// address only through a relay that carries the person's name ("Sam Reyes via Calendly").
+const ROLE_MAILBOX = /^(hello|info|support|team|jobs?|careers?|talent|recruit\w*|hr|people|hiring|mailer-daemon)$/i
+const namedPerson = (e) => {
+  const local = (e.from ?? "").split("@")[0]
+  return ROLE_MAILBOX.test(local) || (SERVICE.test(e.from ?? "") && !/\svia\s/i.test(e.fromName ?? "")) ? "" : personName(e)
+}
 
 // A firm's short name: the first label of its domain.
 const firmLabel = (domain) => domain.split(".")[0]
@@ -191,8 +195,8 @@ function conversations(emails, roles, events, now) {
   return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
 }
 
-function statuses(roles, emails, events, convs) {
-  const nodes = new Map(), roleNodes = [], byRole = new Map(), landed = new Map()
+function statuses(roles, emails, events) {
+  const nodes = new Map(), roleNodes = [], byRole = new Map()
   const make = (key, name) => {
     const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), people: new Map(), live: false, titles: new Set() }
     nodes.set(key, n)
@@ -229,7 +233,6 @@ function statuses(roles, emails, events, convs) {
     const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
     const n = e.type && !HIDDEN_TYPES.has(e.type) && ((!named && card) || nodeFor(e.company) || card)
     if (!n) continue
-    landed.set(e.id, n)
     if (!e.dismissed || IN_PLAY.has(e.type)) n.live = true
     if (e.type === "rejection") n.rejections.push(t)
     else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
@@ -243,15 +246,14 @@ function statuses(roles, emails, events, convs) {
       // the firm's full domain tells two agencies with the same first label apart.
       const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
       if (!n.agencies.has(key)) n.agencies.set(key, { name, firm })
-      const named = namedPerson(e)
-      if (named && personKey(named)) n.people.set(`person:${personKey(named)}`, { key: `person:${personKey(named)}`, name: named, via: firmLabel(firm) })
     }
-  }
-  // Current people: each row sits on the company its newest email landed on.
-  const byId = new Map(emails.map((e) => [e.id, e]))
-  for (const c of convs) {
-    const e = byId.get(c.newest.id), n = landed.get(c.newest.id)
-    if (c.turn !== "personal" && c.key.startsWith("person:") && n && namedPerson(e) && !n.people.has(c.key)) n.people.set(c.key, { key: c.key, name: c.name, ...(c.via ? { via: c.via.name } : {}) })
+    // Every named person whose mail lands here, whatever its age or state; the firm's label only from an agency's mail.
+    const who = namedPerson(e), pkey = `person:${personKey(who)}`
+    if (who && personKey(who) && !personalNotice(e)) {
+      const via = firm && !ownDomain(firm, names) ? firmLabel(firm) : undefined, had = n.people.get(pkey)
+      if (!had) n.people.set(pkey, { key: pkey, name: who, ...(via ? { via } : {}) })
+      else if (via && !had.via) had.via = via
+    }
   }
   for (const ev of events) {
     const t = time(ev.start)
@@ -366,8 +368,7 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, dated] = [roles.map(clean), events.map(clean)]
-  const convs = conversations(mail, cards, dated, now)
-  return { version: 2, now: iso(now), conversations: convs, status: statuses(cards, mail, dated, convs), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
+  return { version: 2, now: iso(now), conversations: conversations(mail, cards, dated, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)
