@@ -66,7 +66,7 @@ test("fresh mail synced through mail, parse and link lands where its type says, 
   assert.equal(emails.length, 2)
   assert.deepEqual(emails.map((e) => [e.status, e.v, e.roleId]).sort(), [["new", 2, "r-larkspur"], ["new", 2, "r-quill"]])
   const g = JSON.parse(run("graph", "--json"))
-  assert.deepEqual(g.reply.map((r) => [r.name, r.roleId]), [["Riley Cho", "r-quill"]], "an interview request asks for a reply")
+  assert.deepEqual(g.conversations.map((r) => [r.name, r.roleId]), [["Riley Cho", "r-quill"]], "an interview request asks for a reply")
   assert.deepEqual(g.upcoming.map((u) => [u.company, u.time, u.proposed ?? false]).sort(), [["Larkspur Labs", "16:00", false], ["Quill Works", "11:00", true]])
 })
 
@@ -74,9 +74,9 @@ test("a visible email the model now calls not_job leaves the reply list and the 
   const { put, run } = workspace()
   put("emails", "pitch", mail("Platform role at Harbor Works", { type: "lead", company: "Harbor Works", status: "new", fromName: "Pat Kim", from: "pat@harbor.example", received: new Date(Date.now() - 864e5).toISOString() }))
   const seen = () => JSON.parse(run("graph", "--json"))
-  assert.deepEqual([seen().reply.length, seen().status.length], [1, 1], "before: it asks for a reply and makes a company row")
+  assert.deepEqual([seen().conversations.length, seen().status.length], [1, 1], "before: it asks for a reply and makes a company row")
   run("parse")
-  assert.deepEqual([seen().reply.length, seen().status.length], [0, 0])
+  assert.deepEqual([seen().conversations.length, seen().status.length], [0, 0])
 })
 
 test("backstops: LinkedIn messages and cancellations", () => {

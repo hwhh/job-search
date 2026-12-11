@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto"
 import * as db from "../server/db.mjs"
 import { keep } from "./fit.mjs"
-import { CANCEL, cancelTitle, eventTitle, sameParty, topic } from "./keys.mjs"
+import { CANCEL, LINKEDIN, cancelTitle, eventTitle, sameParty, topic } from "./keys.mjs"
 import { askJson, config, modelName } from "./llm.mjs"
 
 const TYPES = ["lead", "application", "interview_request", "interview_booked", "interview_cancelled", "assessment", "rejection", "offer", "recruiter_message", "not_job"]
@@ -53,7 +53,6 @@ const opportunities = (list) => (Array.isArray(list) ? list : []).filter((o) => 
   .map((o) => ({ company: clamp(o.company, 120), client_hint: clamp(o.client_hint, 160) ?? "", role: clamp(o.role, 160) ?? "" }))
 
 // Deterministic backstops, run after the model.
-const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response/i
 // A "Canceled:" subject is an interview cancellation only when it names an interview we hold, or says so; a
 // cancelled team lunch from a work address stays not_job.

@@ -44,3 +44,6 @@ export const sameFirm = (domain, company) => {
   const c = squash(companyKey(company))
   return !!c && (domain ?? "").split(".").slice(0, -1).map(squash).some((label) => label.length >= 3 && (label.startsWith(c) || c.startsWith(label)))
 }
+// A LinkedIn address, and a LinkedIn notice that names a colleague ("You both work at X"): about someone you know, not a job pitch.
+export const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
+export const personalNotice = (e) => LINKEDIN.test(e.from ?? "") && typeof e.body === "string" && /\byou\s+both\s+work\s+at\s+\S/i.test(e.body)

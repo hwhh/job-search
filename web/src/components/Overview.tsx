@@ -6,7 +6,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ReplyDraft } from "@/components/ReplyDraft"
 import { eventTime } from "@/lib/agenda"
 import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
-import type { CompanyStatus, Graph, ReplyRow } from "@/lib/graph"
+import type { CompanyStatus, Conversation, Graph } from "@/lib/graph"
 import { LINKEDIN_MESSAGES, fromPerson, mailLink } from "@/lib/mail"
 import { stageLabel } from "@/lib/model"
 import { patchDoc, runJob, type Email, type MailMeta, type Role } from "@/lib/store"
@@ -20,7 +20,6 @@ const STATUS: { key: CompanyStatus; label: string; tone: Tone }[] = [
   { key: "rejected", label: "Rejected", tone: "rose" },
 ]
 const ago = (iso: string) => relDays(-daysSince(Date.parse(iso)))
-const fold = "mx-2 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
 
 // The Overview tab: what waits on your reply, what's coming up, and where each company stands (jobs/graph.mjs).
 export function Overview({ graph, roles, emails, mail, onOpenRole }: { graph: Graph; roles: Role[]; emails: Email[]; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
@@ -43,22 +42,22 @@ function CardStage({ role, onOpen }: { role?: Role; onOpen: (id: string) => void
 
 function ReplyCard({ graph, roles, emails, mail, onOpenRole }: { graph: Graph; roles: Role[]; emails: Email[]; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
   const [error, setError] = useState("")
-  const [linkedin, setLinkedin] = useState(false)
   const act = (p: Promise<unknown>) => p.catch((e) => setError(e.message))
-  const cardOf = (r: ReplyRow) => roles.find((x) => x.id === r.roleId)
-  const handled = (r: ReplyRow) => act(Promise.all(r.emailIds.map((id) => patchDoc("emails", id, { dismissed: true }))))
+  const cardOf = (r: Conversation) => roles.find((x) => x.id === r.roleId)
+  const handled = (r: Conversation) => act(Promise.all(r.emailIds.map((id) => patchDoc("emails", id, { dismissed: true }))))
+  const yours = graph.conversations.filter((c) => c.turn === "yours")
   const synced = mail?.syncedAt ? `Mail synced ${new Date(mail.syncedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Mail not synced yet"
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Needs your reply <span className="tabular-nums text-muted-foreground">{graph.reply.length}</span></CardTitle>
+        <CardTitle>Needs your reply <span className="tabular-nums text-muted-foreground">{yours.length}</span></CardTitle>
         <CardDescription>{synced}</CardDescription>
         <CardAction><Button size="sm" variant="ghost" onClick={() => act(runJob("sync"))}>Sync now</Button></CardAction>
       </CardHeader>
       <CardContent className="grid gap-1">
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {graph.reply.length === 0 && <p className="text-sm text-muted-foreground">No one is waiting on you.</p>}
-        {graph.reply.map((r) => {
+        {yours.length === 0 && <p className="text-sm text-muted-foreground">No one is waiting on you.</p>}
+        {yours.map((r) => {
           const href = mailLink(r.newest)
           const email = emails.find((e) => e.id === r.newest.id)
           return (
@@ -71,29 +70,15 @@ function ReplyCard({ graph, roles, emails, mail, onOpenRole }: { graph: Graph; r
               </div>
               <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{r.newest.summary || r.newest.subject}</p>
               <div className="mt-1 flex gap-1">
-                {href && <Button size="xs" variant="outline" asChild><a href={href}><ExternalLink />Open in Mail</a></Button>}
+                {r.newest.linkedin
+                  ? <Button size="xs" variant="outline" asChild><a href={LINKEDIN_MESSAGES} target="_blank" rel="noreferrer"><ExternalLink />LinkedIn messages</a></Button>
+                  : href && <Button size="xs" variant="outline" asChild><a href={href}><ExternalLink />Open in Mail</a></Button>}
                 <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => handled(r)}><Check />Handled</Button>
               </div>
               {email && fromPerson(email) && <ReplyDraft key={email.id} email={email} />}
             </div>
           )
         })}
-        {graph.checkLinkedin.length > 0 && (
-          <section className="grid pt-2">
-            <button className={fold} aria-expanded={linkedin} onClick={() => setLinkedin((o) => !o)}>Check LinkedIn ({graph.checkLinkedin.length})</button>
-            {linkedin && graph.checkLinkedin.map((r) => (
-              <div key={r.key} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted">
-                <a href={LINKEDIN_MESSAGES} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-baseline gap-2">
-                  <span className="truncate">{r.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{r.newest.subject}</span>
-                  <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(r.newest.received)}</span>
-                </a>
-                <CardStage role={cardOf(r)} onOpen={onOpenRole} />
-                <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => handled(r)}><Check />Handled</Button>
-              </div>
-            ))}
-          </section>
-        )}
       </CardContent>
     </Card>
   )

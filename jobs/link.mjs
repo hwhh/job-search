@@ -13,9 +13,8 @@
 // - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.
 import * as db from "../server/db.mjs"
-import { CANCEL, SERVICE, cancelTitle, companyKey, eventTitle, personName, sameCompany, sameFirm, sameParty, titleKey, topic } from "./keys.mjs"
+import { CANCEL, LINKEDIN, SERVICE, cancelTitle, companyKey, eventTitle, personName, sameCompany, sameFirm, sameParty, titleKey, topic } from "./keys.mjs"
 
-const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const SKIP_TYPES = new Set(["job_alert", "not_job", "interview_cancelled"])
 // One conversation: LinkedIn's own thread id when the email links to it, else the person writing, by name, so a
 // recruiter who writes both on LinkedIn and by email is one conversation; else their address. Mail from a

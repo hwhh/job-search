@@ -4,10 +4,9 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, SERVICE, WEBMAIL, companyKey, personName, sameCompany, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INVITE, LINKEDIN, SERVICE, WEBMAIL, companyKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
 
 const DAY = 864e5
-const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response|message replied/i
 // These ask you to act, from any sender (an ATS's "book a time" too); a recruiter's pitch only from a person.
 const ASK_TYPES = new Set(["interview_request", "assessment", "offer"])
@@ -15,6 +14,8 @@ const PITCH_TYPES = new Set(["lead", "recruiter_message"])
 const INTERVIEW_TYPES = new Set(["interview_booked", "interview_request"])
 // Mail that says nothing about a process: it never makes a company row.
 const HIDDEN_TYPES = new Set(["not_job", "job_alert", "interview_cancelled"])
+// A card in process: mail linked to one is a conversation you are in. Shortlist and applied cards link cold pitches by company name alone.
+const ENGAGED_STAGES = new Set(["screen", "loop", "final", "offer"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
 const TYPE_STATUS = { lead: "lead", recruiter_message: "lead", application: "applied", interview_request: "in_process", interview_booked: "in_process", assessment: "in_process", offer: "offer" }
@@ -25,7 +26,7 @@ const IN_PLAY = new Set(["interview_request", "interview_booked", "assessment", 
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
 // Model output can be any JSON: a field that should be text and isn't counts as absent.
-const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "at", "title", "calendar"]
+const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "at", "title", "calendar", "body"]
 const clean = (doc) => Object.fromEntries(Object.entries(doc).filter(([k, v]) => !TEXT.includes(k) || typeof v === "string"))
 const time = (s) => (typeof s === "string" ? Date.parse(s) : NaN)
 const iso = (t) => new Date(t).toISOString()
@@ -66,11 +67,11 @@ function counterparty(e) {
   return { key: `mail:${e.from}`, name: e.fromName?.trim() || e.from }
 }
 
-function replies(emails, now) {
+function conversations(emails, roles, now) {
   const linkedinMessage = (e) => isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")
   // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
   const pitch = (e) => PITCH_TYPES.has(e.type) && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
-  const ask = (e) => linkedinMessage(e) || ASK_TYPES.has(e.type) || pitch(e)
+  const ask = (e) => personalNotice(e) || linkedinMessage(e) || ASK_TYPES.has(e.type) || pitch(e)
   // A booking, confirmation or rejection is never an ask, but it is grouped so it closes an earlier ask from the same counterparty.
   const grouped = emails.filter((e) => {
     const t = time(e.received)
@@ -89,20 +90,39 @@ function replies(emails, now) {
     && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
   const job = (a) => a.roleId || companyKey(a.company)
   const answered = (e) => e.replied || e.dismissed
-  const reply = [], checkLinkedin = []
+  // Engagement and the firm come from all of a counterparty's mail, not only the 30-day window.
+  const all = Map.groupBy(emails, (e) => counterparty(e).key)
+  const stageOf = new Map(roles.map((r) => [r.id, r.stage]))
+  const out = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
-    // The newest ask about each job, then the newest of those still open.
+    // The newest ask about each job, then those still open, newest first.
     const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()].map(([a]) => a)
-    const e = asks.filter((a) => !answered(a) && !closed(a, list)).sort((a, b) => time(b.received) - time(a.received))[0]
-    if (!e) continue
-    const firm = list.map(firmOf).find(Boolean), { company, roleId } = e
-    const linkedin = isLinkedIn(e)
-    const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin }
-    const row = { key, name: counterparty(e).name, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), emailIds: list.map((x) => x.id), newest }
-    ;(linkedin ? checkLinkedin : reply).push(row)
+    const open = asks.filter((a) => !answered(a) && !closed(a, list)).sort((a, b) => time(b.received) - time(a.received))
+    if (!open.length) continue
+    const e = open.find((a) => ASK_TYPES.has(a.type)) ?? open[0]
+    const mail = all.get(key), { company, roleId } = e
+    const firm = mail.map(firmOf).find(Boolean)
+    const replied = mail.filter((x) => x.replied === true)
+    const repliedAt = replied.length ? Math.max(...replied.map((x) => time(x.received))) : NaN
+    const engaged = replied.length > 0 || mail.some((x) => ENGAGED_STAGES.has(stageOf.get(x.roleId)))
+    const personal = personalNotice(e)
+    const turn = personal ? "personal"
+      : open.some((a) => ASK_TYPES.has(a.type)) || (engaged && (Number.isNaN(repliedAt) || time(e.received) > repliedAt) && e.type !== "not_job") ? "yours" : "cold"
+    const names = mail.map((x) => x.company).filter(companyKey)
+    const senders = new Set(mail.map((x) => x.sender_type))
+    const kind = personal ? "personal"
+      : senders.has("agency") ? "agency"
+      : senders.has("in-house") ? "in-house"
+      : firm && !ownDomain(firm, names) ? "agency"
+      : mail.some((x) => companyKey(x.company) && ownDomain(domainOf(x.from), [x.company])) ? "in-house" : null
+    const pitchIds = list.filter((x) => pitch(x) && !x.roleId && !answered(x) && !closed(x, list)).map((x) => x.id)
+    const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin: isLinkedIn(e), type: e.type ?? "" }
+    out.push({
+      key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), turn, engaged,
+      ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), emailIds: list.map((x) => x.id), pitchIds, newest,
+    })
   }
-  const byNewest = (a, b) => b.newest.received.localeCompare(a.newest.received)
-  return { reply: reply.sort(byNewest), checkLinkedin: checkLinkedin.sort(byNewest) }
+  return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
 }
 
 function statuses(roles, emails, events) {
@@ -135,6 +155,7 @@ function statuses(roles, emails, events) {
     if (STAGE_STATUS[r.stage]) n.evidence.push({ status: STAGE_STATUS[r.stage], t: r.stageAt ?? r.updated ?? 0 })
   }
   for (const e of emails) {
+    if (personalNotice(e)) continue
     const t = time(e.received)
     // The linked card wins (link.mjs puts agency mail that names only the agency there), unless the email names
     // another employer that is not the sender's own firm: a recruiter's Alpha pitch on a Beta card is Alpha's.
@@ -248,14 +269,15 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, booked] = [roles.map(clean), events.map(clean)]
-  return { version: 1, now: iso(now), ...replies(mail, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
+  return { version: 2, now: iso(now), conversations: conversations(mail, cards, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)
 
 // Numbers only, safe to paste anywhere.
+const turns = (g, turn) => g.conversations.filter((c) => c.turn === turn).length
 export const counts = (g) => ({
-  reply: g.reply.length, checkLinkedin: g.checkLinkedin.length, upcoming14: g.upcoming.length, companies: g.status.length,
+  yourTurn: turns(g, "yours"), cold: turns(g, "cold"), personal: turns(g, "personal"), upcoming14: g.upcoming.length, companies: g.status.length,
   status: Object.fromEntries(ORDER.map((s) => [s, g.status.filter((x) => x.status === s).length])),
 })
 
