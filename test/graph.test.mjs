@@ -127,13 +127,6 @@ test("graph: a later booking on the same card closes the ask, from any sender", 
   assert.ok(!names.includes("Pat Kim"), names.join(", "))
 })
 
-test("graph: a Calendar event on the card after an interview request closes it; an earlier one does not", () => {
-  const ask = email("hb", 2, "no-reply@ashbyhq.com", "Halberd", "Book your interview", "interview_request", "Halberd LP", { roleId: "r-hb" })
-  const names = (start) => graphWith({ emails: [ask], events: [{ id: "ev-hb", title: "Interview with Halberd", start, calendar: "Work", roleId: "r-hb", company: "Halberd LP" }] }).conversations.map((r) => r.name)
-  assert.ok(!names("2026-12-15T15:00:00.000Z").includes("Halberd LP"))
-  assert.ok(names(ago(5)).includes("Halberd LP"))
-})
-
 test("graph: a dismissed LinkedIn row goes, and a newer message brings it back", () => {
   const priya = ["priya", 1, "messages-noreply@linkedin.com", "Priya Shah via LinkedIn", "Priya Shah messaged you", "recruiter_message", null, { dismissed: true }]
   const linkedin = (...extra) => graphWith({ emails: [priya, ...extra].map((x) => email(...x)) }).conversations.filter((r) => r.newest.linkedin).map((r) => r.name)

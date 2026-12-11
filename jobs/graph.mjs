@@ -67,7 +67,7 @@ function counterparty(e) {
   return { key: `mail:${e.from}`, name: e.fromName?.trim() || e.from }
 }
 
-function conversations(emails, roles, events, now) {
+function conversations(emails, roles, now) {
   const linkedinMessage = (e) => isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")
   // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
   const pitch = (e) => PITCH_TYPES.has(e.type) && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
@@ -81,14 +81,12 @@ function conversations(emails, roles, events, now) {
   // A later booking or rejection closes an ask about the same job: its card, or its company when either has no card.
   // A booking answers only an interview request or a pitch, from any sender when it is on the ask's card (a generic
   // Cal.com address), or from the same counterparty when it names no job ("Sam Reyes via Calendly"). A cancelled
-  // booking answers nothing. A Calendar event on the same job after an interview request answers it too (an Ashby
-  // booking often arrives only as an invite).
+  // booking answers nothing.
   const bookable = (a) => a.type === "interview_request" || PITCH_TYPES.has(a.type)
   const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
   const noJob = (x) => !x.roleId && !companyKey(x.company)
   const closed = (a, list) => list.concat(grouped.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
     && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
-    || (a.type === "interview_request" && events.some((ev) => time(ev.start) > time(a.received) && sameJob(ev, a)))
   const job = (a) => a.roleId || companyKey(a.company)
   const repliedNotice = (e) => isLinkedIn(e) && /^message replied:/i.test(e.subject ?? "")
   const answered = (e) => e.replied || e.dismissed
@@ -303,7 +301,7 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, dated] = [roles.map(clean), events.map(clean)]
-  return { version: 2, now: iso(now), conversations: conversations(mail, cards, dated, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
+  return { version: 2, now: iso(now), conversations: conversations(mail, cards, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)
