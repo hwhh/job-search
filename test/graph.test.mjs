@@ -836,11 +836,12 @@ test("graph: a role mailbox at a firm is keyed by its address, so it adds no per
   assert.deepEqual([conv(g, "Sam Rowe").via, g.conversations.filter((r) => r.firm === "staffco.example").length], [{ name: "staffco", people: 1 }, 2])
 })
 
-test("graph: two role mailboxes at one firm are two conversations; handling one leaves the other's ask", () => {
-  const ask = (id, from, name) => email(id, 2, from, name, "Call about Sable?", "interview_request", "Sable")
-  const g = graphWith({ emails: [ask("rm-a", "talent@staffco.example", "Ann Lo"), ask("rm-b", "careers-uk@staffco.example", "Bo Lo")] })
-  const rows = g.conversations.filter((r) => r.name.endsWith(" Lo")).sort((x, y) => x.name.localeCompare(y.name))
-  assert.deepEqual(rows.map((r) => [r.name, r.dismissIds]), [["Ann Lo", ["rm-a"]], ["Bo Lo", ["rm-b"]]])
+test("graph: a booking from one role mailbox at a firm closes a request from another", () => {
+  const g = graphWith({ emails: [
+    email("rq", 3, "talent@acme.example", "Ann Lo", "Call about Sable?", "interview_request", "Sable"),
+    email("bk", 1, "interviews@acme.example", "Sable Interviews", "Interview booked", "interview_booked", "Sable", { date: "2026-12-16" }),
+  ] })
+  assert.deepEqual(g.conversations.filter((r) => r.name === "Ann Lo"), [])
 })
 
 test("graph: the displayed open ask's typing decides in-house or agency, not a newer dismissed mail about another job", () => {

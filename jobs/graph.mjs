@@ -77,9 +77,7 @@ const mentions = (text, person) => {
 
 // The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
 function counterparty(e) {
-  // A role mailbox is its own counterparty, keyed by address: two at one firm are two conversations.
-  if (isRoleMailbox(e)) return { key: `mail:${e.from.toLowerCase().replace(/\+[^@]*/, "")}`, name: e.fromName?.trim() || e.from }
-  const person = personName(e)
+  const person = isRoleMailbox(e) ? "" : personName(e)
   if (person && personKey(person)) return { key: `person:${personKey(person)}`, name: person }
   const firm = firmOf(e)
   if (firm) return { key: `firm:${firm}`, name: e.fromName?.trim() || firm }
