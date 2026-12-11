@@ -18,9 +18,6 @@ async function dismiss(ids: string[]) {
   if (failed) throw new Error(`${failed} of ${ids.length} emails couldn't be dismissed`)
 }
 
-// The pitches a "Not interested" dismisses: the row's open pitch emails, else its mail not on a card.
-const pitchesOf = (c: Conversation, emails: Email[]) => c.pitchIds.length ? c.pitchIds : c.emailIds.filter((id) => !emails.find((e) => e.id === id)?.roleId)
-
 // The Inbox tab: everything in your job mail that wants something from you, from the graph (jobs/graph.mjs):
 // replies you owe, interviews booked with no card, cold pitches, and personal notices.
 export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; roles: Role[]; emails: Email[]; onOpenRole: (id: string) => void }) {
@@ -68,7 +65,7 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
               {g.length > 1 && (
                 <div className="flex items-center gap-2 px-2 pt-1 text-xs text-muted-foreground">
                   <span className="font-medium">{g[0].firm}</span>{g.length} people
-                  <Button size="xs" variant="ghost" className="ml-auto" onClick={() => act(dismiss(g.flatMap((c) => pitchesOf(c, emails))))}><X />Not interested in all</Button>
+                  <Button size="xs" variant="ghost" className="ml-auto" onClick={() => act(dismiss(g.flatMap((c) => c.dismissIds)))}><X />Not interested in all</Button>
                 </div>
               )}
               {g.map((c) => (
@@ -78,7 +75,7 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
                     {(c.company || c.firm) && <span className="truncate text-xs text-muted-foreground">{[c.company, c.firm].filter(Boolean).join(" · ")}</span>}
                     <span className="shrink-0 text-[11px] text-muted-foreground">No reply seen</span>
                     <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(c.newest.received)}</span>
-                    <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => act(dismiss(pitchesOf(c, emails)))}><X />Not interested</Button>
+                    <Button size="xs" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => act(dismiss(c.dismissIds))}><X />Not interested</Button>
                   </div>
                   <p className="line-clamp-1 text-xs text-muted-foreground">{c.newest.summary || c.newest.subject}</p>
                 </div>
@@ -98,7 +95,7 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
                 <div key={c.key} className="flex items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
                   <span className="shrink-0 text-sm font-medium">{c.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{c.newest.summary || c.newest.subject}</span>
-                  <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-muted-foreground" onClick={() => act(dismiss(c.emailIds))}>Handled</Button>
+                  <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-muted-foreground" onClick={() => act(dismiss(c.dismissIds))}>Handled</Button>
                 </div>
               ))}
             </CardContent>
@@ -118,7 +115,8 @@ function BookedItem({ b, roles }: { b: BookedRow; roles: Role[] }) {
   const day = b.timed ? dayKey(new Date(b.start)) : b.start
   const id = `r-booked-${companyKey(b.company)}-${day}`
   const add = () => {
-    if (state === "busy" || roles.some((r) => r.id === id)) return setState("exists")
+    const onBoard = roles.some((r) => r.id === id || (r.stage !== "closed" && companyKey(r.company) === companyKey(b.company)))
+    if (state === "busy" || onBoard) return setState("exists")
     setState("busy")
     const now = Date.now()
     createDoc("roles", id, { company: b.company, title: "", stage: "screen", stageAt: now, updated: now, next: b.title, nextDate: day })

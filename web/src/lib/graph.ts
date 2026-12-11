@@ -5,7 +5,7 @@ import { useRemote } from "./store"
 export type CompanyStatus = "lead" | "applied" | "in_process" | "offer" | "rejected"
 export type Conversation = {
   key: string; name: string; kind: "personal" | "agency" | "in-house" | null; firm?: string; company?: string; roleId?: string
-  turn: "yours" | "cold" | "personal"; engaged: boolean; repliedAt?: string; emailIds: string[]; pitchIds: string[]
+  turn: "yours" | "cold" | "personal"; engaged: boolean; repliedAt?: string; emailIds: string[]; dismissIds: string[]
   newest: { id: string; subject: string; summary: string; received: string; from: string; messageId?: string; linkedin: boolean; type: string }
 }
 export type StatusRow = { key: string; name: string; status: CompanyStatus; roleIds: string[]; titles: string[]; agencies: { name: string; firm?: string }[]; last: string }
