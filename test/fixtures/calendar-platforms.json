@@ -35,6 +35,22 @@
       "attendees": [
         "sam@northvale.example"
       ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Recruiter call - LinkedIn",
+      "inDays": 7,
+      "attendees": [
+        "sam@northvale.example"
+      ]
+    },
+    {
+      "calendar": "Work",
+      "title": "Interview with ZoomInfo",
+      "inDays": 8,
+      "attendees": [
+        "sam@northvale.example"
+      ]
     }
   ]
 }

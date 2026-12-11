@@ -11,7 +11,7 @@
     "tags": "node jobs/tags.mjs",
     "research": "node jobs/research.mjs",
     "sync": "node jobs/sync.mjs",
-    "test": "node --test 'test/*.test.mjs'",
+    "test": "node --test --test-force-exit 'test/*.test.mjs'",
     "mail:backfill": "node jobs/mail.mjs backfill && node jobs/parse.mjs && node jobs/link.mjs"
   },
   "engines": {

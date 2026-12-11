@@ -38,8 +38,9 @@ async function readCalendar(from, to) {
   return JSON.parse(stdout)
 }
 
-// Meeting platforms and "via <source>" tails name no employer; practice sessions are no interview.
-const PLATFORM = /google meet|google hangouts?|microsoft teams|teams meeting|zoom|webex|\bvia \S+/gi
+// Meeting platforms, job sources and "via <source>" tails name no employer ("Recruiter call - LinkedIn" is no
+// interview at LinkedIn); practice sessions are no interview.
+const PLATFORM = /google meet|google hangouts?|microsoft teams|teams meeting|\bzoom\b|webex|\bvia \S+|\b(linkedin|indeed|glassdoor|wellfound|ziprecruiter|calendly)\b/gi
 const PRACTICE = /\b(prep|practice|mock|study|review session)\b/i
 // The one card a rule picks, or none when it picks several.
 const only = (roles) => (new Set(roles.map((r) => r.id)).size === 1 ? roles[0] : null)

@@ -55,7 +55,7 @@ test("graph: one row per recruiter, company status, and upcoming interviews once
   const plain = (g) => g.conversations.filter((r) => !r.newest.linkedin)
   assert.deepEqual(plain(g).map((r) => r.name), ["Pat Kim", "Acme", "Sam Reyes"], "replied, dismissed, dismissed, ATS confirmations and bookings make no row")
   const sam = g.conversations.find((r) => r.name === "Sam Reyes")
-  assert.deepEqual([sam.newest.id, sam.emailIds.sort(), sam.firm], ["sam2", ["sam1", "sam2"], "agency.example"])
+  assert.deepEqual([sam.newest.id, sam.dismissIds.sort(), sam.firm], ["sam2", ["sam1", "sam2"], "agency.example"])
   assert.deepEqual(g.conversations.filter((r) => r.newest.linkedin).map((r) => r.name), ["Priya Shah"])
 
   const status = Object.fromEntries(g.status.map((s) => [s.name, s.status]))
@@ -594,4 +594,25 @@ test("graph: dismissIds is the row's open pitches or personal notices, never a b
   ] })
   assert.deepEqual(conv(g, "Dee Park").dismissIds, ["dp-pitch"])
   assert.deepEqual(conv(g, "Pia Nash").dismissIds.sort(), ["pn1", "pn2"])
+})
+
+test("graph: dismissIds on a your-turn row is its open asks, never a booking from the same person", () => {
+  const g = graphWith({ emails: [
+    email("dr-ask", 3, "dee@rowan.example", "Dee Rowan", "Can we talk Tuesday?", "interview_request", "Alder"),
+    email("dr-book", 1, "dee@rowan.example", "Dee Rowan", "Interview booked", "interview_booked", "Other Co"),
+  ] })
+  assert.deepEqual([conv(g, "Dee Rowan").turn, conv(g, "Dee Rowan").dismissIds], ["yours", ["dr-ask"]])
+})
+
+test("graph: booked rows sort timed ones by their instant and date-only ones by their local day, over the full window", () => {
+  const booking = (id, company, more) => email(id, 1, `no-reply@${id}.example`, company, "Interview confirmed", "interview_booked", company, more)
+  const g = graphWith({
+    events: [{ id: "b-tern", title: "Interview with Tern", start: "2026-12-10T01:00:00.000Z", calendar: "Work", company: "Tern" }], // 8pm tonight
+    emails: [
+      booking("umber", "Umber", { date: "2026-12-10" }), // tomorrow, no time
+      booking("wren", "Wren", { date: "2027-02-07", at: "2027-02-07T14:00:00.000Z" }), // the window's last day, before it ends at noon
+      booking("yew", "Yew", { date: "2027-02-07", at: "2027-02-07T18:00:00.000Z" }), // the same day, after the window
+    ],
+  })
+  assert.deepEqual(g.booked.map((b) => b.company).filter((c) => ["Tern", "Umber", "Wren", "Yew"].includes(c)), ["Tern", "Umber", "Wren"])
 })
