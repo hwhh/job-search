@@ -66,7 +66,7 @@ Everything is stored locally in `data/jobs.db` and `config.json`, both gitignore
 - job-related email text, sent to the model CLI you picked to classify it. That call has no tools, so nothing an email says can make the model read your files: Claude Code runs with every tool off; Codex has no such switch, so its shell, image viewer, web search, connected apps, plugins and your own Codex config (its MCP servers) are turned off instead;
 - your CV (email addresses and phone numbers removed) and what you want, with public job postings, to score roles;
 - when you press "Draft reply": that conversation's emails (the newest five), your CV (email addresses and phone numbers removed), the card's company, title, stage and next step, and your hint, to the model;
-- company names, to the model for interview research (with web search);
+- company names, to the model for interview research. That call can search and read the web and nothing else, so nothing a web page says can make the model read your files or use your connected accounts: Claude Code runs with only its two web tools; Codex keeps web search, with the same things turned off as above;
 - requests to the public Greenhouse, Ashby and Lever job feeds.
 
 The dashboard never sends or deletes mail. It opens a reply window in Mail only when you ask.
