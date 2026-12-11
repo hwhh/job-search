@@ -97,3 +97,26 @@ test("overview and inbox: a row's stage chip follows board.roleId only", async (
     assert.deepEqual(chips([convo("Cleo Marsh", "yours", { roleId: "r-closed" })]), [], "a closed-only roleId shows no chip")
   }
 })
+
+test("rows and pitches: via text, and a pitch on your board", async () => {
+  const [{ ConversationRow, viaText }, { PitchRow }] = await Promise.all([load("/src/components/ConversationRow.tsx"), load("/src/components/Inbox.tsx")])
+  const roles = [card("r-lead", "Larkspur", "shortlist")]
+  const pitch = (c) => renderToStaticMarkup(createElement(PitchRow, { c, role: roles.find((r) => r.id === c.board?.roleId), onOpenRole() {}, onDismiss() {} }))
+  const firm = { firm: "candidatelabs.example", via: { name: "candidatelabs", people: 2 } }
+  const row = plain(renderToStaticMarkup(createElement(ConversationRow, { c: convo("Ann One", "yours", firm), onOpenRole() {}, onError() {} })))
+  assert.match(row, /via candidatelabs · 2 people/)
+  assert.doesNotMatch(row, /candidatelabs\.example/)
+  assert.equal(viaText(convo("Sam", "yours", { via: { name: "agency", people: 1 } })), "via agency")
+  assert.equal(viaText(convo("Pat", "yours")), "")
+  const on = pitch(convo("Lou Kane", "cold", { company: "Larkspur", board: { roleId: "r-lead", cards: 1 } }))
+  assert.match(plain(on), /on your board/)
+  assert.doesNotMatch(plain(on), /No reply seen/)
+  assert.match(on, /title="Open the Larkspur card"/)
+  const two = pitch(convo("Pia Pike", "cold", { board: { cards: 2 } }))
+  assert.match(plain(two), /on your board/)
+  assert.doesNotMatch(two, /Open the/)
+  // Bad input: no board (or a closed-only company) is a plain cold pitch; no via and no company print nothing extra.
+  const cold = plain(pitch(convo("Cleo Marsh", "cold")))
+  assert.match(cold, /No reply seen/)
+  assert.doesNotMatch(cold, /via|undefined|on your board/)
+})

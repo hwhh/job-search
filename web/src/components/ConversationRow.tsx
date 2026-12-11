@@ -11,10 +11,13 @@ import { STAGE_TONE, TONE } from "@/lib/tone"
 export const ago = (iso: string) => relDays(-daysSince(Date.parse(iso)))
 
 // The Pipeline card a conversation is about, as the board has it: its stage, and a click opens it.
-function CardStage({ role, onOpen }: { role?: Role; onOpen: (id: string) => void }) {
+export function CardStage({ role, onOpen }: { role?: Role; onOpen: (id: string) => void }) {
   if (!role) return null
   return <button onClick={() => onOpen(role.id)} title={`Open the ${role.company} card`} className={`shrink-0 rounded-full px-1.5 text-[11px] font-medium hover:underline ${TONE[STAGE_TONE[role.stage]].chip}`}>{stageLabel(role.stage)}</button>
 }
+
+// Which recruiting firm a row comes through, and how many of its people write to you.
+export const viaText = (c: Conversation) => (c.via ? `via ${c.via.name}${c.via.people > 1 ? ` · ${c.via.people} people` : ""}` : "")
 
 // A conversation waiting on you: who, which card, the newest ask, and what to do about it (Overview and Inbox).
 export function ConversationRow({ c, role, email, onOpenRole, onError }: { c: Conversation; role?: Role; email?: Email; onOpenRole: (id: string) => void; onError: (m: string) => void }) {
@@ -24,7 +27,7 @@ export function ConversationRow({ c, role, email, onOpenRole, onError }: { c: Co
     <div className="grid min-w-0 gap-0.5 rounded-lg px-2 py-2 hover:bg-muted/60">
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="truncate text-sm font-medium">{c.name}</span>
-        {(c.company || c.firm) && <span className="truncate text-xs text-muted-foreground">{[c.company, c.firm].filter(Boolean).join(" · ")}</span>}
+        {(c.company || c.via) && <span className="truncate text-xs text-muted-foreground">{[c.company, viaText(c)].filter(Boolean).join(" · ")}</span>}
         <CardStage role={role} onOpen={onOpenRole} />
         <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(c.newest.received)}</span>
       </div>
