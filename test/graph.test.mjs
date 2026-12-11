@@ -454,10 +454,16 @@ test("graph: a LinkedIn 'Message replied' notice alone is engagement, so the row
 
 test("graph: people whose names have no Latin letters are separate conversations", () => {
   const g = graphWith({ emails: [
-    email("zh-old", 40, "wei@alpha.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("zh-old", 20, "wei@alpha.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("zh-mid", 1, "wei@alpha.example", "张 伟", "Another role at Alpha", "lead", "Alpha"),
     email("zh-new", 1, "na@beta.example", "李 娜", "Role at Beta", "lead", "Beta"),
   ] })
-  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name))
-  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["李 娜", "cold"]], "the other person's reply does not engage her; the old lead is out of the window")
-  assert.notEqual(rows[0].key, "person:")
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name)).sort((x, y) => x.name.localeCompare(y.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["张 伟", "yours"], ["李 娜", "cold"]], "one person's reply does not engage the other")
+  assert.notEqual(rows[0].key, rows[1].key)
+})
+
+test("graph: an ask-type LinkedIn email that is also a personal notice is still yours", () => {
+  const g = graphWith({ emails: [email("pa-1", 1, "messages-noreply@linkedin.com", "Pia Ward via LinkedIn", "Pia Ward messaged you", "interview_request", "Coinbase", { body: "Interview? You both work at Coinbase" })] })
+  assert.equal(conv(g, "Pia Ward").turn, "yours")
 })

@@ -108,7 +108,8 @@ function conversations(emails, roles, now) {
     const repliedAt = replied.length ? Math.max(...replied.map((x) => time(x.received))) : NaN
     // "Message replied: ..." means they answered a message you sent; its own time says nothing about when you replied.
     const engaged = replied.length > 0 || mail.some((x) => isLinkedIn(x) && /^message replied:/i.test(x.subject ?? "")) || mail.some((x) => ENGAGED_STAGES.has(stageOf.get(x.roleId)))
-    const personal = personalNotice(e)
+    // An open ask-type ask is yours even when it also names a colleague.
+    const personal = personalNotice(e) && !open.some((a) => ASK_TYPES.has(a.type))
     const turn = personal ? "personal"
       : open.some((a) => ASK_TYPES.has(a.type)) || (engaged && (Number.isNaN(repliedAt) || time(e.received) > repliedAt) && e.type !== "not_job") ? "yours" : "cold"
     const names = mail.map((x) => x.company).filter(companyKey)
