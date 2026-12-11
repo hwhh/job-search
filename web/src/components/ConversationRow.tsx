@@ -21,8 +21,8 @@ export function ConversationRow({ c, role, email, onOpenRole, onError }: { c: Co
   const href = mailLink(c.newest)
   const handled = () => Promise.all(c.emailIds.map((id) => patchDoc("emails", id, { dismissed: true }))).catch((e) => onError(e.message))
   return (
-    <div className="grid gap-0.5 rounded-lg px-2 py-2 hover:bg-muted/60">
-      <div className="flex items-baseline gap-2">
+    <div className="grid min-w-0 gap-0.5 rounded-lg px-2 py-2 hover:bg-muted/60">
+      <div className="flex min-w-0 items-baseline gap-2">
         <span className="truncate text-sm font-medium">{c.name}</span>
         {(c.company || c.firm) && <span className="truncate text-xs text-muted-foreground">{[c.company, c.firm].filter(Boolean).join(" · ")}</span>}
         <CardStage role={role} onOpen={onOpenRole} />

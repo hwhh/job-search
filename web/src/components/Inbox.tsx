@@ -61,7 +61,7 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
         <CardContent className="grid gap-1">
           {pitches.length === 0 && <p className="text-sm text-muted-foreground">No cold pitches.</p>}
           {cold && groups.map((g) => (
-            <div key={g[0].key} className={g.length > 1 ? "grid gap-0.5 rounded-lg border border-dashed p-1" : "grid"}>
+            <div key={g[0].key} className={g.length > 1 ? "grid min-w-0 gap-0.5 rounded-lg border border-dashed p-1" : "grid min-w-0"}>
               {g.length > 1 && (
                 <div className="flex items-center gap-2 px-2 pt-1 text-xs text-muted-foreground">
                   <span className="font-medium">{g[0].firm}</span>{g.length} people
@@ -69,8 +69,8 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
                 </div>
               )}
               {g.map((c) => (
-                <div key={c.key} className="grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-muted/60">
-                  <div className="flex items-baseline gap-2">
+                <div key={c.key} className="grid min-w-0 gap-0.5 rounded-md px-2 py-1.5 hover:bg-muted/60">
+                  <div className="flex min-w-0 items-baseline gap-2">
                     <span className="truncate text-sm font-medium">{c.name}</span>
                     {(c.company || c.firm) && <span className="truncate text-xs text-muted-foreground">{[c.company, c.firm].filter(Boolean).join(" · ")}</span>}
                     <span className="shrink-0 text-[11px] text-muted-foreground">No reply seen</span>
@@ -92,7 +92,7 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
             <CardContent className="grid gap-1">
               {notices.length === 0 && <p className="text-sm text-muted-foreground">No personal notices.</p>}
               {notices.map((c) => (
-                <div key={c.key} className="flex items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
+                <div key={c.key} className="flex min-w-0 items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
                   <span className="shrink-0 text-sm font-medium">{c.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{c.newest.summary || c.newest.subject}</span>
                   <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-muted-foreground" onClick={() => act(dismiss(c.dismissIds))}>Handled</Button>
@@ -123,7 +123,7 @@ function BookedItem({ b, roles }: { b: BookedRow; roles: Role[] }) {
       .catch((e) => setState(e instanceof Exists ? "exists" : e.message))
   }
   return (
-    <div className="flex items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
+    <div className="flex min-w-0 items-baseline gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
       <span className="truncate text-sm font-medium">{b.company}</span>
       <Badge variant="outline" className={chip("violet")}>{shortDate(day)}{b.timed ? ` ${eventTime(b.start)}` : b.time ? ` ${b.time}` : ""}</Badge>
       <span className="truncate text-xs text-muted-foreground">{b.title}</span>
