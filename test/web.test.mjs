@@ -49,6 +49,18 @@ test("agenda: a card's next step and its calendar event on the same day are one 
   assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
 })
 
+test("agenda: a day runs by time, untimed items after", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const event = (id, start) => ({ id, title: `Interview ${id}`, start, calendar: "Work", company: id })
+  const items = agendaItems(
+    [{ id: "r-step", company: "Step Co", stage: "screen", next: "Call", nextDate: "2026-12-14" }],
+    [],
+    [event("late", "2026-12-14T18:30:00"), event("early", "2026-12-14T09:00:00"), event("noon", "2026-12-14T12:00:00")],
+  )
+  assert.deepEqual(items.map((i) => i.id), ["event-early", "event-noon", "event-late", "step-r-step"])
+  assert.ok(items.every((i) => !("overdue" in i)))
+})
+
 const convo = (name, turn, more = {}) => ({ key: `person:${name}`, name, kind: "in-house", turn, engaged: true, dismissIds: [], newest: { id: name, subject: "Hi", summary: "Hi", received: "2026-12-09T00:00:00.000Z", from: "x@y.example", linkedin: false, type: "interview_request" }, ...more })
 const card = (id, company, stage) => ({ id, company, stage, title: `Eng at ${company}` })
 const plain = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#x27;", "'")
