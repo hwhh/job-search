@@ -46,7 +46,7 @@ export function Inbox({ graph, state, roles, emails, onOpenRole }: { graph: Grap
         <CardHeader><CardTitle>Your turn <Count n={yours.length} /></CardTitle><CardDescription>People waiting on a reply from you</CardDescription></CardHeader>
         <CardContent className="grid gap-1">
           {yours.length === 0 && <p className="text-sm text-muted-foreground">No one is waiting on you.</p>}
-          {yours.map((c) => <ConversationRow key={c.key} c={c} role={roles.find((r) => r.id === c.roleId)} email={emails.find((e) => e.id === c.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
+          {yours.map((c) => <ConversationRow key={c.key} c={c} role={roles.find((r) => r.id === c.board?.roleId)} email={emails.find((e) => e.id === c.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
         </CardContent>
       </Card>
 

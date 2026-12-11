@@ -45,7 +45,7 @@ function ReplyCard({ graph, roles, emails, mail, onOpenRole }: { graph: Graph; r
       <CardContent className="grid gap-1">
         {error && <p className="text-sm text-destructive">{error}</p>}
         {yours.length === 0 && <p className="text-sm text-muted-foreground">No one is waiting on you.</p>}
-        {yours.map((r) => <ConversationRow key={r.key} c={r} role={roles.find((x) => x.id === r.roleId)} email={emails.find((e) => e.id === r.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
+        {yours.map((r) => <ConversationRow key={r.key} c={r} role={roles.find((x) => x.id === r.board?.roleId)} email={emails.find((e) => e.id === r.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
       </CardContent>
     </Card>
   )

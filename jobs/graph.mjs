@@ -57,6 +57,12 @@ const ownDomain = (domain, names) => names.some((name) => {
   return sameFirm(domain, name) || (!!key && (domain ?? "").split(".").slice(0, -1).some((label) => own(label.replace(/[^a-z0-9]/g, ""))))
 })
 
+// Whether text names a person in full ("Alex and Sam Lane" names Sam Lane); a lone first name is too loose.
+const mentions = (text, person) => {
+  const words = person.split(/\s+/)
+  return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(text)
+}
+
 // The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
 function counterparty(e) {
   const person = personName(e)
@@ -67,7 +73,7 @@ function counterparty(e) {
   return { key: `mail:${e.from}`, name: e.fromName?.trim() || e.from }
 }
 
-function conversations(emails, roles, now) {
+function conversations(emails, roles, events, now) {
   const linkedinMessage = (e) => isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")
   // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
   const pitch = (e) => PITCH_TYPES.has(e.type) && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
@@ -85,7 +91,15 @@ function conversations(emails, roles, now) {
   const bookable = (a) => a.type === "interview_request" || PITCH_TYPES.has(a.type)
   const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
   const noJob = (x) => !x.roleId && !companyKey(x.company)
-  const closed = (a, list) => list.concat(grouped.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
+  // A Calendar event answers an ask when it is on its card, at its company or names its person in full ("Alex and
+  // Sam Lane"), and you booked it after the ask came (calendar.mjs's seenAt) or the call took place after it.
+  // An event booked before the ask leaves it open: the recruiter is writing about something new. An assessment or
+  // offer stays open till you answer it.
+  const met = (a) => bookable(a) && events.some((ev) => {
+    const [start, received] = [time(ev.start), time(a.received)]
+    return start > received && (time(ev.seenAt) > received || start <= now) && (sameJob(ev, a) || mentions(ev.title ?? "", personName(a)))
+  })
+  const closed = (a, list) => met(a) || list.concat(grouped.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
     && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
   const job = (a) => a.roleId || companyKey(a.company)
   const repliedNotice = (e) => isLinkedIn(e) && /^message replied:/i.test(e.subject ?? "")
@@ -93,6 +107,18 @@ function conversations(emails, roles, now) {
   // Engagement and the firm come from all of a counterparty's mail, not only the 30-day window.
   const all = Map.groupBy(emails, (e) => counterparty(e).key)
   const stageOf = new Map(roles.map((r) => [r.id, r.stage]))
+  // The card an ask is about: a stage on the board is open (unknown and closed stages don't count). The employer is
+  // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
+  // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
+  const open = new Map(roles.filter((r) => Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
+  const cardFor = ({ roleId, company, from }) => {
+    const linked = roles.find((r) => r.id === roleId)
+    const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
+    const employer = !named && linked ? linked.company : company
+    if (!named && open.has(roleId)) return { roleId, cards: 1 }
+    const cards = [...open.values()].filter((r) => sameCompany(r.company, employer))
+    return cards.length === 1 ? { roleId: cards[0].id, cards: 1 } : cards.length ? { cards: cards.length } : undefined
+  }
   const out = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
     // The newest ask about each job (not a folded copy), then those still open, newest first.
@@ -127,9 +153,10 @@ function conversations(emails, roles, now) {
       ? list.filter((x) => pitch(x) && !personalNotice(x) && !answered(x) && (!x.roleId || x.id === e.id) && !closed(x, list)).map((x) => x.id)
       : turn === "personal" ? list.filter((x) => personalNotice(x) && !x.dismissed).map((x) => x.id)
       : list.filter((x) => ask(x) && !answered(x) && open.some((a) => job(a) === job(x))).map((x) => x.id)
+    const board = cardFor(e)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin: isLinkedIn(e), type: e.type ?? "" }
     out.push({
-      key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), turn, engaged,
+      key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), ...(board ? { board } : {}), turn, engaged,
       ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), dismissIds, newest,
     })
   }
@@ -234,11 +261,8 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true) 
   const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.foldedInto && e.from && !Number.isNaN(dayTime(e.date)))
   const moved = (e) => RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
   // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
-  // ("Meeting scheduled for Alex <> Sam Lane"); a lone first name is too loose.
-  const names = (e, p) => {
-    const words = p.split(/\s+/)
-    return words.length > 1 && new RegExp(`(?<![\\p{L}\\p{N}])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(`${e.subject ?? ""} ${e.summary ?? ""}`)
-  }
+  // ("Meeting scheduled for Alex <> Sam Lane").
+  const names = (e, p) => mentions(`${e.subject ?? ""} ${e.summary ?? ""}`, p)
   const sameCounterparty = (e, l) => counterparty(e).key === counterparty(l).key || names(e, personName(l)) || (SERVICE.test(l.from) && names(l, personName(e)))
   // A calendar invitation's event, without its " @ time" tail: two titles apart are two rounds, not a move.
   // Cancellation prefix first, then invitation: "Cancelled event: Updated invitation: Phone screen @ Tue".
@@ -301,7 +325,7 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, dated] = [roles.map(clean), events.map(clean)]
-  return { version: 2, now: iso(now), conversations: conversations(mail, cards, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
+  return { version: 2, now: iso(now), conversations: conversations(mail, cards, dated, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)

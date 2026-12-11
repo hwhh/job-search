@@ -38,7 +38,7 @@ export function Today({ graph, state, roles, emails, events, onOpenRole, onTab }
         <Card>
           <CardHeader><CardTitle>Reply first <Count n={replies.length} /></CardTitle><CardDescription>Offers, then interview requests and assessments, then companies you're in process with; longest waiting first</CardDescription></CardHeader>
           <CardContent className="grid gap-1">
-            {replies.slice(0, TOP_REPLIES).map((c) => <ConversationRow key={c.key} c={c} role={roles.find((r) => r.id === c.roleId)} email={emails.find((e) => e.id === c.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
+            {replies.slice(0, TOP_REPLIES).map((c) => <ConversationRow key={c.key} c={c} role={roles.find((r) => r.id === c.board?.roleId)} email={emails.find((e) => e.id === c.newest.id)} onOpenRole={onOpenRole} onError={setError} />)}
             {replies.length > TOP_REPLIES && <Button size="sm" variant="ghost" className="w-fit text-muted-foreground" onClick={() => onTab("inbox")}>{replies.length - TOP_REPLIES} more in Inbox</Button>}
           </CardContent>
         </Card>
