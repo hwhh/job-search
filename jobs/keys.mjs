@@ -4,6 +4,8 @@ const LEGAL = /,?\s+(inc|llc|ltd|limited|corp|corporation|co|plc|gmbh|lp|llp|l\.
 
 // Same shape as brief.mjs's slug, after dropping a legal suffix: "Stripe, Inc." and "Stripe" -> "stripe".
 export const companyKey = (name) => (name ?? "").trim().replace(LEGAL, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+// One person by name, in any script: "Sam Reyes" -> "sam-reyes", "张 伟" -> "张-伟". "" when the name has no letters or digits.
+export const personKey = (name) => (name ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")
 export const titleKey = (t) => (t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 // "Palantir" and "Palantir Technologies" are one company: equal keys, or one is the other plus more words.
 export const sameCompany = (a, b) => {
@@ -21,8 +23,8 @@ export const WEBMAIL = /^(gmail\.com|googlemail\.com|(outlook|hotmail|live|yahoo
 const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin|interviews?|scheduling|scheduler|candidates?|experience|coordinat\w*|operations|ops|office|admin|desk|reply)\b/i
 // The person writing, by name: "Sam Reyes via LinkedIn" (or via Calendly, Paraform...) -> "Sam Reyes"; "" for a mailbox.
 export const personName = (e) => {
-  const name = (e.fromName ?? "").replace(/\s+via\s+\S.*$/i, "").trim()
-  return /^[\p{L}'.-]+(\s+[\p{L}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
+  const name = (e.fromName ?? "").normalize("NFC").replace(/\s+via\s+\S.*$/i, "").trim()
+  return /^[\p{L}\p{M}'.-]+(\s+[\p{L}\p{M}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
 }
 // Calendar mail: Google, Outlook, Calendly and Cal.com invites, updates, replies and cancellations.
 export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|declined)( event)?:/i

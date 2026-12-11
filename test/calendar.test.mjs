@@ -116,3 +116,46 @@ test("a title naming exactly one known employer decides the card, over an attend
   run("calendar-titles.json")
   assert.equal(event(title).roleId, "r-mercor", "with an open card it links there")
 })
+
+test("a title naming one employer picks among its cards by attendee; a shorter name counts only when it stands alone", () => {
+  db.exec("DELETE FROM docs")
+  put("roles", "r-orbit-a", { company: "Orbit", stage: "applied" })
+  put("roles", "r-orbit-b", { company: "Orbit", stage: "screen" })
+  put("roles", "r-kestrel", { company: "Kestrel", stage: "applied" })
+  put("roles", "r-labs", { company: "Kestrel Labs", stage: "applied" })
+  put("roles", "r-acme", { company: "Acme", stage: "applied" })
+  put("emails", "e1", { from: "lee@orbit-recruit.example", type: "lead", company: "Orbit", roleId: "r-orbit-b", received: "2026-01-01T00:00:00Z" })
+  put("emails", "e2", { from: "sol@other.example", type: "lead", company: "Kestrel", roleId: "r-kestrel", received: "2026-01-01T00:00:00Z" })
+  // An agency's own mail: its firm is not an employer, so its attendee's event stays on the client's card.
+  put("emails", "e3", { from: "sam@hays.example", type: "lead", company: "Hays", sender_type: "agency", roleId: "r-acme", received: "2026-01-01T00:00:00Z" })
+  put("roles", "r-palantir", { company: "Palantir Technologies", stage: "applied" })
+  put("emails", "e4", { from: "pat@somewhere.example", type: "lead", company: "Palantir", received: "2026-01-01T00:00:00Z" })
+  put("emails", "e5", { from: "sam@hays-recruitment.example", type: "lead", company: "Hays Recruitment", sender_type: "agency", roleId: "r-acme", received: "2026-01-01T00:00:00Z" })
+  run("calendar-employers.json")
+  assert.deepEqual(stored(), {
+    "Palantir interview": "r-palantir", // "Palantir" in mail, "Palantir Technologies" on the card
+    "Hays Recruitment interview": "r-acme", // a hyphenated agency domain is still the agency's own
+    "Interview with Orbit": "r-orbit-b", // two Orbit cards: the attendee's mail picks one
+    "Kestrel Labs interview": "r-labs", // "Kestrel" only inside "Kestrel Labs"
+    "Kestrel / Kestrel Labs interview": "r-kestrel", // two employers named: the attendee decides as before
+    "Hays interview": "r-acme",
+  })
+})
+
+test("an employer's name used as a plain word in a title does not override the attendee's card", () => {
+  db.exec("DELETE FROM docs")
+  put("roles", "r-k", { company: "Kestrel Labs", stage: "screen" })
+  put("roles", "r-g", { company: "Google", stage: "applied" })
+  put("emails", "e1", { from: "sam@northvale.example", type: "lead", company: "Kestrel Labs", roleId: "r-k", received: "2026-01-01T00:00:00Z" })
+  for (const [i, company] of ["LinkedIn", "Block", "Meta"].entries()) put("emails", `m${i}`, { from: `x${i}@job.example`, type: "lead", company, received: "2026-01-01T00:00:00Z" })
+  // Agency mail with a non-text company must not stop the run.
+  put("emails", "bad", { from: "a@agency.example", type: "lead", company: 5, sender_type: "agency", received: "2026-01-01T00:00:00Z" })
+  run("calendar-platforms.json")
+  const event = (t) => rows("events").find((e) => e.title === t)
+  const cardAndCompany = (t) => [event(t)?.roleId, event(t)?.company]
+  assert.deepEqual(cardAndCompany("Intro (Google Meet)"), ["r-k", "Kestrel Labs"])
+  assert.deepEqual(cardAndCompany("Recruiter call (via LinkedIn)"), ["r-k", "Kestrel Labs"])
+  assert.deepEqual(cardAndCompany("Interview prep block"), [undefined, undefined])
+  assert.deepEqual(cardAndCompany("Mock interview: Meta style system design"), [undefined, undefined])
+  assert.equal(event("Interview with Google - Staff").roleId, "r-g", "a real interview title still decides")
+})
