@@ -707,3 +707,25 @@ test("graph: via names the agency and its people", () => {
   assert.deepEqual([via("Gus Mail"), via("Olga Own"), via("Priya Shah")], [undefined, undefined, undefined])
   assert.deepEqual(statusOf(g, "Kestrel Labs").agencies, [{ name: "Sam Reyes", firm: "agency.example" }])
 })
+
+test("graph: via's employer is the linked card's company at any stage, and people count only rows that get a via", () => {
+  const card = (id, company, stage) => ({ id, company, title: "Engineer", stage, stageAt: Date.parse(ago(20)) })
+  const naming = (id, name, roleId) => email(id, 2, `${id}@brightpath.example`, name, "Role for you", "lead", "Brightpath", { roleId })
+  const g = graphWith({
+    roles: [card("r-zeta", "Zeta Corp", "closed"), card("r-y0", "Yarn Co", "closed"), card("r-y1", "Yarn Co", "applied"), card("r-y2", "Yarn Co", "applied")],
+    emails: [
+      naming("cz", "Cora Zed", "r-zeta"), naming("cy", "Yuri Yarn", "r-y0"),
+      // Same firm, but in-house at its own domain and a personal notice: neither is an agency person.
+      email("cl1", 2, "ann@candidatelabs.example", "Ann One", "Role for you", "lead", "Sable"),
+      email("cl2", 2, "bo@candidatelabs.example", "Bo Own", "Role for you", "lead", "Candidatelabs"),
+      email("pm1", 9, "pam@candidatelabs.example", "Pam Pale", "Old pitch", "lead", "Sable", { dismissed: true }),
+      email("pm2", 1, "messages-noreply@linkedin.com", "Pam Pale via LinkedIn", "Pam Pale messaged you", "recruiter_message", null, { body: "You both work at Sable" }),
+    ],
+  })
+  assert.equal(conv(g, "Cora Zed").board, undefined)
+  assert.equal(conv(g, "Cora Zed").via?.name, "brightpath", "a closed linked card still names the employer")
+  assert.deepEqual([conv(g, "Yuri Yarn").board, conv(g, "Yuri Yarn").via?.name], [{ cards: 2 }, "brightpath"], "two open cards: still not the agency's own")
+  assert.equal(conv(g, "Pam Pale").turn, "personal")
+  assert.deepEqual(conv(g, "Bo Own").via, undefined)
+  assert.deepEqual(conv(g, "Ann One").via, { name: "candidatelabs", people: 1 })
+})

@@ -168,14 +168,15 @@ function conversations(emails, roles, events, now) {
       ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), dismissIds, newest,
     })
   }
-  // Each row from a recruiting firm says which one and how many of its people write to you: a person: key is a
-  // person (a team@ mailbox is not), and a firm is not the card's employer (an agency naming itself is still one).
-  const people = Map.groupBy(out.filter((r) => r.firm && r.key.startsWith("person:")), (r) => r.firm)
-  for (const r of out) {
-    const employer = r.board?.roleId ? roles.find((x) => x.id === r.board.roleId)?.company : r.company
-    if (r.turn === "personal" || !r.firm || ownDomain(r.firm, [employer].filter(Boolean))) continue
-    r.via = { name: firmLabel(r.firm), people: new Set(people.get(r.firm)?.map((x) => x.key)).size }
-  }
+  // Each row from a recruiting firm says which one and how many of its people write to you: the rows that get a via,
+  // by distinct person: key (a team@ mailbox is not a person). The employer is the linked card's company at any
+  // stage, else the email's, so an agency naming itself is still an agency.
+  const via = out.filter((r) => {
+    const employer = roles.find((x) => x.id === (r.board?.roleId ?? r.roleId))?.company ?? r.company
+    return r.turn !== "personal" && r.firm && !ownDomain(r.firm, [employer].filter(Boolean))
+  })
+  const people = Map.groupBy(via.filter((r) => r.key.startsWith("person:")), (r) => r.firm)
+  for (const r of via) r.via = { name: firmLabel(r.firm), people: new Set(people.get(r.firm)?.map((x) => x.key)).size }
   return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
 }
 
