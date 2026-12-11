@@ -730,6 +730,33 @@ test("graph: via's employer is the linked card's company at any stage, and peopl
   assert.deepEqual(conv(g, "Ann One").via, { name: "candidatelabs", people: 1 })
 })
 
+test("graph: status lists a company's named people and single card", () => {
+  const card = (id, company, stage) => ({ id, company, title: "Engineer", stage, stageAt: Date.parse(ago(20)) })
+  const lead = (id, name, from, company, more = {}) => email(id, 8, from, name, "Role for you", "lead", company, { dismissed: true, ...more })
+  const g = graphWith({
+    roles: [card("r-pk1", "Pike", "applied"), card("r-pk2", "Pike", "applied")],
+    emails: [
+      lead("cb", "Kit Moss", "kit@candidatelabs.example", "Cobalt Health"), // handled, but the company has a card
+      lead("g1", "Ria Cole", "careers@agency.example", "Kestrel Labs"), // a display name on a role-style mailbox
+      lead("g2", "", "careers@agency.example", "Kestrel Labs"),
+      lead("g3", "Talent Team", "team@agency.example", "Kestrel Labs"),
+      lead("g4", "张 伟", "zw@agency.example", "Kestrel Labs"), lead("g5", "李 娜", "ln@agency.example", "Kestrel Labs"),
+      lead("g6", "Nan Fourty", "nan@agency.example", 42),
+      lead("ghost", "Gil Hart", "gil@candidatelabs.example", "Ghost Co"), // only a dismissed pitch, no card
+      email("pn", 1, "messages-noreply@linkedin.com", "Pam Pale via LinkedIn", "Pam Pale messaged you", "recruiter_message", "Kestrel Labs", { body: "You both work at Kestrel Labs" }),
+    ],
+  })
+  const people = (name) => (statusOf(g, name).people ?? []).map((p) => [p.name, p.via])
+  assert.deepEqual(people("Kestrel Labs").sort(), [["Sam Reyes", "agency"], ["张 伟", "agency"], ["李 娜", "agency"]].sort(), "Sam once, though current and agency; no mailbox, notice or company 42")
+  assert.deepEqual(statusOf(g, "Kestrel Labs").people.find((p) => p.name === "Sam Reyes").key, "person:sam-reyes")
+  assert.deepEqual(people("Cobalt Health"), [["Kit Moss", "candidatelabs"]])
+  assert.deepEqual(people("Halberd"), [["Pat Kim", undefined]], "in-house: no via")
+  assert.deepEqual([statusOf(g, "Kestrel Labs").card, statusOf(g, "Cobalt Health").card, statusOf(g, "Halberd").card], ["r-proc", "r-offer", "r-hb"])
+  assert.deepEqual([statusOf(g, "Pike").card, statusOf(g, "Tidewater").card, statusOf(g, "Pike").people], [undefined, undefined, undefined], "two open cards, or only a closed one: no single card")
+  assert.equal(statusOf(g, "Ghost Co"), undefined, "known limit: a dismissed pitch with no card is not in status, so its recruiter is not searchable")
+  assert.ok(!JSON.stringify(g.status).includes("Gil Hart") && !JSON.stringify(g.status).includes("Pam Pale") && !JSON.stringify(g.status).includes("Nan Fourty"))
+})
+
 test("graph: via uses the one employer rule: the email's named employer beats a linked card, and an unknown employer needs an agency", () => {
   const g = graphWith({
     roles: [{ id: "r-hbx", company: "Halberd", title: "Engineer", stage: "closed", stageAt: Date.parse(ago(20)) }],
@@ -742,4 +769,28 @@ test("graph: via uses the one employer rule: the email's named employer beats a 
   assert.equal(conv(g, "Kim Alpha").via?.name, "halberd", "judged against Alphawave, not the stale Halberd card")
   assert.equal(conv(g, "Ian Home").via, undefined, "an in-house sender with no employer")
   assert.equal(conv(g, "Ada Gent").via?.name, "recruitco")
+})
+
+test("graph: a company's people stay once their mail is old, replied or dismissed; role mailboxes are never people", () => {
+  const g = graphWith({
+    emails: [
+      email("hb-old", 60, "ann@halberd.example", "Ann Hale", "Intro", "lead", "Halberd", { replied: true, dismissed: true }),
+      email("rm1", 2, "recruitment@agency.example", "Ria Cole", "Role", "lead", "Kestrel Labs"),
+      email("rm2", 2, "team@agency.example", "Sam via Team", "Role", "lead", "Kestrel Labs"),
+      email("rm3", 2, "hr@agency.example", "Hal Reed", "Role", "lead", "Kestrel Labs"),
+      email("rm4", 2, "no-reply@agency.example", "Nora Vale", "Role", "lead", "Kestrel Labs"), // a plain no-reply with a name
+      email("rl", 2, "no-reply@calendly.com", "Cy Dunn via Calendly", "Invitation", "interview_request", "Kestrel Labs"), // a relay carrying a person's name
+    ],
+  })
+  const names = (c) => (statusOf(g, c).people ?? []).map((p) => p.name).sort()
+  assert.deepEqual(names("Halberd"), ["Ann Hale", "Pat Kim"], "an old, replied, dismissed in-house contact stays")
+  assert.deepEqual(names("Kestrel Labs"), ["Cy Dunn", "Sam Reyes"])
+})
+
+test("graph: a plus-tagged role mailbox is no person, and a LinkedIn interview request that names a colleague still lists its sender", () => {
+  const g = graphWith({ emails: [
+    email("pt", 2, "careers+kestrel@agency.example", "Ria Cole", "Role", "lead", "Kestrel Labs"),
+    email("li-ask", 1, "messages-noreply@linkedin.com", "Lia Voss via LinkedIn", "Lia Voss messaged you", "interview_request", "Kestrel Labs", { body: "Interview? You both work at Kestrel Labs" }),
+  ] })
+  assert.deepEqual((statusOf(g, "Kestrel Labs").people ?? []).map((p) => p.name).sort(), ["Lia Voss", "Sam Reyes"])
 })

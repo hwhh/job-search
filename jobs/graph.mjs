@@ -18,6 +18,8 @@ const HIDDEN_TYPES = new Set(["not_job", "job_alert", "interview_cancelled"])
 const ENGAGED_STAGES = new Set(["screen", "loop", "final", "offer"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
+// A card on the board: its stage is one the board shows (unknown and closed stages don't count).
+const isOpenCard = (r) => typeof r.stage === "string" && Object.hasOwn(STAGE_STATUS, r.stage)
 const TYPE_STATUS = { lead: "lead", recruiter_message: "lead", application: "applied", interview_request: "in_process", interview_booked: "in_process", assessment: "in_process", offer: "offer" }
 // Until the parse step marks reschedules itself: a move to a day, or a reschedule, new time or updated invitation.
 const RESCHEDULE = /\b(moved to (mon|tue|wed|thu|fri|sat|sun)\w*|moved to \d+|reschedul\w*|new time|updated invitation)\b/i
@@ -47,6 +49,14 @@ const isLinkedIn = (e) => LINKEDIN.test(e.from ?? "")
 const firmOf = (e) => {
   const domain = domainOf(e.from)
   return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
+}
+
+// A named person writing: never a role mailbox (recruitment@, team@, hr@), even with a display name; a service
+// address only through a relay that carries the person's name ("Sam Reyes via Calendly").
+const ROLE_MAILBOX = /^(hello|info|support|team|jobs?|careers?|talent|recruit\w*|hr|people|hiring|mailer-daemon)$/i
+const namedPerson = (e) => {
+  const local = (e.from ?? "").split("@")[0].split("+")[0]
+  return ROLE_MAILBOX.test(local) || (SERVICE.test(e.from ?? "") && !/\svia\s/i.test(e.fromName ?? "")) ? "" : personName(e)
 }
 
 // A firm's short name: the first label of its domain.
@@ -113,7 +123,7 @@ function conversations(emails, roles, events, now) {
   // The card an ask is about: a stage on the board is open (unknown and closed stages don't count). The employer is
   // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
   // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
-  const openCards = new Map(roles.filter((r) => typeof r.stage === "string" && Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
+  const openCards = new Map(roles.filter(isOpenCard).map((r) => [r.id, r]))
   // The employer an email is about, as statuses() chooses: the linked card wins unless the email names another
   // employer that isn't the sender's own firm.
   const employerOf = ({ roleId, company, from }) => {
@@ -188,7 +198,7 @@ function conversations(emails, roles, events, now) {
 function statuses(roles, emails, events) {
   const nodes = new Map(), roleNodes = [], byRole = new Map()
   const make = (key, name) => {
-    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), live: false, titles: new Set() }
+    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), people: new Map(), live: false, titles: new Set() }
     nodes.set(key, n)
     return n
   }
@@ -237,6 +247,13 @@ function statuses(roles, emails, events) {
       const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
       if (!n.agencies.has(key)) n.agencies.set(key, { name, firm })
     }
+    // Every named person whose mail lands here, whatever its age or state; the firm's label only from an agency's mail.
+    const who = namedPerson(e), pkey = `person:${personKey(who)}`
+    if (who && personKey(who)) {
+      const via = firm && !ownDomain(firm, names) ? firmLabel(firm) : undefined, had = n.people.get(pkey)
+      if (!had) n.people.set(pkey, { key: pkey, name: who, ...(via ? { via } : {}) })
+      else if (via && !had.via) had.via = via
+    }
   }
   for (const ev of events) {
     const t = time(ev.start)
@@ -253,7 +270,11 @@ function statuses(roles, emails, events) {
     const closed = n.roles.length > 0 && n.roles.every((r) => r.stage === "closed")
     const status = closed || !after.length ? "rejected" : RANK[Math.max(...after.map((x) => RANK.indexOf(x.status)))]
     const last = Math.max(0, ...n.evidence.map((x) => x.t), ...n.rejections)
-    return { key: n.key, name: n.name, status, roleIds: n.roles.map((r) => r.id), titles: [...n.titles], agencies: [...n.agencies.values()], last: iso(last) }
+    const open = n.roles.filter(isOpenCard), people = [...n.people.values()]
+    return {
+      key: n.key, name: n.name, status, roleIds: n.roles.map((r) => r.id), ...(open.length === 1 ? { card: open[0].id } : {}), titles: [...n.titles], agencies: [...n.agencies.values()],
+      ...(people.length ? { people } : {}), last: iso(last),
+    }
   }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.last.localeCompare(a.last))
 }
 
