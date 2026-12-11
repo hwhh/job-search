@@ -120,14 +120,17 @@ function conversations(emails, roles, now) {
       : senders.has("in-house") ? "in-house"
       : firm && !ownDomain(firm, names) ? "agency"
       : mail.some((x) => companyKey(x.company) && ownDomain(domainOf(x.from), [x.company])) ? "in-house" : null
-    // The mail "Not interested" / "Handled" dismisses: nothing else from this person (a booking) is touched.
+    // The mail "Not interested" / "Handled" dismisses: the row's open pitches or notices, or on your turn every ask
+    // about an open ask's job (an older request too, or it would come back in Upcoming); nothing else from this
+    // person (a booking) is touched.
     const dismissIds = turn === "cold"
       ? list.filter((x) => pitch(x) && !personalNotice(x) && !answered(x) && (!x.roleId || x.id === e.id) && !closed(x, list)).map((x) => x.id)
-      : turn === "personal" ? list.filter((x) => personalNotice(x) && !x.dismissed).map((x) => x.id) : []
+      : turn === "personal" ? list.filter((x) => personalNotice(x) && !x.dismissed).map((x) => x.id)
+      : list.filter((x) => ask(x) && !answered(x) && open.some((a) => job(a) === job(x))).map((x) => x.id)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin: isLinkedIn(e), type: e.type ?? "" }
     out.push({
       key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), turn, engaged,
-      ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), emailIds: list.map((x) => x.id), dismissIds, newest,
+      ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), dismissIds, newest,
     })
   }
   return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
@@ -207,7 +210,9 @@ function statuses(roles, emails, events) {
 
 // `eligible` limits which mail may be listed, before the same-day dedupe; every mail still counts for supersession.
 function upcoming(roles, emails, events, now, days = 14, eligible = () => true) {
-  const end = now + days * DAY, today = dayTime(dayKey(now)), last = dayTime(dayKey(end))
+  const end = now + days * DAY, today = dayTime(dayKey(now))
+  // Mail with a stored instant is placed by it; without one, by its local day.
+  const when = (e) => time(e.at) || dayTime(e.date)
   const roleOf = (id) => roles.find((r) => r.id === id)
   const titled = (company, title) => (company && !title.toLowerCase().includes(company.toLowerCase()) ? `${company} · ${title}` : title || company || "")
   const booked = events.flatMap((ev) => {
@@ -222,7 +227,7 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true) 
   const shown = []
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
-  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && eligible(e) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
+  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && eligible(e) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && when(e) < end)
   // A later dated email from the same counterparty (same company and card when both name one) replaces an earlier
   // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
   // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
@@ -260,26 +265,22 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true) 
     const same = (x) => x.date === e.date && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
     if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
     shown.push(e)
-    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(typeof e.time === "string" ? { time: e.time } : {}), ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
+    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(typeof e.time === "string" ? { time: e.time } : {}), ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: when(e) })
   }
   return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
 }
 
 // Interviews to come at a company with no open card, earliest first, one per company: Calendar events that read like
 // an interview or whose title names their company, and booking mail (never a request). Rides on upcoming() so a
-// booking's event and its confirmation are one row, over the Calendar's 60 days ahead.
+// booking's event and its confirmation are one row, over the Calendar's 60 days ahead, in its order.
 function bookings(roles, emails, events, now) {
   const words = (s) => ` ${(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `
   const reads = (ev) => INTERVIEW.test(ev.title ?? "") || (!!companyKey(ev.company) && words(ev.title).includes(words(companyKey(ev.company))))
-  const mailOf = new Map(emails.map((e) => [`email-${e.id}`, e]))
   // A booking in the mail, not a request, nor one dismissed, already past or an agency's own: judged before the same-day dedupe,
   // or a dismissed confirmation could win it and hide a valid one.
   const bookable = (e) => e.type === "interview_booked" && !e.dismissed && !(time(e.at) < now) && !(e.sender_type === "agency" && ownDomain(domainOf(e.from), [e.company]))
-  // Mail with a stored instant sorts by it; without one, its day stands.
-  const instant = (u) => time(mailOf.get(u.id)?.at)
-  const rows = upcoming(roles, emails, events.filter(reads), now, 60, bookable)
   const out = []
-  for (const u of rows.sort((a, b) => (instant(a) || time(a.start)) - (instant(b) || time(b.start)))) {
+  for (const u of upcoming(roles, emails, events.filter(reads), now, 60, bookable)) {
     const key = companyKey(u.company)
     if (!key || roles.some((r) => r.stage !== "closed" && sameCompany(r.company, u.company)) || out.some((r) => sameCompany(r.company, u.company))) continue
     out.push({ key, company: u.company, start: u.start, timed: u.timed, ...(u.time ? { time: u.time } : {}), title: u.title, source: u.source, ...(u.roleId ? { roleId: u.roleId } : {}) })

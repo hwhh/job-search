@@ -44,23 +44,25 @@ export const eventTime = (start: string) => {
 
 export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] = []): AgendaItem[] {
   const out: AgendaItem[] = []
-  const stepDays = new Set<string>()
+  // One item per company per day: a booking and its reminder, a card's next step and its calendar event (the event
+  // shows: it has the time), or an email already set as a card's next step or in your calendar, show once.
+  const seen = new Set<string>()
+  for (const ev of events) {
+    // Its card, or else the one open card at its company: an event read before its card was added ("Add card") is that card's.
+    const atCompany = live(roles).filter((r) => !!ev.company && key(r.company) === key(ev.company))
+    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId) ?? (atCompany.length === 1 ? atCompany[0] : undefined)
+    const company = role?.company ?? ev.company
+    if (company) seen.add(`${day}|${key(company)}`)
+    if (role) seen.add(`${day}|${role.id}`)
+    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
+  }
   for (const r of live(roles)) {
-    if (r.nextDate) {
-      stepDays.add(`${r.nextDate}|${key(r.company)}`)
+    if (r.nextDate && !seen.has(`${r.nextDate}|${r.id}`)) {
+      seen.add(`${r.nextDate}|${key(r.company)}`)
       out.push({ id: `step-${r.id}`, day: r.nextDate, kind: "step", title: `${r.company} · ${r.next || "Next step"}`, detail: who(r), roleId: r.id, overdue: daysUntil(r.nextDate) < 0 })
     }
     const f = followUp(r)
     if (f) out.push({ id: `follow-${r.id}`, day: f.day, kind: "followup", title: `Follow up with ${r.company}`, detail: `${f.quiet ? `No movement in ${f.quiet} days` : "Moved today"} · ${who(r)}`, roleId: r.id, overdue: false })
-  }
-  // One item per company per day: a booking and its reminder, or an email already set as a card's next step or
-  // in your calendar, show once.
-  const seen = new Set(stepDays)
-  for (const ev of events) {
-    const day = dayKey(new Date(ev.start)), role = live(roles).find((r) => r.id === ev.roleId), company = role?.company ?? ev.company
-    if (company) seen.add(`${day}|${key(company)}`)
-    if (role) seen.add(`${day}|${role.id}`)
-    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
   }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
     // The day is the local day of the parsed instant (`at`), so it follows the user's time zone.

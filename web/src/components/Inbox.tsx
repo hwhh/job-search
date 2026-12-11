@@ -8,7 +8,7 @@ import { dayKey, shortDate } from "@/lib/dates"
 import { eventTime } from "@/lib/agenda"
 import type { BookedRow, Conversation, Graph } from "@/lib/graph"
 import { companyKey } from "@/lib/mail"
-import { Exists, createDoc, patchDoc, type Email, type Role } from "@/lib/store"
+import { Exists, createDoc, patchDoc, type Email, type LoadState, type Role } from "@/lib/store"
 import { chip } from "@/lib/tone"
 
 // Dismisses mail one by one so a stale id fails alone: the rest stay dismissed and the error names how many didn't.
@@ -20,7 +20,7 @@ async function dismiss(ids: string[]) {
 
 // The Inbox tab: everything in your job mail that wants something from you, from the graph (jobs/graph.mjs):
 // replies you owe, interviews booked with no card, cold pitches, and personal notices.
-export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; roles: Role[]; emails: Email[]; onOpenRole: (id: string) => void }) {
+export function Inbox({ graph, state, roles, emails, onOpenRole }: { graph: Graph; state: LoadState; roles: Role[]; emails: Email[]; onOpenRole: (id: string) => void }) {
   const [error, setError] = useState("")
   const [cold, setCold] = useState(false)
   const [personal, setPersonal] = useState(false)
@@ -33,6 +33,12 @@ export function Inbox({ graph, roles, emails, onOpenRole }: { graph: Graph; role
     else out.push([c])
     return out
   }, [])
+  // An empty graph after a failed load is no news: say so instead of "No one is waiting on you".
+  if (state === "error") return (
+    <Card className="mx-auto w-full max-w-3xl">
+      <CardHeader><CardTitle>Couldn't load your inbox</CardTitle><CardDescription>The server didn't answer. Check that it's running (npm start), then reload the page.</CardDescription></CardHeader>
+    </Card>
+  )
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-4">
       {error && <p className="text-sm text-destructive">{error}</p>}

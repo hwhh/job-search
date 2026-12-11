@@ -34,7 +34,7 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [tab, setTab] = useState("overview")
-  const graph = useGraph()
+  const { value: graph, state: graphState } = useGraph()
   // The search result a view should scroll to and show (a suggestion, a calendar day).
   // n remounts the view on every pick, so it starts fresh on the result even if the same one is picked again.
   const [seek, setSeek] = useState<(Target & { n: number }) | null>(null)
@@ -109,7 +109,7 @@ export default function App() {
           <TabsTrigger value="prep">Prep</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><Overview graph={graph} roles={roles} emails={emails} mail={mail} onOpenRole={setOpenId} /></TabsContent>
-        <TabsContent value="inbox"><Inbox graph={graph} roles={roles} emails={emails} onOpenRole={setOpenId} /></TabsContent>
+        <TabsContent value="inbox"><Inbox graph={graph} state={graphState} roles={roles} emails={emails} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>

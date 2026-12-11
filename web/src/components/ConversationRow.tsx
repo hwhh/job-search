@@ -19,7 +19,7 @@ function CardStage({ role, onOpen }: { role?: Role; onOpen: (id: string) => void
 // A conversation waiting on you: who, which card, the newest ask, and what to do about it (Overview and Inbox).
 export function ConversationRow({ c, role, email, onOpenRole, onError }: { c: Conversation; role?: Role; email?: Email; onOpenRole: (id: string) => void; onError: (m: string) => void }) {
   const href = mailLink(c.newest)
-  const handled = () => Promise.all(c.emailIds.map((id) => patchDoc("emails", id, { dismissed: true }))).catch((e) => onError(e.message))
+  const handled = () => Promise.all(c.dismissIds.map((id) => patchDoc("emails", id, { dismissed: true }))).catch((e) => onError(e.message))
   return (
     <div className="grid min-w-0 gap-0.5 rounded-lg px-2 py-2 hover:bg-muted/60">
       <div className="flex min-w-0 items-baseline gap-2">
