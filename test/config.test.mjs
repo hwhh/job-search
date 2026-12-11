@@ -24,3 +24,22 @@ test("a config.json saved before the text-only command lost its tools runs witho
   assert.ok(argv.includes("--strict-mcp-config") && argv.includes("--no-chrome"), "no MCP servers or browser tools")
   assert.equal(argv[argv.indexOf("--model") + 1], "sonnet", "the saved model is kept")
 })
+
+// Proves the same for research, through the real research job: a command saved while research still had the shell
+// and your connected apps runs with web search and nothing else.
+test("a config.json saved before research lost its other tools runs with web search only", () => {
+  const data = mkdtempSync(join(dir, "research-"))
+  const asked = join(data, "asked.txt")
+  const saved = [join(data, "codex"), "--search", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-m", "gpt-x", "-"]
+  writeFileSync(join(data, "config.json"), JSON.stringify({ llm: { research: saved } }))
+  const fake = new URL("./fixtures/fake-research-model.mjs", import.meta.url).pathname
+  writeFileSync(join(data, "codex"), `#!/bin/sh\nprintf '%s\\n' "$@" > "$JOB_SEARCH_DATA/argv.log"\nexec "${process.execPath}" "${fake}" "${asked}"\n`, { mode: 0o755 })
+
+  const out = execFileSync(process.execPath, [new URL("../jobs/research.mjs", import.meta.url).pathname, "Acme"], { env: { ...process.env, JOB_SEARCH_DATA: data }, encoding: "utf8" })
+  assert.match(out, /research: Acme done/)
+  const argv = readFileSync(join(data, "argv.log"), "utf8").split("\n")
+  assert.equal(argv[0], "--search", "web search is kept")
+  for (const off of ["shell_tool", "apps", "plugins", "view_image"]) assert.ok(argv.some((a, i) => a === off && argv[i - 1] === "--disable"), `${off} is off`)
+  assert.ok(argv.includes("--ignore-user-config"), "no MCP servers from your own Codex config")
+  assert.equal(argv[argv.indexOf("-m") + 1], "gpt-x", "the saved model is kept")
+})

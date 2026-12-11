@@ -9,23 +9,26 @@ const ROOT = new URL("..", import.meta.url).pathname
 export const localFile = process.env.JOB_SEARCH_DATA ? join(process.env.JOB_SEARCH_DATA, "config.json") : join(ROOT, "config.json")
 const read = (file) => JSON.parse(readFileSync(file, "utf8"))
 
-// The command lines each model CLI runs headless with the prompt on stdin. "parse" turns text into JSON and its
-// prompts carry untrusted email text, so it gets no tools; "research" keeps web search.
-// Claude: `--tools ""` removes every built-in tool, `--strict-mcp-config` every MCP server and `--no-chrome` the
-// browser tools, which that flag leaves in; `--setting-sources project` keeps your own Claude hooks out of these calls.
-// Codex has no switch for "no tools", so "parse" turns off what can read or send: the shell, the image viewer, web
-// search, your connected apps, plugins, and (with your own Codex config) your MCP servers.
-const CLAUDE_TEXT_ONLY = ["--tools", "", "--strict-mcp-config", "--no-chrome"]
-const CODEX_TEXT_ONLY = ["--ignore-user-config", ...["shell_tool", "apps", "plugins", "view_image"].flatMap((f) => ["--disable", f]), "-c", 'web_search="disabled"']
+// The command lines each model CLI runs headless with the prompt on stdin. Both read untrusted text ("parse" emails,
+// "research" web pages), so neither can touch this machine or your accounts: "parse" gets no tools, "research" web
+// search and nothing else.
+// Claude: `--tools` names every built-in tool the call has ("" is none) and `--allowedTools` lets the web ones run
+// unasked; `--strict-mcp-config` removes every MCP server and `--no-chrome` the browser tools, which that flag leaves
+// in; `--setting-sources project` keeps your own Claude hooks out of these calls.
+// Codex has no switch for "no tools", so both turn off what can read or act here: the shell, the image viewer, your
+// connected apps, plugins, and (with your own Codex config) your MCP servers. "parse" turns off web search too.
+const CLAUDE_WEB = "WebSearch,WebFetch"
+const CLAUDE_NOTHING_LOCAL = ["--strict-mcp-config", "--no-chrome"]
+const CODEX_NOTHING_LOCAL = ["--ignore-user-config", ...["shell_tool", "apps", "plugins", "view_image"].flatMap((f) => ["--disable", f])]
 export const PROVIDERS = {
   claude: (model) => {
     const base = ["claude", "-p", "--model", model || "haiku", "--output-format", "text"]
-    const tail = ["--permission-mode", "dontAsk", "--setting-sources", "project"]
-    return { parse: [...base, ...CLAUDE_TEXT_ONLY, ...tail], research: [...base, "--allowedTools", "WebSearch,WebFetch", ...tail] }
+    const tail = [...CLAUDE_NOTHING_LOCAL, "--permission-mode", "dontAsk", "--setting-sources", "project"]
+    return { parse: [...base, "--tools", "", ...tail], research: [...base, "--tools", CLAUDE_WEB, "--allowedTools", CLAUDE_WEB, ...tail] }
   },
   codex: (model) => {
-    const exec = (flags) => ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", ...flags, ...(model ? ["-m", model] : []), "-"]
-    return { parse: ["codex", ...exec(CODEX_TEXT_ONLY)], research: ["codex", "--search", ...exec([])] }
+    const exec = (flags) => ["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", ...CODEX_NOTHING_LOCAL, ...flags, ...(model ? ["-m", model] : []), "-"]
+    return { parse: ["codex", ...exec(["-c", 'web_search="disabled"'])], research: ["codex", "--search", ...exec([])] }
   },
 }
 
@@ -35,11 +38,11 @@ export const aiOf = ([cmd, ...args]) => {
   return { provider: basename(cmd ?? ""), model: flag >= 0 ? args[flag + 1] : "" }
 }
 
-// config.json keeps the "parse" command Setup wrote, but only the CLI and model are read from it: its flags always
-// come from PROVIDERS, so taking its tools away reaches a config.json saved earlier. Any other command runs as written.
-const textOnly = (command = []) => {
+// config.json keeps the commands Setup wrote, but only the CLI and model are read from them: their flags always come
+// from PROVIDERS, so taking tools away reaches a config.json saved earlier. Any other command runs as written.
+const fromCode = (task, command = []) => {
   const { provider, model } = aiOf(command)
-  return Object.hasOwn(PROVIDERS, provider) ? [command[0], ...PROVIDERS[provider](model).parse.slice(1)] : command
+  return Object.hasOwn(PROVIDERS, provider) ? [command[0], ...PROVIDERS[provider](model)[task].slice(1)] : command
 }
 
 export const configured = () => existsSync(localFile)
@@ -47,5 +50,5 @@ export const localConfig = () => (configured() ? read(localFile) : {})
 export function loadConfig() {
   const base = read(join(ROOT, "config.example.json")), local = localConfig()
   const c = { ...base, ...local, profile: { ...base.profile, ...local.profile }, everyMinutes: { ...base.everyMinutes, ...local.everyMinutes } }
-  return { ...c, llm: { ...c.llm, parse: textOnly(c.llm.parse) } }
+  return { ...c, llm: { ...c.llm, parse: fromCode("parse", c.llm.parse), research: fromCode("research", c.llm.research) } }
 }
