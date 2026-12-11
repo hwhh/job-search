@@ -82,11 +82,10 @@ function conversations(emails, roles, now) {
   // A booking answers only an interview request or a pitch, from any sender when it is on the ask's card (a generic
   // Cal.com address), or from the same counterparty when it names no job ("Sam Reyes via Calendly"). A cancelled
   // booking answers nothing.
-  const booked = grouped.filter((x) => x.type === "interview_booked" && !x.cancelled)
   const bookable = (a) => a.type === "interview_request" || PITCH_TYPES.has(a.type)
   const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
   const noJob = (x) => !x.roleId && !companyKey(x.company)
-  const closed = (a, list) => list.concat(booked.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
+  const closed = (a, list) => list.concat(grouped.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
     && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
   const job = (a) => a.roleId || companyKey(a.company)
   const repliedNotice = (e) => isLinkedIn(e) && /^message replied:/i.test(e.subject ?? "")
@@ -96,13 +95,13 @@ function conversations(emails, roles, now) {
   const stageOf = new Map(roles.map((r) => [r.id, r.stage]))
   const out = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
-    // Each job's open ask-type ask if it has one, else its newest ask; then those still open, newest first.
+    // The newest ask about each job (not a folded copy), then those still open, newest first.
     const isOpen = (a) => !answered(a) && !closed(a, list)
     const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()]
-      .map((group) => group.find((a) => ASK_TYPES.has(a.type) && !a.foldedInto && isOpen(a)) ?? group[0])
+      .map((group) => group.find((a) => !a.foldedInto) ?? group[0])
     const open = asks.filter(isOpen).sort((a, b) => time(b.received) - time(a.received))
     if (!open.length) continue
-    const e = open.find((a) => ASK_TYPES.has(a.type)) ?? open[0]
+    const e = open.find((a) => ASK_TYPES.has(a.type)) ?? open.find((a) => !personalNotice(a)) ?? open[0]
     const mail = all.get(key), { company, roleId } = e
     const firm = mail.map(firmOf).find(Boolean)
     const replied = mail.filter((x) => x.replied === true)

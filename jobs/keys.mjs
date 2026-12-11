@@ -23,8 +23,8 @@ export const WEBMAIL = /^(gmail\.com|googlemail\.com|(outlook|hotmail|live|yahoo
 const NOT_A_PERSON = /\b(team|talent|hiring|recruit\w*|people|hr|careers?|jobs?|acquisition|the|notifications?|support|staffing|linkedin|interviews?|scheduling|scheduler|candidates?|experience|coordinat\w*|operations|ops|office|admin|desk|reply)\b/i
 // The person writing, by name: "Sam Reyes via LinkedIn" (or via Calendly, Paraform...) -> "Sam Reyes"; "" for a mailbox.
 export const personName = (e) => {
-  const name = (e.fromName ?? "").replace(/\s+via\s+\S.*$/i, "").trim()
-  return /^[\p{L}'.-]+(\s+[\p{L}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
+  const name = (e.fromName ?? "").normalize("NFC").replace(/\s+via\s+\S.*$/i, "").trim()
+  return /^[\p{L}\p{M}'.-]+(\s+[\p{L}\p{M}'.-]+){1,3}$/u.test(name) && !NOT_A_PERSON.test(name) ? name : ""
 }
 // Calendar mail: Google, Outlook, Calendly and Cal.com invites, updates, replies and cancellations.
 export const INVITE = /^((updated )?invitation( with note)?|new event|accepted|declined)( event)?:/i
