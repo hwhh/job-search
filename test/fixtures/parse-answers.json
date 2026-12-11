@@ -348,5 +348,52 @@
   "sender_type": "in-house",
   "opportunities": [],
   "at": "2027-02-29T10:00:00-05:00"
+ },
+ "Jobs for you in New York": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "lead",
+  "company": "Wrong Co"
+ },
+ "Thank you for applying to Orchid Labs": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "lead",
+  "company": "Wrong Co"
+ },
+ "Thanks for applying to Acme, want to chat?": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "lead",
+  "company": "Acme"
+ },
+ "Invitation: Intro call @ Mon Mar 16, 2026 10:30am - 11am (EDT)": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-03-16T10:30:00-05:00"
+ },
+ "Invitation: Chat @ Tue Mar 17, 2026": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-03-17T09:00:00Z"
  }
 }

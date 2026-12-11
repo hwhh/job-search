@@ -241,3 +241,21 @@ test("a re-parsed email that is an alert now adds its roles even though jobsAdde
   assert.equal(rows("suggestions").length, 1)
   assert.equal(rows("emails")[0].jobsAdded, 1)
 })
+
+test("rules have the final say on templated mail: an alert skips the model, an ATS confirmation, a Google invite's time", () => {
+  const { dir, put, rows, runFails } = workspace("mail-messages.json", { TZ: "UTC" })
+  const google = { from: "calendar-notification@google.com", fromName: "Google Calendar", received: "2026-03-10T10:00:00.000Z" }
+  put("emails", "alert", mail("Jobs for you in New York", { from: "jobalerts-noreply@linkedin.com", fromName: "LinkedIn Job Alerts" }))
+  put("emails", "app", mail("Thank you for applying to Orchid Labs", { from: "no-reply@us.greenhouse-mail.io", fromName: "Orchid Labs" }))
+  put("emails", "person", mail("Thanks for applying to Acme, want to chat?", { from: "sam.ortiz@gmail.com" }))
+  put("emails", "invite", mail("Invitation: Intro call @ Mon Mar 16, 2026 10:30am - 11am (EDT)", { ...google, body: "Intro call\n\nMonday Mar 16, 2026 ⋅ 10:30am – 11am (Eastern Time - New York)\n" }))
+  put("emails", "notime", mail("Invitation: Chat @ Tue Mar 17, 2026", { ...google, body: "Chat\n\nTuesday Mar 17, 2026 ⋅ 9am – 9:30am (Atlantis Time - Nowhere)\n" }))
+  assert.equal(runFails("parse").status, 0)
+  const e = byId(rows("emails"))
+  assert.deepEqual([e.alert.type, e.alert.company, e.alert.summary, e.alert.model, e.alert.v, e.alert.jobsAdded, e.alert.status], ["job_alert", null, "LinkedIn job alert", "rules", 2, 0, "done"], "the model called it a lead")
+  assert.equal(readFileSync(join(dir, "model-calls.log"), "utf8").trim(), "4", "one batch, of the four other emails: the alert is not in it")
+  assert.deepEqual([e.app.type, e.app.company], ["application", "Orchid Labs"], "from an ATS: the subject's company, whatever the model said")
+  assert.deepEqual([e.person.type, e.person.company], ["lead", "Acme"], "a person at a webmail address is not a confirmation")
+  assert.deepEqual([e.invite.at, e.invite.date], ["2026-03-16T14:30:00.000Z", "2026-03-16"], "10:30 in New York after the clocks change is 14:30Z, not the model's 15:30Z")
+  assert.deepEqual([e.notime.type, e.notime.at], ["interview_booked", "2026-03-17T09:00:00.000Z"], "no readable time line: the model's time stands")
+})

@@ -7,6 +7,7 @@ import * as db from "../server/db.mjs"
 import { keep } from "./fit.mjs"
 import { CANCEL, LINKEDIN, cancelTitle, eventTitle, sameParty, topic } from "./keys.mjs"
 import { askJson, config, modelName } from "./llm.mjs"
+import { decide, isJobAlert } from "./rules.mjs"
 
 const TYPES = ["lead", "application", "interview_request", "interview_booked", "interview_cancelled", "assessment", "rejection", "offer", "recruiter_message", "not_job"]
 const BATCH = 8
@@ -95,8 +96,36 @@ if (process.argv[2] === "--check") {
 
 const pending = db.all("emails").filter((e) => e.v !== 2).sort((a, b) => a.received.localeCompare(b.received))
 let parsed = 0, roles = 0
-for (let i = 0; i < pending.length; i += BATCH) {
-  const batch = pending.slice(i, i + BATCH)
+
+// Writes one classification. Rules have the final say over the model on type, company and interview time; the model's
+// answer fills the rest.
+function save(e, r, model) {
+  const rule = decide(e) ?? {}
+  const type = rule.type ?? settleType(e, r.type)
+  const company = rule.company ?? clamp(r.company, 120)
+  const summary = clamp(r.summary, 200) ?? ""
+  // Alert roles are added once per alert; mail that was not an alert before counts as a new one (the id dedupes).
+  const alert = type === "job_alert" && (e.type !== "job_alert" || e.jobsAdded === undefined)
+  const added = alert ? addAlertJobs(r.jobs, e.received) : 0
+  roles += added
+  db.patch("emails", e.id, {
+    ...(e.status === "unparsed" ? { status: HIDDEN.has(type) || e.backfill ? "done" : "new" } : {}),
+    ...(legacyDone(e) ? { dismissed: true } : {}),
+    ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
+    type, reschedule: r.reschedule === true, company, role: clamp(r.role, 160),
+    ...settleAt(rule.at ?? r.at, realDay(r.date)), summary,
+    sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
+    model, v: 2,
+  })
+  parsed++
+}
+
+// LinkedIn's job-alert digests never yield a role and are not worth a model call.
+const alerts = pending.filter(isJobAlert)
+for (const e of alerts) save(e, { type: "job_alert", summary: "LinkedIn job alert", jobs: [] }, "rules")
+const todo = pending.filter((e) => !isJobAlert(e))
+for (let i = 0; i < todo.length; i += BATCH) {
+  const batch = todo.slice(i, i + BATCH)
   let results
   try {
     results = await askJson("parse", prompt(batch))
@@ -121,22 +150,7 @@ for (let i = 0; i < pending.length; i += BATCH) {
       console.error(`parse: warning: ${e.id}: malformed jobs list, left to retry`)
       continue
     }
-    const type = settleType(e, r.type)
-    const summary = clamp(r.summary, 200) ?? ""
-    // Alert roles are added once per alert; mail that was not an alert before counts as a new one (the id dedupes).
-    const alert = type === "job_alert" && (e.type !== "job_alert" || e.jobsAdded === undefined)
-    const added = alert ? addAlertJobs(jobs, e.received) : 0
-    roles += added
-    db.patch("emails", e.id, {
-      ...(e.status === "unparsed" ? { status: HIDDEN.has(type) || e.backfill ? "done" : "new" } : {}),
-      ...(legacyDone(e) ? { dismissed: true } : {}),
-      ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
-      type, reschedule: r.reschedule === true, company: clamp(r.company, 120), role: clamp(r.role, 160),
-      ...settleAt(r.at, realDay(r.date)), summary,
-      sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
-      model: modelName("parse"), v: 2,
-    })
-    parsed++
+    save(e, { ...r, jobs }, modelName("parse"))
   }
 }
 console.log(`parse: ${parsed}/${pending.length} emails classified, ${roles} LinkedIn roles added`)
