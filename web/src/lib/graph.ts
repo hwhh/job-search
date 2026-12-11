@@ -4,7 +4,7 @@ import { useRemote } from "./store"
 
 export type CompanyStatus = "lead" | "applied" | "in_process" | "offer" | "rejected"
 export type Conversation = {
-  key: string; name: string; kind: "personal" | "agency" | "in-house" | null; firm?: string; company?: string; roleId?: string; board?: { roleId?: string; cards: number }
+  key: string; name: string; kind: "personal" | "agency" | "in-house" | null; firm?: string; company?: string; roleId?: string; board?: { roleId?: string; cards: number }; via?: { name: string; people: number }
   turn: "yours" | "cold" | "personal"; engaged: boolean; repliedAt?: string; dismissIds: string[]
   newest: { id: string; subject: string; summary: string; received: string; from: string; messageId?: string; linkedin: boolean; type: string }
 }
