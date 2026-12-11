@@ -55,7 +55,7 @@ export function searchIndex({ roles, emails, suggestions, research, tags, agenda
     }) },
     // Named people at a company (jobs/graph.mjs): open its one card, else the Inbox where their mail is.
     { name: "People", entries: status.flatMap((row) => (row.people ?? []).map((p) => ({
-      key: `person-${row.key}-${p.key}`, title: p.name, detail: [row.name, p.via && `via ${p.via}`].filter(Boolean).join(" · "), target: row.card ? role(row.card) : { kind: "tab", tab: "inbox" }, text: [p.name, row.name, p.via, ...row.titles].filter(Boolean).join(" "),
+      key: `person-${row.key}-${p.key}`, title: p.name, detail: [row.name, p.via && `via ${p.via}`].filter(Boolean).join(" · "), target: roles.some((r) => r.id === row.card && r.stage !== "closed") ? role(row.card!) : { kind: "tab", tab: "inbox" }, text: [p.name, row.name, p.via, ...row.titles].filter(Boolean).join(" "),
     }))) },
     { name: "Calendar", entries: agenda.map((a) => ({ key: `cal-${a.id}`, title: a.title, detail: `${new Date(`${a.day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${a.detail}`, target: { kind: "day", day: a.day }, text: `${a.title} ${a.detail} ${a.day}` })) },
   ]

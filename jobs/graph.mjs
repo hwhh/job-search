@@ -55,7 +55,7 @@ const firmOf = (e) => {
 // address only through a relay that carries the person's name ("Sam Reyes via Calendly").
 const ROLE_MAILBOX = /^(hello|info|support|team|jobs?|careers?|talent|recruit\w*|hr|people|hiring|mailer-daemon)$/i
 const namedPerson = (e) => {
-  const local = (e.from ?? "").split("@")[0]
+  const local = (e.from ?? "").split("@")[0].split("+")[0]
   return ROLE_MAILBOX.test(local) || (SERVICE.test(e.from ?? "") && !/\svia\s/i.test(e.fromName ?? "")) ? "" : personName(e)
 }
 
@@ -249,7 +249,7 @@ function statuses(roles, emails, events) {
     }
     // Every named person whose mail lands here, whatever its age or state; the firm's label only from an agency's mail.
     const who = namedPerson(e), pkey = `person:${personKey(who)}`
-    if (who && personKey(who) && !personalNotice(e)) {
+    if (who && personKey(who)) {
       const via = firm && !ownDomain(firm, names) ? firmLabel(firm) : undefined, had = n.people.get(pkey)
       if (!had) n.people.set(pkey, { key: pkey, name: who, ...(via ? { via } : {}) })
       else if (via && !had.via) had.via = via

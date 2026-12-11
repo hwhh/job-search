@@ -786,3 +786,11 @@ test("graph: a company's people stay once their mail is old, replied or dismisse
   assert.deepEqual(names("Halberd"), ["Ann Hale", "Pat Kim"], "an old, replied, dismissed in-house contact stays")
   assert.deepEqual(names("Kestrel Labs"), ["Cy Dunn", "Sam Reyes"])
 })
+
+test("graph: a plus-tagged role mailbox is no person, and a LinkedIn interview request that names a colleague still lists its sender", () => {
+  const g = graphWith({ emails: [
+    email("pt", 2, "careers+kestrel@agency.example", "Ria Cole", "Role", "lead", "Kestrel Labs"),
+    email("li-ask", 1, "messages-noreply@linkedin.com", "Lia Voss via LinkedIn", "Lia Voss messaged you", "interview_request", "Kestrel Labs", { body: "Interview? You both work at Kestrel Labs" }),
+  ] })
+  assert.deepEqual((statusOf(g, "Kestrel Labs").people ?? []).map((p) => p.name).sort(), ["Lia Voss", "Sam Reyes"])
+})

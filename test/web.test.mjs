@@ -127,3 +127,12 @@ test("search: People lists a company's named people, opening its single card or 
   assert.deepEqual([people("Kestrel", undefined), people("Kestrel", []), people("zzz")], [undefined, undefined, undefined])
   assert.deepEqual(search(searchIndex({ ...sources, status }), "  "), [])
 })
+
+test("search: a person's card opens only when it is loaded and open", async () => {
+  const { search, searchIndex } = await load("/src/lib/search.ts")
+  const row = (card) => ({ key: "k", name: "Kestrel Labs", status: "applied", roleIds: [card], card, titles: [], agencies: [], last: "2026-12-09T00:00:00.000Z", people: [{ key: "person:sam-reyes", name: "Sam Reyes" }] })
+  const target = (roles, card) => search(searchIndex({ roles, emails: [], suggestions: [], research: [], tags: [], agenda: [], status: [row(card)] }), "sam")[0].hits[0].target
+  assert.deepEqual(target([card("r-a", "Kestrel Labs", "applied")], "r-a"), { kind: "role", id: "r-a" })
+  assert.deepEqual(target([], "r-a"), { kind: "tab", tab: "inbox" }, "a card id not in the loaded roles")
+  assert.deepEqual(target([card("r-a", "Kestrel Labs", "closed")], "r-a"), { kind: "tab", tab: "inbox" }, "a closed card")
+})
