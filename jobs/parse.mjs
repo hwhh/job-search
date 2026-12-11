@@ -5,9 +5,9 @@
 import { createHash } from "node:crypto"
 import * as db from "../server/db.mjs"
 import { keep } from "./fit.mjs"
-import { CANCEL, LINKEDIN, cancelTitle, eventTitle, sameCompany, sameParty, topic } from "./keys.mjs"
+import { CANCEL, LINKEDIN, cancelTitle, eventTitle, sameParty, topic } from "./keys.mjs"
 import { askJson, config, modelName } from "./llm.mjs"
-import { decide, isJobAlert } from "./rules.mjs"
+import { invite, isJobAlert } from "./rules.mjs"
 
 const TYPES = ["lead", "application", "interview_request", "interview_booked", "interview_cancelled", "assessment", "rejection", "offer", "recruiter_message", "not_job"]
 const BATCH = 8
@@ -97,13 +97,11 @@ if (process.argv[2] === "--check") {
 const pending = db.all("emails").filter((e) => e.v !== 2).sort((a, b) => a.received.localeCompare(b.received))
 let parsed = 0, roles = 0
 
-// Writes one classification. Rules have the final say over the model on application type, company and interview time; the model's
+// Writes one classification. A Google invite's own time line has the final say over the model on the interview time; the model's
 // answer fills the rest.
 function save(e, r, model) {
-  const rule = decide(e) ?? {}
-  const type = rule.type ?? settleType(e, r.type)
-  // The subject's name can be shorter than the company's ("Shield" for "Shield AI"): then the model's stands.
-  const company = rule.company && !sameCompany(r.company, rule.company) ? rule.company : clamp(r.company, 120)
+  const type = settleType(e, r.type)
+  const company = clamp(r.company, 120)
   const summary = clamp(r.summary, 200) ?? ""
   // Alert roles are added once per alert; mail that was not an alert before counts as a new one (the id dedupes).
   const alert = type === "job_alert" && (e.type !== "job_alert" || e.jobsAdded === undefined)
@@ -114,7 +112,7 @@ function save(e, r, model) {
     ...(legacyDone(e) ? { dismissed: true } : {}),
     ...(alert || e.jobsAdded === undefined ? { jobsAdded: added } : {}),
     type, reschedule: r.reschedule === true, company, role: clamp(r.role, 160),
-    ...settleAt(rule.at ?? r.at, realDay(r.date)), summary,
+    ...settleAt(invite(e)?.at ?? r.at, realDay(r.date)), summary,
     sender_type: ["in-house", "agency"].includes(r.sender_type) ? r.sender_type : null, opportunities: opportunities(r.opportunities),
     model, v: 2,
   })
