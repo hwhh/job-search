@@ -6,6 +6,7 @@ import { createReadStream, existsSync, openSync, statSync } from "node:fs"
 import { createServer } from "node:http"
 import { extname, join, normalize } from "node:path"
 import { promisify } from "node:util"
+import { INTERVIEWING, briefDue, slug } from "../jobs/brief.mjs"
 import { configured, loadConfig } from "../jobs/config.mjs"
 import { readGraph } from "../jobs/graph.mjs"
 import * as db from "./db.mjs"
@@ -59,25 +60,37 @@ async function api(req, res, parts) {
     return send(res, 200, { ok: true })
   }
   const body = await readJson(req)
+  const before = db.get(collection, id)
   if (req.method === "PUT") db.set(collection, id, body)
   else if (req.method === "PATCH") {
     if (!db.patch(collection, id, body)) return send(res, 404, { error: "not found" })
   } else return send(res, 405, { error: "method not allowed" })
+  if (collection === "roles") researchOnEntry(before, db.get("roles", id))
   send(res, 200, { ok: true })
+}
+
+// A card that moves past Applied (recruiter screen onwards) has its company researched at once, unless its brief
+// is still fresh or already on its way. The timed research batch picks up any that fail.
+function researchOnEntry(before, role) {
+  if (!INTERVIEWING.includes(role.stage) || INTERVIEWING.includes(before?.stage)) return
+  if (typeof role.company !== "string" || !slug(role.company) || !configured()) return
+  if (running.has(runKey("research", [role.company])) || !briefDue(role.company, loadConfig().research.refreshDays)) return
+  start("research", [role.company])
 }
 
 // One run at a time per job and arguments: "research Acme" and "research Beta" run side by side, the timed
 // "research" batch alongside both.
 const runKey = (job, args = []) => [job, ...args.map(String)].join(" ")
 
-// Starts a job in the background. Output goes to data/<job>.log; the start time is kept in meta/jobs.
+// Starts a job in the background. Output goes to data/<job>.log. Only a timed run (no arguments) records its start
+// time in meta/jobs, so researching one company does not put off the daily batch.
 function start(job, args = []) {
   const log = openSync(`${ROOT}data/${job}.log`, "a")
   const child = spawn(process.execPath, [...JOBS[job], ...args.map(String)], { cwd: ROOT, stdio: ["ignore", log, log] })
   const key = runKey(job, args)
   running.add(key)
   child.on("close", () => running.delete(key))
-  db.set("meta", "jobs", { ...db.get("meta", "jobs"), [job]: Date.now() })
+  if (!args.length) db.set("meta", "jobs", { ...db.get("meta", "jobs"), [job]: Date.now() })
 }
 
 // Setup wizard: GET its state; POST /api/setup/check runs one check, POST /api/setup saves config.json.

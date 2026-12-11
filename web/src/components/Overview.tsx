@@ -8,8 +8,9 @@ import { eventTime } from "@/lib/agenda"
 import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
 import type { CompanyStatus, Graph, ReplyRow } from "@/lib/graph"
 import { LINKEDIN_MESSAGES, fromPerson, mailLink } from "@/lib/mail"
-import { patchDoc, runJob, type Email, type MailMeta } from "@/lib/store"
-import { TONE, chip, type Tone } from "@/lib/tone"
+import { stageLabel } from "@/lib/model"
+import { patchDoc, runJob, type Email, type MailMeta, type Role } from "@/lib/store"
+import { STAGE_TONE, TONE, chip, type Tone } from "@/lib/tone"
 
 const STATUS: { key: CompanyStatus; label: string; tone: Tone }[] = [
   { key: "offer", label: "Offer", tone: "emerald" },
@@ -22,11 +23,11 @@ const ago = (iso: string) => relDays(-daysSince(Date.parse(iso)))
 const fold = "mx-2 rounded-md px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
 
 // The Overview tab: what waits on your reply, what's coming up, and where each company stands (jobs/graph.mjs).
-export function Overview({ graph, emails, mail, onOpenRole }: { graph: Graph; emails: Email[]; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
+export function Overview({ graph, roles, emails, mail, onOpenRole }: { graph: Graph; roles: Role[]; emails: Email[]; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="grid gap-4">
-        <ReplyCard graph={graph} emails={emails} mail={mail} />
+        <ReplyCard graph={graph} roles={roles} emails={emails} mail={mail} onOpenRole={onOpenRole} />
         <UpcomingCard graph={graph} onOpenRole={onOpenRole} />
       </div>
       <StatusCard graph={graph} onOpenRole={onOpenRole} />
@@ -34,10 +35,17 @@ export function Overview({ graph, emails, mail, onOpenRole }: { graph: Graph; em
   )
 }
 
-function ReplyCard({ graph, emails, mail }: { graph: Graph; emails: Email[]; mail: MailMeta | null }) {
+// The Pipeline card a reply row is about, as the board has it: its stage, and a click opens it.
+function CardStage({ role, onOpen }: { role?: Role; onOpen: (id: string) => void }) {
+  if (!role) return null
+  return <button onClick={() => onOpen(role.id)} title={`Open the ${role.company} card`} className={`shrink-0 rounded-full px-1.5 text-[11px] font-medium hover:underline ${TONE[STAGE_TONE[role.stage]].chip}`}>{stageLabel(role.stage)}</button>
+}
+
+function ReplyCard({ graph, roles, emails, mail, onOpenRole }: { graph: Graph; roles: Role[]; emails: Email[]; mail: MailMeta | null; onOpenRole: (id: string) => void }) {
   const [error, setError] = useState("")
   const [linkedin, setLinkedin] = useState(false)
   const act = (p: Promise<unknown>) => p.catch((e) => setError(e.message))
+  const cardOf = (r: ReplyRow) => roles.find((x) => x.id === r.roleId)
   const handled = (r: ReplyRow) => act(Promise.all(r.emailIds.map((id) => patchDoc("emails", id, { dismissed: true }))))
   const synced = mail?.syncedAt ? `Mail synced ${new Date(mail.syncedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Mail not synced yet"
   return (
@@ -58,6 +66,7 @@ function ReplyCard({ graph, emails, mail }: { graph: Graph; emails: Email[]; mai
               <div className="flex items-baseline gap-2">
                 <span className="truncate text-sm font-medium">{r.name}</span>
                 {(r.company || r.firm) && <span className="truncate text-xs text-muted-foreground">{[r.company, r.firm].filter(Boolean).join(" · ")}</span>}
+                <CardStage role={cardOf(r)} onOpen={onOpenRole} />
                 <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(r.newest.received)}</span>
               </div>
               <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{r.newest.summary || r.newest.subject}</p>
@@ -79,6 +88,7 @@ function ReplyCard({ graph, emails, mail }: { graph: Graph; emails: Email[]; mai
                   <span className="truncate text-xs text-muted-foreground">{r.newest.subject}</span>
                   <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(r.newest.received)}</span>
                 </a>
+                <CardStage role={cardOf(r)} onOpen={onOpenRole} />
                 <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => handled(r)}><Check />Handled</Button>
               </div>
             ))}
