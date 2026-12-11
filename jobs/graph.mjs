@@ -107,6 +107,18 @@ function conversations(emails, roles, events, now) {
   // Engagement and the firm come from all of a counterparty's mail, not only the 30-day window.
   const all = Map.groupBy(emails, (e) => counterparty(e).key)
   const stageOf = new Map(roles.map((r) => [r.id, r.stage]))
+  // The card an ask is about: a stage on the board is open (unknown and closed stages don't count). The employer is
+  // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
+  // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
+  const open = new Map(roles.filter((r) => Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
+  const cardFor = ({ roleId, company, from }) => {
+    const linked = roles.find((r) => r.id === roleId)
+    const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
+    const employer = !named && linked ? linked.company : company
+    if (!named && open.has(roleId)) return { roleId, cards: 1 }
+    const cards = [...open.values()].filter((r) => sameCompany(r.company, employer))
+    return cards.length === 1 ? { roleId: cards[0].id, cards: 1 } : cards.length ? { cards: cards.length } : undefined
+  }
   const out = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
     // The newest ask about each job (not a folded copy), then those still open, newest first.
@@ -141,9 +153,10 @@ function conversations(emails, roles, events, now) {
       ? list.filter((x) => pitch(x) && !personalNotice(x) && !answered(x) && (!x.roleId || x.id === e.id) && !closed(x, list)).map((x) => x.id)
       : turn === "personal" ? list.filter((x) => personalNotice(x) && !x.dismissed).map((x) => x.id)
       : list.filter((x) => ask(x) && !answered(x) && open.some((a) => job(a) === job(x))).map((x) => x.id)
+    const board = cardFor(e)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin: isLinkedIn(e), type: e.type ?? "" }
     out.push({
-      key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), turn, engaged,
+      key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), ...(board ? { board } : {}), turn, engaged,
       ...(repliedAt ? { repliedAt: iso(repliedAt) } : {}), dismissIds, newest,
     })
   }
