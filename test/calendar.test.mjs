@@ -116,3 +116,23 @@ test("a title naming exactly one known employer decides the card, over an attend
   run("calendar-titles.json")
   assert.equal(event(title).roleId, "r-mercor", "with an open card it links there")
 })
+
+test("a title naming one employer picks among its cards by attendee; a shorter name counts only when it stands alone", () => {
+  db.exec("DELETE FROM docs")
+  put("roles", "r-orbit-a", { company: "Orbit", stage: "applied" })
+  put("roles", "r-orbit-b", { company: "Orbit", stage: "screen" })
+  put("roles", "r-kestrel", { company: "Kestrel", stage: "applied" })
+  put("roles", "r-labs", { company: "Kestrel Labs", stage: "applied" })
+  put("roles", "r-acme", { company: "Acme", stage: "applied" })
+  put("emails", "e1", { from: "lee@orbit-recruit.example", type: "lead", company: "Orbit", roleId: "r-orbit-b", received: "2026-01-01T00:00:00Z" })
+  put("emails", "e2", { from: "sol@other.example", type: "lead", company: "Kestrel", roleId: "r-kestrel", received: "2026-01-01T00:00:00Z" })
+  // An agency's own mail: its firm is not an employer, so its attendee's event stays on the client's card.
+  put("emails", "e3", { from: "sam@hays.example", type: "lead", company: "Hays", sender_type: "agency", roleId: "r-acme", received: "2026-01-01T00:00:00Z" })
+  run("calendar-employers.json")
+  assert.deepEqual(stored(), {
+    "Interview with Orbit": "r-orbit-b", // two Orbit cards: the attendee's mail picks one
+    "Kestrel Labs intro": "r-labs", // "Kestrel" only inside "Kestrel Labs"
+    "Kestrel / Kestrel Labs sync": "r-kestrel", // two employers named: the attendee decides as before
+    "Hays catch-up": "r-acme",
+  })
+})

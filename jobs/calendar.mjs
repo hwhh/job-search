@@ -2,7 +2,7 @@
 // they show on their card, the Calendar tab and Upcoming. Runs on its own (config.json everyMinutes.calendar):
 // Calendar answers slowly, so a full read takes minutes.
 // An event whose title names exactly one employer you know (an open card's company or one in your job mail) is that
-// employer's: on its card when it has one, else on none, under that name. Otherwise it belongs to an open card when, in this order, one attendee is someone whose mail is on that card, an
+// employer's: on its card when it has one (among several, the one an attendee points to), else on none, under that name. Otherwise it belongs to an open card when, in this order, one attendee is someone whose mail is on that card, an
 // attendee's address is at that company's domain, or the title names the company (and the event has attendees or
 // reads like an interview, so "Package from <company>" is not one). An event on no card is kept when an attendee
 // at a work address is someone in your job mail (a recruiter with no card yet, under the company their mail is
@@ -41,21 +41,30 @@ async function readCalendar(from, to) {
 // The one card a rule picks, or none when it picks several.
 const only = (roles) => (new Set(roles.map((r) => r.id)).size === 1 ? roles[0] : null)
 
-// The one known employer a title names, as its name; "Kestrel" inside "Kestrel Labs" is the longer one.
+// The one known employer a title names, as its name. A name counts unless every place it occurs in the title lies
+// inside a longer known name's ("Kestrel" in "Kestrel Labs intro", but not in "Kestrel / Kestrel Labs sync").
 function namedIn(title, employers) {
   const t = words(title)
-  const hit = [...employers.keys()].filter((k) => t.includes(words(k)))
-  const one = hit.filter((k) => !hit.some((o) => o !== k && words(o).includes(words(k))))
-  return one.length === 1 ? employers.get(one[0]) : null
+  const spans = (k) => {
+    const w = words(k), out = []
+    for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) out.push([i, i + w.length])
+    return out
+  }
+  const found = [...employers.keys()].map((k) => ({ k, at: spans(k), len: words(k).length })).filter((h) => h.at.length)
+  const standing = found.filter((h) => h.at.some(([s, e]) => !found.some((o) => o.len > h.len && o.at.some(([os, oe]) => os <= s && e <= oe))))
+  return standing.length === 1 ? employers.get(standing[0].k) : null
 }
 
-// { role, titled }: the card (if any), and the employer name when the title decided.
+// { role, titled }: the card (if any), and the employer name when the title decided. A named employer with several
+// open cards is still picked among by the attendee's mail or domain; none is picked when that does not settle it.
 function roleFor(event, roles, contacts, employers) {
   const attendees = event.attendees.map((a) => a.toLowerCase())
   const titled = attendees.length || INTERVIEW.test(event.title) ? namedIn(event.title, employers) : null
-  if (titled) return { role: only(roles.filter((r) => sameCompany(r.company, titled))), titled }
-  const role = byAttendeeOrTitle(event, attendees, roles, contacts)
-  return { role }
+  if (!titled) return { role: byAttendeeOrTitle(event, attendees, roles, contacts) }
+  const own = roles.filter((r) => companyKey(r.company) === companyKey(titled))
+  const ids = new Set(own.map((r) => r.id))
+  const scoped = new Map([...contacts].map(([a, rs]) => [a, rs.filter((r) => ids.has(r.id))]))
+  return { role: only(own) ?? byAttendeeOrTitle(event, attendees, own, scoped), titled }
 }
 
 function byAttendeeOrTitle(event, attendees, roles, contacts) {
@@ -82,7 +91,9 @@ const known = (name) => {
 }
 roles.forEach((r) => known(r.company))
 for (const e of db.all("emails").sort((a, b) => (a.received ?? "").localeCompare(b.received ?? ""))) {
-  if (e.type && e.type !== "interview_cancelled" && !NOT_JOB.has(e.type)) known(e.company)
+  // An agency writing from its own domain is no employer: its mail is about someone else's job.
+  const agencyItself = e.sender_type === "agency" && ownDomain(domainOf(e.from ?? ""), e.company ?? "")
+  if (e.type && e.type !== "interview_cancelled" && !NOT_JOB.has(e.type) && !agencyItself) known(e.company)
   if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from) || LINKEDIN.test(e.from)) continue
   people.set(e.from, e.company || people.get(e.from) || "")
   const role = e.roleId && roles.find((r) => r.id === e.roleId)

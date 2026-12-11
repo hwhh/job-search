@@ -555,3 +555,24 @@ test("graph: counts.booked counts the booked rows", () => {
   put("events", "c-mercor", { title: "Interview with Mercor", start: "2026-12-14T15:00:00.000Z", calendar: "Work", company: "Mercor" })
   assert.equal(JSON.parse(run("graph", "--counts", "--now", NOW)).booked, 1)
 })
+
+test("graph: a dismissed confirmation does not hide another sender's booking for the same company and day", () => {
+  const g = graphWith({ emails: [
+    email("zen-a", 1, "no-reply@zenith.example", "Zenith", "Interview confirmed", "interview_booked", "Zenith", { date: "2026-12-15", dismissed: true }),
+    email("zen-b", 2, "kai@zenith.example", "Kai Moss", "Your interview is booked", "interview_booked", "Zenith", { date: "2026-12-15" }),
+  ] })
+  assert.deepEqual(g.booked.filter((b) => b.company === "Zenith").map((b) => b.source), ["email"])
+})
+
+test("graph: a booking earlier today has gone, and booked rows follow the stored time", () => {
+  const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
+  const booking = (id, company, hours, days = 1) => email(id, days, `no-reply@${id}.example`, company, "Interview confirmed", "interview_booked", company, { date: "2026-12-09", ...(hours === null ? {} : { at: at(hours) }) })
+  const g = graphWith({ emails: [
+    booking("yarrow", "Yarrow", -2), // ended two hours ago
+    booking("walnut", "Walnut", 3),
+    booking("vale", "Vale", 1, 2), // the older mail, the earlier slot
+    booking("quince", "Quince", null), // no time: stays for its day
+  ] })
+  const names = g.booked.map((b) => b.company).filter((c) => ["Yarrow", "Walnut", "Vale", "Quince"].includes(c))
+  assert.deepEqual(names, ["Quince", "Vale", "Walnut"])
+})

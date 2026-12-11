@@ -1,0 +1,8 @@
+{
+  "events": [
+    { "calendar": "Work", "title": "Interview with Orbit", "inDays": 2, "attendees": ["lee@orbit-recruit.example"] },
+    { "calendar": "Work", "title": "Kestrel Labs intro", "inDays": 3, "attendees": ["x@elsewhere.example"] },
+    { "calendar": "Work", "title": "Kestrel / Kestrel Labs sync", "inDays": 4, "attendees": ["sol@other.example"] },
+    { "calendar": "Work", "title": "Hays catch-up", "inDays": 5, "attendees": ["sam@hays.example"] }
+  ]
+}

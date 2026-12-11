@@ -202,7 +202,8 @@ function statuses(roles, emails, events) {
   }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.last.localeCompare(a.last))
 }
 
-function upcoming(roles, emails, events, now, days = 14) {
+// `eligible` limits which mail may be listed, before the same-day dedupe; every mail still counts for supersession.
+function upcoming(roles, emails, events, now, days = 14, eligible = () => true) {
   const end = now + days * DAY, today = dayTime(dayKey(now)), last = dayTime(dayKey(end))
   const roleOf = (id) => roles.find((r) => r.id === id)
   const titled = (company, title) => (company && !title.toLowerCase().includes(company.toLowerCase()) ? `${company} · ${title}` : title || company || "")
@@ -218,7 +219,7 @@ function upcoming(roles, emails, events, now, days = 14) {
   const shown = []
   // Handled on a Reply row dismisses a request (gone here) and its grouped confirmations (kept). A confirmation beats
   // a request for the same company and day.
-  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
+  const mail = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && eligible(e) && !e.cancelled && !e.foldedInto && !(e.dismissed && e.type === "interview_request") && dayTime(e.date) >= today && dayTime(e.date) < last)
   // A later dated email from the same counterparty (same company and card when both name one) replaces an earlier
   // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
   // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
@@ -268,10 +269,14 @@ function bookings(roles, emails, events, now) {
   const words = (s) => ` ${(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `
   const reads = (ev) => INTERVIEW.test(ev.title ?? "") || (!!companyKey(ev.company) && words(ev.title).includes(words(companyKey(ev.company))))
   const mailOf = new Map(emails.map((e) => [`email-${e.id}`, e]))
+  // A booking in the mail, not a request, nor one dismissed, nor an agency's own: judged before the same-day dedupe,
+  // or a dismissed confirmation could win it and hide a valid one.
+  const bookable = (e) => e.type === "interview_booked" && !e.dismissed && !(e.sender_type === "agency" && ownDomain(domainOf(e.from), [e.company]))
+  // Mail with a stored instant is gone once it has passed and sorts by it; without one, its day stands.
+  const instant = (u) => time(mailOf.get(u.id)?.at)
+  const rows = upcoming(roles, emails, events.filter(reads), now, 60, bookable).filter((u) => !(instant(u) < now))
   const out = []
-  for (const u of upcoming(roles, emails, events.filter(reads), now, 60)) {
-    const e = mailOf.get(u.id)
-    if (e && (u.proposed || e.dismissed || (e.sender_type === "agency" && ownDomain(domainOf(e.from), [e.company])))) continue
+  for (const u of rows.sort((a, b) => (instant(a) || time(a.start)) - (instant(b) || time(b.start)))) {
     const key = companyKey(u.company)
     if (!key || roles.some((r) => r.stage !== "closed" && sameCompany(r.company, u.company)) || out.some((r) => sameCompany(r.company, u.company))) continue
     out.push({ key, company: u.company, start: u.start, timed: u.timed, ...(u.time ? { time: u.time } : {}), title: u.title, source: u.source, ...(u.roleId ? { roleId: u.roleId } : {}) })
