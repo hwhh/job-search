@@ -118,11 +118,14 @@ for (const event of events) {
   // One meeting invited to two accounts sits in two calendars: stored once.
   const id = createHash("sha1").update(`${event.title}|${event.start}`).digest("hex").slice(0, 24)
   if (kept.has(id)) continue
-  // When the event first appeared in Calendar, near enough when it was booked: graph.mjs closes an ask booked after it.
-  const seenAt = db.get("events", id)?.seenAt ?? new Date(now).toISOString()
-  kept.set(id, { title: event.title, start: event.start, calendar: event.calendar, seenAt, ...(role ? { roleId: role.id } : {}), ...(company ? { company } : {}) })
+  kept.set(id, { title: event.title, start: event.start, calendar: event.calendar, ...(role ? { roleId: role.id } : {}), ...(company ? { company } : {}) })
   if (role) linked++
 }
+// When the event was first stored, near enough when it was booked: graph.mjs closes an ask booked after it. A moved
+// event has a new id, so it keeps the time of the stored one with its title that this run no longer reads; a company
+// updating the invite is not you booking it.
+const gone = db.all("events").filter((e) => !kept.has(e.id))
+for (const [id, event] of kept) event.seenAt = db.get("events", id)?.seenAt ?? gone.find((e) => e.title === event.title)?.seenAt ?? new Date(now).toISOString()
 db.transaction(() => {
   for (const [id, event] of kept) db.set("events", id, event)
   // A calendar that failed to read keeps its events till a run reads it.
