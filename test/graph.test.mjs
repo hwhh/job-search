@@ -729,3 +729,30 @@ test("graph: via's employer is the linked card's company at any stage, and peopl
   assert.deepEqual(conv(g, "Bo Own").via, undefined)
   assert.deepEqual(conv(g, "Ann One").via, { name: "candidatelabs", people: 1 })
 })
+
+test("graph: status lists a company's named people and single card", () => {
+  const card = (id, company, stage) => ({ id, company, title: "Engineer", stage, stageAt: Date.parse(ago(20)) })
+  const lead = (id, name, from, company, more = {}) => email(id, 8, from, name, "Role for you", "lead", company, { dismissed: true, ...more })
+  const g = graphWith({
+    roles: [card("r-pk1", "Pike", "applied"), card("r-pk2", "Pike", "applied")],
+    emails: [
+      lead("cb", "Kit Moss", "kit@candidatelabs.example", "Cobalt Health"), // handled, but the company has a card
+      lead("g1", "Ria Cole", "careers@agency.example", "Kestrel Labs"), // a display name on a role-style mailbox
+      lead("g2", "", "careers@agency.example", "Kestrel Labs"),
+      lead("g3", "Talent Team", "team@agency.example", "Kestrel Labs"),
+      lead("g4", "张 伟", "zw@agency.example", "Kestrel Labs"), lead("g5", "李 娜", "ln@agency.example", "Kestrel Labs"),
+      lead("g6", "Nan Fourty", "nan@agency.example", 42),
+      lead("ghost", "Gil Hart", "gil@candidatelabs.example", "Ghost Co"), // only a dismissed pitch, no card
+      email("pn", 1, "messages-noreply@linkedin.com", "Pam Pale via LinkedIn", "Pam Pale messaged you", "recruiter_message", "Kestrel Labs", { body: "You both work at Kestrel Labs" }),
+    ],
+  })
+  const people = (name) => (statusOf(g, name).people ?? []).map((p) => [p.name, p.via])
+  assert.deepEqual(people("Kestrel Labs").sort(), [["Sam Reyes", "agency"], ["张 伟", "agency"], ["李 娜", "agency"]].sort(), "Sam once, though current and agency; no mailbox, notice or company 42")
+  assert.deepEqual(statusOf(g, "Kestrel Labs").people.find((p) => p.name === "Sam Reyes").key, "person:sam-reyes")
+  assert.deepEqual(people("Cobalt Health"), [["Kit Moss", "candidatelabs"]])
+  assert.deepEqual(people("Halberd"), [["Pat Kim", undefined]], "in-house: no via")
+  assert.deepEqual([statusOf(g, "Kestrel Labs").card, statusOf(g, "Cobalt Health").card, statusOf(g, "Halberd").card], ["r-proc", "r-offer", "r-hb"])
+  assert.deepEqual([statusOf(g, "Pike").card, statusOf(g, "Tidewater").card, statusOf(g, "Pike").people], [undefined, undefined, undefined], "two open cards, or only a closed one: no single card")
+  assert.equal(statusOf(g, "Ghost Co"), undefined, "known limit: a dismissed pitch with no card is not in status, so its recruiter is not searchable")
+  assert.ok(!JSON.stringify(g.status).includes("Gil Hart") && !JSON.stringify(g.status).includes("Pam Pale") && !JSON.stringify(g.status).includes("Nan Fourty"))
+})

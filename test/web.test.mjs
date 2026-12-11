@@ -108,3 +108,22 @@ test("rows and pitches: via text, and a pitch on your board", async () => {
   assert.match(cold, /No reply seen/)
   assert.doesNotMatch(cold, /via|undefined|on your board/)
 })
+
+test("search: People lists a company's named people, opening its single card or else the Inbox", async () => {
+  const { search, searchIndex } = await load("/src/lib/search.ts")
+  const status = [
+    { key: "kestrel-labs", name: "Kestrel Labs", status: "in_process", roleIds: ["r-proc"], card: "r-proc", titles: ["Staff Engineer"], agencies: [], last: "2026-12-09T00:00:00.000Z",
+      people: [{ key: "person:sam-reyes", name: "Sam Reyes", via: "agency" }, { key: "person:pat-kim", name: "Pat Kim" }] },
+    { key: "pike", name: "Pike", status: "applied", roleIds: ["r-pk1", "r-pk2"], titles: [], agencies: [], last: "2026-12-09T00:00:00.000Z", people: [{ key: "person:pia-pike", name: "Pia Pike", via: "agency" }] },
+  ]
+  const sources = { roles: [card("r-proc", "Kestrel Labs", "screen")], emails: [], suggestions: [], research: [], tags: [], agenda: [] }
+  const people = (query, ...s) => search(searchIndex({ ...sources, status: s.length ? s[0] : status }), query).find((g) => g.name === "People")?.hits
+  assert.deepEqual(people("Kestrel").map((h) => [h.title, h.detail, h.target]), [
+    ["Sam Reyes", "Kestrel Labs · via agency", { kind: "role", id: "r-proc" }], ["Pat Kim", "Kestrel Labs", { kind: "role", id: "r-proc" }]])
+  assert.deepEqual(people("pia").map((h) => h.target), [{ kind: "tab", tab: "inbox" }], "two open cards: no single card to open")
+  assert.deepEqual(people("staff engineer sam").map((h) => h.title), ["Sam Reyes"], "name, company, via and titles are all searched")
+  assert.equal(people("agency")?.length, 2)
+  // Bad input: no status, or an empty one, is no group and no throw; an empty query is nothing.
+  assert.deepEqual([people("Kestrel", undefined), people("Kestrel", []), people("zzz")], [undefined, undefined, undefined])
+  assert.deepEqual(search(searchIndex({ ...sources, status }), "  "), [])
+})

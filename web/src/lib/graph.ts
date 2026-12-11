@@ -8,7 +8,7 @@ export type Conversation = {
   turn: "yours" | "cold" | "personal"; engaged: boolean; repliedAt?: string; dismissIds: string[]
   newest: { id: string; subject: string; summary: string; received: string; from: string; messageId?: string; linkedin: boolean; type: string }
 }
-export type StatusRow = { key: string; name: string; status: CompanyStatus; roleIds: string[]; titles: string[]; agencies: { name: string; firm?: string }[]; last: string }
+export type StatusRow = { key: string; name: string; status: CompanyStatus; roleIds: string[]; titles: string[]; agencies: { name: string; firm?: string }[]; card?: string; people?: { key: string; name: string; via?: string }[]; last: string }
 export type UpcomingRow = { id: string; start: string; timed: boolean; title: string; company?: string; roleId?: string; source: "calendar" | "email"; proposed?: boolean; time?: string; detail?: string }
 export type BookedRow = { key: string; company: string; start: string; timed: boolean; time?: string; title: string; source: "calendar" | "email"; roleId?: string }
 export type Graph = { version: 2; now: string; conversations: Conversation[]; status: StatusRow[]; upcoming: UpcomingRow[]; booked: BookedRow[] }

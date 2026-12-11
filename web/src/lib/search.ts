@@ -3,6 +3,7 @@
 import type { AgendaItem } from "./agenda"
 import { EMAIL_LABEL, companyKey, emailText, sameCompany } from "./mail"
 import { fit } from "./fit"
+import type { StatusRow } from "./graph"
 import { stageLabel } from "./model"
 import type { CompanyTag, Email, Research, Role, Suggestion } from "./store"
 
@@ -24,7 +25,7 @@ export type Target = { kind: "role"; id: string } | { kind: "tab"; tab: string }
 export type Hit = { key: string; title: string; detail: string; target: Target }
 export type HitGroup = { name: string; total: number; hits: Hit[] }
 
-export type Sources = { roles: Role[]; emails: Email[]; suggestions: Suggestion[]; research: Research[]; tags: CompanyTag[]; agenda: AgendaItem[] }
+export type Sources = { roles: Role[]; emails: Email[]; suggestions: Suggestion[]; research: Research[]; tags: CompanyTag[]; agenda: AgendaItem[]; status?: StatusRow[] }
 type Entry = Hit & { text: string }
 
 const PER_GROUP = 8
@@ -34,7 +35,7 @@ const roleText = (r: Role) => [r.company, r.title, r.notes, r.next, r.source, ..
 const openRoleFor = (roles: Role[], company?: string | null) => roles.find((r) => r.stage !== "closed" && sameCompany(r.company, company)) ?? roles.find((r) => sameCompany(r.company, company))
 
 // One list per type, in the order each view sorts it, with the text each item is searched by.
-export function searchIndex({ roles, emails, suggestions, research, tags, agenda }: Sources): { name: string; entries: Entry[] }[] {
+export function searchIndex({ roles, emails, suggestions, research, tags, agenda, status = [] }: Sources): { name: string; entries: Entry[] }[] {
   const tagOf = new Map(tags.map((t) => [t.id, t]))
   const role = (id: string): Target => ({ kind: "role", id })
   return [
@@ -52,6 +53,10 @@ export function searchIndex({ roles, emails, suggestions, research, tags, agenda
       const r = openRoleFor(roles, b.company)
       return { key: `brief-${b.id}`, title: b.company, detail: b.about || b.summary, target: r ? role(r.id) : { kind: "tab", tab: "prep" }, text: [b.company, b.about, b.summary, ...b.focusAreas, ...b.tips, ...b.stages.flatMap((s) => [s.name, s.focus])].join(" ") }
     }) },
+    // Named people at a company (jobs/graph.mjs): open its one card, else the Inbox where their mail is.
+    { name: "People", entries: status.flatMap((row) => (row.people ?? []).map((p) => ({
+      key: `person-${row.key}-${p.key}`, title: p.name, detail: [row.name, p.via && `via ${p.via}`].filter(Boolean).join(" · "), target: row.card ? role(row.card) : { kind: "tab", tab: "inbox" }, text: [p.name, row.name, p.via, ...row.titles].filter(Boolean).join(" "),
+    }))) },
     { name: "Calendar", entries: agenda.map((a) => ({ key: `cal-${a.id}`, title: a.title, detail: `${new Date(`${a.day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${a.detail}`, target: { kind: "day", day: a.day }, text: `${a.title} ${a.detail} ${a.day}` })) },
   ]
 }

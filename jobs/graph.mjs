@@ -18,6 +18,8 @@ const HIDDEN_TYPES = new Set(["not_job", "job_alert", "interview_cancelled"])
 const ENGAGED_STAGES = new Set(["screen", "loop", "final", "offer"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
+// A card on the board: its stage is one the board shows (unknown and closed stages don't count).
+const isOpenCard = (r) => typeof r.stage === "string" && Object.hasOwn(STAGE_STATUS, r.stage)
 const TYPE_STATUS = { lead: "lead", recruiter_message: "lead", application: "applied", interview_request: "in_process", interview_booked: "in_process", assessment: "in_process", offer: "offer" }
 // Until the parse step marks reschedules itself: a move to a day, or a reschedule, new time or updated invitation.
 const RESCHEDULE = /\b(moved to (mon|tue|wed|thu|fri|sat|sun)\w*|moved to \d+|reschedul\w*|new time|updated invitation)\b/i
@@ -48,6 +50,10 @@ const firmOf = (e) => {
   const domain = domainOf(e.from)
   return domain && !WEBMAIL.test(domain) && !isLinkedIn(e) && !SERVICE.test(e.from) ? domain : ""
 }
+
+// A named person writing: not a mailbox, even one with a display name ("Sam Reyes <careers@agency.example>"), unless
+// writing through a booking tool ("Sam Reyes via Calendly").
+const namedPerson = (e) => (!SERVICE.test(e.from ?? "") || /\svia\s/i.test(e.fromName ?? "") ? personName(e) : "")
 
 // A firm's short name: the first label of its domain.
 const firmLabel = (domain) => domain.split(".")[0]
@@ -113,7 +119,7 @@ function conversations(emails, roles, events, now) {
   // The card an ask is about: a stage on the board is open (unknown and closed stages don't count). The employer is
   // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
   // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
-  const openCards = new Map(roles.filter((r) => typeof r.stage === "string" && Object.hasOwn(STAGE_STATUS, r.stage)).map((r) => [r.id, r]))
+  const openCards = new Map(roles.filter(isOpenCard).map((r) => [r.id, r]))
   const cardFor = ({ roleId, company, from }) => {
     const linked = roles.find((r) => r.id === roleId)
     const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
@@ -180,10 +186,10 @@ function conversations(emails, roles, events, now) {
   return out.sort((a, b) => b.newest.received.localeCompare(a.newest.received))
 }
 
-function statuses(roles, emails, events) {
-  const nodes = new Map(), roleNodes = [], byRole = new Map()
+function statuses(roles, emails, events, convs) {
+  const nodes = new Map(), roleNodes = [], byRole = new Map(), landed = new Map()
   const make = (key, name) => {
-    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), live: false, titles: new Set() }
+    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), people: new Map(), live: false, titles: new Set() }
     nodes.set(key, n)
     return n
   }
@@ -218,6 +224,7 @@ function statuses(roles, emails, events) {
     const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
     const n = e.type && !HIDDEN_TYPES.has(e.type) && ((!named && card) || nodeFor(e.company) || card)
     if (!n) continue
+    landed.set(e.id, n)
     if (!e.dismissed || IN_PLAY.has(e.type)) n.live = true
     if (e.type === "rejection") n.rejections.push(t)
     else if (TYPE_STATUS[e.type]) n.evidence.push({ status: TYPE_STATUS[e.type], t })
@@ -231,7 +238,15 @@ function statuses(roles, emails, events) {
       // the firm's full domain tells two agencies with the same first label apart.
       const key = person ? person.toLowerCase().split(/\s+/).join(" ") : firm
       if (!n.agencies.has(key)) n.agencies.set(key, { name, firm })
+      const named = namedPerson(e)
+      if (named && personKey(named)) n.people.set(`person:${personKey(named)}`, { key: `person:${personKey(named)}`, name: named, via: firmLabel(firm) })
     }
+  }
+  // Current people: each row sits on the company its newest email landed on.
+  const byId = new Map(emails.map((e) => [e.id, e]))
+  for (const c of convs) {
+    const e = byId.get(c.newest.id), n = landed.get(c.newest.id)
+    if (c.turn !== "personal" && c.key.startsWith("person:") && n && namedPerson(e) && !n.people.has(c.key)) n.people.set(c.key, { key: c.key, name: c.name, ...(c.via ? { via: c.via.name } : {}) })
   }
   for (const ev of events) {
     const t = time(ev.start)
@@ -248,7 +263,11 @@ function statuses(roles, emails, events) {
     const closed = n.roles.length > 0 && n.roles.every((r) => r.stage === "closed")
     const status = closed || !after.length ? "rejected" : RANK[Math.max(...after.map((x) => RANK.indexOf(x.status)))]
     const last = Math.max(0, ...n.evidence.map((x) => x.t), ...n.rejections)
-    return { key: n.key, name: n.name, status, roleIds: n.roles.map((r) => r.id), titles: [...n.titles], agencies: [...n.agencies.values()], last: iso(last) }
+    const open = n.roles.filter(isOpenCard), people = [...n.people.values()]
+    return {
+      key: n.key, name: n.name, status, roleIds: n.roles.map((r) => r.id), ...(open.length === 1 ? { card: open[0].id } : {}), titles: [...n.titles], agencies: [...n.agencies.values()],
+      ...(people.length ? { people } : {}), last: iso(last),
+    }
   }).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || b.last.localeCompare(a.last))
 }
 
@@ -342,7 +361,8 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, dated] = [roles.map(clean), events.map(clean)]
-  return { version: 2, now: iso(now), conversations: conversations(mail, cards, dated, now), status: statuses(cards, mail, dated), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
+  const convs = conversations(mail, cards, dated, now)
+  return { version: 2, now: iso(now), conversations: convs, status: statuses(cards, mail, dated, convs), upcoming: upcoming(cards, mail, dated, now), booked: bookings(cards, mail, dated, now) }
 }
 
 export const readGraph = (now = Date.now()) => buildGraph({ roles: db.all("roles"), emails: db.all("emails"), events: db.all("events") }, now)

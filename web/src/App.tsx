@@ -45,7 +45,7 @@ export default function App() {
   const profile = setup?.profile
   const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
-  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events) }), [roles, emails, events, suggestions, research, tags])
+  const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events), status: graph.status }), [roles, emails, events, suggestions, research, tags, graph.status])
   const go = (t: Target) => {
     if (t.kind === "role") return setOpenId(t.id)
     setTab(t.kind === "tab" ? t.tab : { suggestion: "suggestions", day: "calendar" }[t.kind])
