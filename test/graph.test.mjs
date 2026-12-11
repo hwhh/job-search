@@ -640,3 +640,41 @@ test("graph: booked rows sort timed ones by their instant and date-only ones by 
   })
   assert.deepEqual(g.booked.map((b) => b.company).filter((c) => ["Tern", "Umber", "Wren", "Yew"].includes(c)), ["Tern", "Umber", "Wren"])
 })
+
+test("graph: board follows the card: the linked open card, else the company's single open card, else on the board with none", () => {
+  const ask = (id, name, company, more = {}) => email(id, 2, `${id}@${id}.example`, name, "Interview?", "interview_request", company, more)
+  const g = graphWith({
+    roles: [
+      { id: "r-tw2", company: "Tidewater", title: "SRE", stage: "applied" },
+      { id: "r-pk1", company: "Pike", title: "A", stage: "applied" }, { id: "r-pk2", company: "Pike", title: "B", stage: "applied" },
+      { id: "r-pk3", company: "Pike", title: "C", stage: "archived" }, { id: "r-pk4", company: "Pike", title: "D" }, { id: "r-pk5", company: "Pike", title: "E", stage: "constructor" },
+      { id: "r-aw", company: "Alphawave", title: "Eng", stage: "applied" },
+      { id: "r-sole", company: "Sole Co", title: "Eng", stage: "closed" },
+    ],
+    emails: [
+      ask("gone", "Gail Stone", "Kestrel Labs", { roleId: "r-gone" }),
+      ask("closed-only", "Cleo Marsh", "Sole Co", { roleId: "r-sole" }),
+      ask("closed-other", "Cass Ford", "Tidewater", { roleId: "r-closed" }),
+      ask("pike", "Pia Pike", "Pike"),
+      ask("moved", "Mo Vane", "Alphawave", { roleId: "r-hb", from: "mo@talent.example" }),
+      ask("agency", "Bea Wright", "Brightpath", { roleId: "r-applied", from: "bea@brightpath.example" }),
+      ask("n42", "Nan Fourty", 42, { roleId: "r-gone" }),
+      ask("nul", "Nina Null", null),
+      pitchFrom("lk", 2, "Lou Kane", { company: "Larkspur" }),
+      ask("d1", "Dana Both", "Kestrel Labs"), ask("d2", "Dana Both", "Cobalt Health", { from: "d2@d2.example" }),
+    ],
+  })
+  const board = (name) => conv(g, name).board
+  assert.deepEqual(board("Pat Kim"), { roleId: "r-hb", cards: 1 }, "no roleId: Halberd LP is Halberd's one open card")
+  assert.deepEqual(board("Lou Kane"), { roleId: "r-lead", cards: 1 }, "a cold pitch naming Larkspur")
+  assert.equal(board("Gail Stone").roleId, "r-proc", "a stale roleId falls back to the company's card")
+  assert.equal(board("Cleo Marsh"), undefined, "a closed card is not on the board")
+  assert.equal(board("Cass Ford").roleId, "r-tw2", "a closed roleId yields to the company's one open card")
+  assert.deepEqual(board("Pia Pike"), { cards: 2 }, "two open Pike cards; archived, no-stage and unknown-stage cards don't count")
+  assert.equal(board("Mo Vane").roleId, "r-aw", "an email naming another employer is that employer's, not the linked card's")
+  assert.equal(board("Bea Wright").roleId, "r-applied", "an agency naming itself stays on the card it is linked to")
+  assert.equal(board("Nan Fourty"), undefined, "company 42 counts as absent, and a stale roleId links nothing")
+  assert.equal(board("Nina Null"), undefined)
+  assert.equal(conv(g, "Dana Both").board.cards, 1, "one row, one card")
+  assert.ok(conv(g, "Dana Both").board.roleId === "r-proc" || conv(g, "Dana Both").board.roleId === "r-offer")
+})

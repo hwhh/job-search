@@ -48,3 +48,40 @@ test("agenda: a card's next step and its calendar event on the same day are one 
   assert.deepEqual(on("2026-12-16").map(([id]) => id).sort(), ["event-ev-other", "step-r-lark"])
   assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
 })
+
+const convo = (name, turn, more = {}) => ({ key: `person:${name}`, name, kind: "in-house", turn, engaged: true, dismissIds: [], newest: { id: name, subject: "Hi", summary: "Hi", received: "2026-12-09T00:00:00.000Z", from: "x@y.example", linkedin: false, type: "interview_request" }, ...more })
+const card = (id, company, stage) => ({ id, company, stage, title: `Eng at ${company}` })
+const plain = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#x27;", "'")
+
+test("board: a card shows who is waiting on it, by the graph's board, and nothing without one", async () => {
+  const { PipelineBoard } = await load("/src/components/Board.tsx")
+  const roles = [card("r-hb", "Halberd", "applied"), card("r-pk1", "Pike", "applied"), card("r-pk2", "Pike", "applied"), card("r-lead", "Larkspur", "shortlist")]
+  const graph = { ...EMPTY, conversations: [
+    convo("Pat Kim", "yours", { board: { roleId: "r-hb", cards: 1 } }),
+    convo("Pia Pike", "yours", { board: { cards: 2 } }),
+    convo("Lou Kane", "cold", { board: { roleId: "r-lead", cards: 1 } }),
+  ] }
+  const html = (g) => renderToStaticMarkup(createElement(PipelineBoard, { roles, graph: g, onOpenRole() {}, onAdd() {} }))
+  const text = plain(html(graph))
+  assert.match(text, /1 waiting · Pat Kim/)
+  assert.doesNotMatch(text, /Pia Pike|Lou Kane/, "a firm's two-card ask and a cold pitch name no card's asker")
+  assert.equal(text.match(/waiting/g).length, 1)
+  assert.match(html(graph), /bg-rose-500[^>]*><\/span><span[^>]*>1 waiting/)
+  // An empty graph, or rows from an older server with no board key, render the board with no cue.
+  for (const g of [EMPTY, { ...EMPTY, conversations: [convo("Pat Kim", "yours", { roleId: "r-hb" })] }]) assert.doesNotMatch(plain(html(g)), /waiting/)
+})
+
+test("overview and inbox: a row's stage chip follows board.roleId only", async () => {
+  const [{ Overview }, { Inbox }] = await Promise.all([load("/src/components/Overview.tsx"), load("/src/components/Inbox.tsx")])
+  const roles = [card("r-hb", "Halberd", "applied"), card("r-closed", "Tidewater", "closed")]
+  const views = [
+    (graph) => createElement(Overview, { graph, roles, emails: [], mail: null, onOpenRole() {} }),
+    (graph) => createElement(Inbox, { graph, state: "ready", roles, emails: [], onOpenRole() {} }),
+  ]
+  for (const view of views) {
+    const chips = (conversations) => [...renderToStaticMarkup(view({ ...EMPTY, conversations })).matchAll(/title="Open the ([^"]+) card"/g)].map((m) => m[1])
+    assert.deepEqual(chips([convo("Pat Kim", "yours", { roleId: "r-closed", board: { roleId: "r-hb", cards: 1 } })]), ["Halberd"], "a closed stored roleId yields to the open card")
+    assert.deepEqual(chips([convo("Cass Ford", "yours", { roleId: "r-hb" })]), [], "a stored roleId with no board shows no chip")
+    assert.deepEqual(chips([convo("Cleo Marsh", "yours", { roleId: "r-closed" })]), [], "a closed-only roleId shows no chip")
+  }
+})
