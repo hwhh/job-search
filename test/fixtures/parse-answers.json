@@ -395,5 +395,23 @@
   "type": "interview_booked",
   "company": "Orchid Labs",
   "at": "2026-03-17T09:00:00Z"
+ },
+ "Thank you for applying to Orchid": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "application",
+  "company": "Orchid Labs"
+ },
+ "Invitation: Team lunch @ Wed Mar 18, 2026 12pm - 1pm (EDT)": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "not_job",
+  "company": null
  }
 }

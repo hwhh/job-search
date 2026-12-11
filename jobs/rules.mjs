@@ -27,7 +27,6 @@ export function application(e) {
   return SERVICE.test(e.from ?? "") || own ? { type: "application", company } : null
 }
 
-// A calendar invitation (not a cancellation or a reply) is a booked event.
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 }
 // Google's line: "Tuesday Dec 8, 2026 ⋅ 12:30pm – 12:45pm (Eastern Time - New York)".
 const WHEN = /\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) ⋅ (\d{1,2})(?::(\d{2}))?(am|pm)\b[^\n(]*\([^()\n]* - ([^()\n]+)\)/
@@ -51,11 +50,12 @@ export function inviteTime(body) {
   const t = wallToInstant(wall, found[0])
   return t === null ? null : new Date(t).toISOString()
 }
+// Only the time: whether an invite is an interview (and not a team lunch) is the model's call.
 export function invite(e) {
   const s = e.subject ?? ""
   if (!INVITE.test(s) || CANCEL.test(s) || /^(accepted|declined)/i.test(s)) return null
   const at = inviteTime(e.body)
-  return { type: "interview_booked", ...(at ? { at } : {}) }
+  return at ? { at } : null
 }
 
 // What the rules decide for an email: any of type, company, at.
