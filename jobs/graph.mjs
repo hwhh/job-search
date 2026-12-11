@@ -120,10 +120,15 @@ function conversations(emails, roles, events, now) {
   // chosen as statuses() does: the linked card wins unless the email names another employer that isn't the sender's
   // own firm. Then that card if open, else the employer's single open card; two or more is "on the board" with none.
   const openCards = new Map(roles.filter(isOpenCard).map((r) => [r.id, r]))
-  const cardFor = ({ roleId, company, from }) => {
+  // The employer an email is about, as statuses() chooses: the linked card wins unless the email names another
+  // employer that isn't the sender's own firm.
+  const employerOf = ({ roleId, company, from }) => {
     const linked = roles.find((r) => r.id === roleId)
     const named = companyKey(company) && !(linked && sameCompany(company, linked.company)) && !ownDomain(domainOf(from), [company])
-    const employer = !named && linked ? linked.company : company
+    return { named, employer: !named && linked ? linked.company : company }
+  }
+  const cardFor = (e) => {
+    const { roleId } = e, { named, employer } = employerOf(e)
     if (!named && openCards.has(roleId)) return { roleId, cards: 1 }
     // The company is decided over every card, closed ones too: its own name first, else a near name ("Halberd LP")
     // only when it is one company. Then its open cards.
@@ -175,11 +180,11 @@ function conversations(emails, roles, events, now) {
     })
   }
   // Each row from a recruiting firm says which one and how many of its people write to you: the rows that get a via,
-  // by distinct person: key (a team@ mailbox is not a person). The employer is the linked card's company at any
-  // stage, else the email's, so an agency naming itself is still an agency.
+  // by distinct person: key (a team@ mailbox is not a person). The employer is employerOf's, so an agency
+  // naming itself is still an agency; with none known, only an agency-typed row gets a via.
   const via = out.filter((r) => {
-    const employer = roles.find((x) => x.id === (r.board?.roleId ?? r.roleId))?.company ?? r.company
-    return r.turn !== "personal" && r.firm && !ownDomain(r.firm, [employer].filter(Boolean))
+    const employer = employerOf({ roleId: r.roleId, company: r.company, from: r.newest.from }).employer
+    return r.turn !== "personal" && r.firm && (employer ? !ownDomain(r.firm, [employer]) : r.kind === "agency")
   })
   const people = Map.groupBy(via.filter((r) => r.key.startsWith("person:")), (r) => r.firm)
   for (const r of via) r.via = { name: firmLabel(r.firm), people: new Set(people.get(r.firm)?.map((x) => x.key)).size }

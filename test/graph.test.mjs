@@ -756,3 +756,17 @@ test("graph: status lists a company's named people and single card", () => {
   assert.equal(statusOf(g, "Ghost Co"), undefined, "known limit: a dismissed pitch with no card is not in status, so its recruiter is not searchable")
   assert.ok(!JSON.stringify(g.status).includes("Gil Hart") && !JSON.stringify(g.status).includes("Pam Pale") && !JSON.stringify(g.status).includes("Nan Fourty"))
 })
+
+test("graph: via uses the one employer rule: the email's named employer beats a linked card, and an unknown employer needs an agency", () => {
+  const g = graphWith({
+    roles: [{ id: "r-hbx", company: "Halberd", title: "Engineer", stage: "closed", stageAt: Date.parse(ago(20)) }],
+    emails: [
+      email("al", 2, "kim@halberd.example", "Kim Alpha", "Role at Alphawave", "lead", "Alphawave", { roleId: "r-hbx" }),
+      email("ih", 2, "ian@workco.example", "Ian Home", "Role for you", "lead", null, { sender_type: "in-house" }),
+      email("ag", 2, "ada@recruitco.example", "Ada Gent", "Role for you", "lead", null, { sender_type: "agency" }),
+    ],
+  })
+  assert.equal(conv(g, "Kim Alpha").via?.name, "halberd", "judged against Alphawave, not the stale Halberd card")
+  assert.equal(conv(g, "Ian Home").via, undefined, "an in-house sender with no employer")
+  assert.equal(conv(g, "Ada Gent").via?.name, "recruitco")
+})
