@@ -1,0 +1,38 @@
+[
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Robin Hale <robin@talentbridge.example>",
+    "subject": "Staff Engineer interview",
+    "messageId": "interview-1@talentbridge.example",
+    "minutesAgo": 600,
+    "content": "Hi Alex, are you free Thursday for a first interview?"
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Deleted Items",
+    "from": "Robin Hale <robin@talentbridge.example>",
+    "subject": "Staff Engineer interview",
+    "messageId": "interview-1@talentbridge.example",
+    "minutesAgo": 600,
+    "content": "Hi Alex, are you free Thursday for a first interview?"
+  },
+  {
+    "account": "iCloud",
+    "mailbox": "INBOX",
+    "from": "Careers <careers@larkworks.example>",
+    "subject": "Your application to Larkworks",
+    "messageId": "",
+    "minutesAgo": 300,
+    "content": "Thanks for applying to the Platform Engineer role."
+  },
+  {
+    "account": "Exchange",
+    "mailbox": "Inbox",
+    "from": "Jobs on Linkpost <jobs-noreply@linkpost.example>",
+    "subject": "Message from Casey: Senior Engineer role",
+    "messageId": "relay-7@linkpost.example",
+    "minutesAgo": 4300,
+    "content": "Casey wrote: would you like to talk about a Senior Engineer role? Reply to this email to answer."
+  }
+]

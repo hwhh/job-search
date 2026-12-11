@@ -3,6 +3,7 @@ import { CalendarClock, ChevronDown, ExternalLink, Mail, Plus, RotateCcw, Search
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ReplyDraft } from "@/components/ReplyDraft"
 import { dayKey, daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
 import { STAGES } from "@/lib/model"
 import { EMAIL_LABEL, LINKEDIN_MESSAGES, STALE_DAYS, addFromMail, cleanBody, dismissMail, fromPerson, isLinkedIn, mailLink, mailSuggestions, senderName, type Hidden, type Suggestion } from "@/lib/mail"
@@ -103,6 +104,7 @@ function MailSuggestion({ group: g, onError }: { group: Suggestion; onError: (m:
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
   const e = g.emails[0]
+  const target = g.emails.find(fromPerson)
   const run = (p: () => Promise<unknown>) => { setBusy(true); p().then(() => setBusy(false), (err) => { onError(err.message); setBusy(false) }) }
   return (
     <div className={`grid content-start gap-1.5 rounded-lg border bg-card p-3 text-left shadow-xs ${g.hidden ? "opacity-75" : ""}`}>
@@ -126,6 +128,7 @@ function MailSuggestion({ group: g, onError }: { group: Suggestion; onError: (m:
           {g.emails.length > 1 ? `${g.emails.length} emails` : "Email"}<ChevronDown className={`transition-transform ${open ? "rotate-180" : ""}`} />
         </Button>
       </div>
+      {target && <ReplyDraft key={target.id} email={target} />}
       {open && (
         <ol className="grid max-h-96 gap-3 overflow-y-auto border-t pt-2">
           {g.emails.map((m) => (

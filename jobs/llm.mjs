@@ -25,6 +25,7 @@ export function runModel(task, prompt, { timeoutMs = 300_000 } = {}) {
       if (code !== 0) return reject(new Error(`${cmd} exited ${code}: ${err.slice(-500)}`))
       resolve(out)
     })
+    child.stdin.on("error", () => {}) // a CLI that exits before reading its prompt: the close handler reports its exit code
     child.stdin.end(prompt)
   })
 }
