@@ -85,11 +85,12 @@ test("mail backfill files confirmations on existing cards and never creates one"
   assert.equal(emails["AAMk-myreply"], undefined, "your own reply is not stored")
   assert.deepEqual(rows("emails").filter((e) => e.status === "new"), [], "history stays out of the Inbox")
 
-  put("emails", "stripe-live", { subject: "Thanks for applying to Stripe", from: "no-reply@us.greenhouse-mail.io", fromName: "Stripe", received: new Date().toISOString(), body: "", status: "new", type: "application_received", company: "Stripe", role: "Staff Engineer, Payments", summary: "Stripe received your application." })
+  put("roles", "r-quillmark", { company: "Quillmark", title: "Staff Engineer, Payments", stage: "loop" })
+  put("emails", "quillmark-live", { subject: "Thanks for applying to Quillmark", from: "no-reply@us.greenhouse-mail.io", fromName: "Quillmark", received: new Date().toISOString(), body: "", status: "new", type: "application", company: "Quillmark", role: "Staff Engineer, Payments", summary: "Quillmark received your application." })
   link()
-  const live = rows("emails").find((e) => e.id === "stripe-live")
+  const live = rows("emails").find((e) => e.id === "quillmark-live")
   assert.equal(live.status, "done", "a confirmation for a card you have leaves the Inbox")
-  assert.ok(rows("roles").find((r) => r.id === "r-stripe").activity.some((a) => a.emailId === "stripe-live"), "and is on the card's activity")
+  assert.ok(rows("roles").find((r) => r.id === "r-quillmark").activity.some((a) => a.emailId === "quillmark-live"), "and is on the card's activity")
 })
 
 // Proves an agency recruiter's conversation (by email and on LinkedIn) lands on the client's card even where an
@@ -155,21 +156,21 @@ test("unrelated mail stays off a card, and cancellations and folds stay scoped",
   const { put, rows, run } = workspace()
   put("roles", "r-acme", { company: "Acme", title: "Staff Engineer", stage: "screen" })
   const email = (id, at, from, fromName, subject, type, company) =>
-    put("emails", id, { subject, from, fromName, received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: type === "other" ? "done" : "new", type, company, summary: subject })
+    put("emails", id, { subject, from, fromName, received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: ["not_job", "interview_cancelled"].includes(type) ? "done" : "new", type, company, summary: subject })
   email("acme", 1, "hiring@acme.example", "Hiring Team", "Your Acme interview", "interview_request", "Acme")
   email("beta", 2, "hiring@beta.example", "Hiring Team", "Update from Beta", "rejection", "Beta")
-  email("gamma", 2, "donotreply@icims.example", "Talent Acquisition", "Thanks for applying to Gamma", "application_received", "Gamma")
-  email("part1", 3, "jane@acme.example", "Jane Doe", "Invitation: Acme onsite part 1 @ Tue", "interview_scheduled", "Acme")
-  email("part2", 4, "jane@acme.example", "Jane Doe", "Invitation: Acme onsite part 2 @ Wed", "interview_scheduled", "Acme")
-  email("cancel2", 5, "jane@acme.example", "Jane Doe", "Canceled: Acme onsite part 2 @ Wed", "other", "Acme")
-  email("zeta", 6, "jane@acme.example", "Jane Doe", "Intro to my friend at Zeta", "recruiter_outreach", "Zeta")
-  email("other-jane", 6, "jane@zeta.example", "Jane Doe", "Hello from Zeta", "recruiter_outreach", "Zeta")
-  email("noreply", 6, "do-not-reply@zeta.example", "Jane Doe", "Your Zeta account", "recruiter_outreach", null)
-  email("beta-int", 7, "hiring@beta.example", "Hiring Team", "Invitation: Technical Interview @ Thu Dec 10", "interview_scheduled", "Beta")
-  email("acme-int", 7, "jane@acme.example", "Jane Doe", "Invitation: Technical Interview @ Thu Dec 10", "interview_scheduled", "Acme")
-  email("beta-cancel", 8, "hiring@beta.example", "Hiring Team", "Canceled event: Technical Interview @ Thu Dec 10", "other", "Beta")
-  email("delta", 3, "inmail-hit-reply@linkedin.com", "Lee Park via LinkedIn", "Platform role at Delta", "recruiter_outreach", "Delta")
-  email("echo", 4, "inmail-hit-reply@linkedin.com", "Lee Park via LinkedIn", "Platform role at Echo", "recruiter_outreach", "Echo")
+  email("gamma", 2, "donotreply@icims.example", "Talent Acquisition", "Thanks for applying to Gamma", "application", "Gamma")
+  email("part1", 3, "jane@acme.example", "Jane Doe", "Invitation: Acme onsite part 1 @ Tue", "interview_booked", "Acme")
+  email("part2", 4, "jane@acme.example", "Jane Doe", "Invitation: Acme onsite part 2 @ Wed", "interview_booked", "Acme")
+  email("cancel2", 5, "jane@acme.example", "Jane Doe", "Canceled: Acme onsite part 2 @ Wed", "interview_cancelled", "Acme")
+  email("zeta", 6, "jane@acme.example", "Jane Doe", "Intro to my friend at Zeta", "lead", "Zeta")
+  email("other-jane", 6, "jane@zeta.example", "Jane Doe", "Hello from Zeta", "lead", "Zeta")
+  email("noreply", 6, "do-not-reply@zeta.example", "Jane Doe", "Your Zeta account", "lead", null)
+  email("beta-int", 7, "hiring@beta.example", "Hiring Team", "Invitation: Technical Interview @ Thu Dec 10", "interview_booked", "Beta")
+  email("acme-int", 7, "jane@acme.example", "Jane Doe", "Invitation: Technical Interview @ Thu Dec 10", "interview_booked", "Acme")
+  email("beta-cancel", 8, "hiring@beta.example", "Hiring Team", "Canceled event: Technical Interview @ Thu Dec 10", "interview_cancelled", "Beta")
+  email("delta", 3, "inmail-hit-reply@linkedin.com", "Lee Park via LinkedIn", "Platform role at Delta", "lead", "Delta")
+  email("echo", 4, "inmail-hit-reply@linkedin.com", "Lee Park via LinkedIn", "Platform role at Echo", "lead", "Echo")
   run("link")
   const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
   assert.equal(by.acme.roleId, "r-acme")
@@ -181,4 +182,54 @@ test("unrelated mail stays off a card, and cancellations and folds stay scoped",
   assert.deepEqual([by.part1.status, by.part2.status], ["new", "new"], "two bookings are two Inbox items")
   assert.deepEqual([by.delta.status, by.echo.status], ["new", "new"], "pitches for two companies are two Inbox items")
   assert.deepEqual(rows("roles")[0].activity.map((a) => a.emailId), ["acme", "part1", "part2", "acme-int"], "the cancellation itself is not activity")
+})
+
+test("an email typed interview_cancelled cancels the earlier booking whatever its subject says", () => {
+  const { put, rows, run } = workspace()
+  const email = (id, at, subject, type) => put("emails", id, { subject, from: "jane@larkspur.example", fromName: "Jane Doe", received: `2026-12-0${at}T15:00:00.000Z`, body: "", status: "new", type, company: "Larkspur Labs", summary: subject })
+  email("invite", 1, "Invitation: Larkspur interview", "interview_booked")
+  email("other-event", 1, "Invitation: Larkspur onsite", "interview_booked")
+  email("cancel", 2, "Interview cancellation: Larkspur interview", "interview_cancelled")
+  run("link")
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.deepEqual([by.invite.cancelled, by["other-event"].cancelled], [true, undefined])
+})
+
+// Each guard in the cancellation rule has a case only it decides.
+const booking = (put) => (id, at, from, subject, type, company) =>
+  put("emails", id, { subject, from, fromName: "Scheduler", received: `2026-12-0${at[0]}T${at[1]}:00:00.000Z`, body: "", status: "new", type, company, summary: subject })
+
+test("a cancellation cancels only the latest booking of its own company, once, and trailing markers are ignored", () => {
+  const { put, rows, run } = workspace()
+  const email = booking(put)
+  const from = "bookings@scheduler.example"
+  email("larkspur-old", [1, "09"], from, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
+  email("larkspur-new", [2, "10"], from, "Invitation: Technical Interview", "interview_booked", "Larkspur Labs")
+  email("quill", [2, "15"], from, "Invitation: Technical Interview", "interview_booked", "Quill Works") // newer, same title, another company
+  email("cancel", [3, "09"], from, "Technical Interview Cancelled", "interview_cancelled", "Larkspur Labs")
+  run("link")
+  run("link") // idempotent: a second run does not reach back to the older booking
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.deepEqual([by["larkspur-new"].cancelled, by["larkspur-old"].cancelled, by.quill.cancelled], [true, undefined, undefined])
+})
+
+test("only an email typed interview_cancelled cancels", () => {
+  const { put, rows, run } = workspace()
+  const email = booking(put)
+  email("held", [1, "09"], "dana@gamma.example", "Invitation: Gamma call", "interview_booked", "Gamma")
+  email("lunch-ish", [2, "09"], "dana@gamma.example", "Canceled: Gamma call", "not_job", "Gamma")
+  run("link")
+  assert.equal(rows("emails").find((e) => e.id === "held").cancelled, undefined)
+})
+
+test("a cancellation needs the same organizer, not just a shared domain", () => {
+  const { put, rows, run } = workspace()
+  const email = booking(put)
+  email("alpha", [1, "09"], "alpha-team@group.calendar.google.com", "Invitation: Team sync", "interview_booked", null)
+  email("beta-cancel", [2, "09"], "beta-team@group.calendar.google.com", "Canceled: Team sync", "interview_cancelled", null)
+  email("gamma", [1, "10"], "dana@gamma.example", "Invitation: Gamma call", "interview_booked", null)
+  email("gamma-cancel", [2, "10"], "dana@gamma.example", "Canceled: Gamma call", "interview_cancelled", null)
+  run("link")
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.deepEqual([by.alpha.cancelled, by.gamma.cancelled], [undefined, true])
 })

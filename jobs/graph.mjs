@@ -11,18 +11,21 @@ const LINKEDIN = /@(?:[a-z0-9-]+\.)*linkedin\.com$/i
 const LINKEDIN_MESSAGE = /messaged you|sent you a (new )?message|inmail|waiting for your response|message replied/i
 // These ask you to act, from any sender (an ATS's "book a time" too); a recruiter's pitch only from a person.
 const ASK_TYPES = new Set(["interview_request", "assessment", "offer"])
-const INTERVIEW_TYPES = new Set(["interview_scheduled", "interview_request"])
+const PITCH_TYPES = new Set(["lead", "recruiter_message"])
+const INTERVIEW_TYPES = new Set(["interview_booked", "interview_request"])
+// Mail that says nothing about a process: it never makes a company row.
+const HIDDEN_TYPES = new Set(["not_job", "job_alert", "interview_cancelled"])
 const RANK = ["lead", "applied", "in_process", "offer"]
 const STAGE_STATUS = { shortlist: "lead", applied: "applied", screen: "in_process", loop: "in_process", final: "in_process", offer: "offer" }
-const TYPE_STATUS = { recruiter_outreach: "lead", application_received: "applied", interview_request: "in_process", interview_scheduled: "in_process", assessment: "in_process", offer: "offer" }
+const TYPE_STATUS = { lead: "lead", recruiter_message: "lead", application: "applied", interview_request: "in_process", interview_booked: "in_process", assessment: "in_process", offer: "offer" }
 // Until the parse step marks reschedules itself: a move to a day, or a reschedule, new time or updated invitation.
 const RESCHEDULE = /\b(moved to (mon|tue|wed|thu|fri|sat|sun)\w*|moved to \d+|reschedul\w*|new time|updated invitation)\b/i
 // Dismissed on a Reply row, these still say the company is in play; only a dismissed pitch is a turned-down suggestion.
-const IN_PLAY = new Set(["interview_request", "interview_scheduled", "assessment", "offer"])
+const IN_PLAY = new Set(["interview_request", "interview_booked", "assessment", "offer"])
 const ORDER = ["offer", "in_process", "applied", "lead", "rejected"]
 
 // Model output can be any JSON: a field that should be text and isn't counts as absent.
-const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "title", "calendar"]
+const TEXT = ["company", "fromName", "from", "subject", "type", "summary", "role", "messageId", "at", "title", "calendar"]
 const clean = (doc) => Object.fromEntries(Object.entries(doc).filter(([k, v]) => !TEXT.includes(k) || typeof v === "string"))
 const time = (s) => (typeof s === "string" ? Date.parse(s) : NaN)
 const iso = (t) => new Date(t).toISOString()
@@ -66,27 +69,26 @@ function counterparty(e) {
 function replies(emails, now) {
   const linkedinMessage = (e) => isLinkedIn(e) && LINKEDIN_MESSAGE.test(e.subject ?? "")
   // A person: not a service address, or a named person writing through one ("Sam Reyes via Calendly").
-  const pitch = (e) => e.type === "recruiter_outreach" && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
+  const pitch = (e) => PITCH_TYPES.has(e.type) && (!SERVICE.test(e.from) || (/\svia\s/i.test(e.fromName ?? "") && !!personName(e)))
   const ask = (e) => linkedinMessage(e) || ASK_TYPES.has(e.type) || pitch(e)
   // A booking, confirmation or rejection is never an ask, but it is grouped so it closes an earlier ask from the same counterparty.
   const grouped = emails.filter((e) => {
     const t = time(e.received)
     if (e.status === "unparsed" || e.backfill || !(t > now - 30 * DAY && t <= now) || !(e.from ?? "").includes("@")) return false
-    return ask(e) || e.type === "interview_scheduled" || e.type === "rejection"
+    return ask(e) || e.type === "interview_booked" || e.type === "rejection"
   })
   // A later booking or rejection closes an ask about the same job: its card, or its company when either has no card.
   // A booking answers only an interview request or a pitch, from any sender when it is on the ask's card (a generic
   // Cal.com address), or from the same counterparty when it names no job ("Sam Reyes via Calendly"). A cancelled
   // booking answers nothing.
-  const booked = grouped.filter((x) => x.type === "interview_scheduled" && !x.cancelled)
-  const bookable = (a) => a.type === "interview_request" || a.type === "recruiter_outreach"
+  const booked = grouped.filter((x) => x.type === "interview_booked" && !x.cancelled)
+  const bookable = (a) => a.type === "interview_request" || PITCH_TYPES.has(a.type)
   const sameJob = (x, a) => (x.roleId && a.roleId ? x.roleId === a.roleId : sameCompany(x.company, a.company))
   const noJob = (x) => !x.roleId && !companyKey(x.company)
   const closed = (a, list) => list.concat(booked.filter((x) => a.roleId && x.roleId === a.roleId)).some((x) => time(x.received) > time(a.received)
-    && ((x.type === "interview_scheduled" && !x.cancelled && bookable(a) && (sameJob(x, a) || (noJob(x) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
+    && ((x.type === "interview_booked" && !x.cancelled && bookable(a) && (sameJob(x, a) || ((noJob(x) || noJob(a)) && list.includes(x)))) || (x.type === "rejection" && sameJob(x, a))))
   const job = (a) => a.roleId || companyKey(a.company)
-  // The old Inbox's Done button set status "done" on an ask that link.mjs had not folded.
-  const answered = (e) => e.replied || e.dismissed || (e.status === "done" && !e.foldedInto && (ASK_TYPES.has(e.type) || e.type === "recruiter_outreach"))
+  const answered = (e) => e.replied || e.dismissed
   const reply = [], checkLinkedin = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
     // The newest ask about each job, then the newest of those still open.
@@ -138,7 +140,7 @@ function statuses(roles, emails, events) {
     // another employer that is not the sender's own firm: a recruiter's Alpha pitch on a Beta card is Alpha's.
     const card = e.roleId && byRole.get(e.roleId)
     const named = companyKey(e.company) && !(card && sameCompany(e.company, card.name)) && !ownDomain(domainOf(e.from), [e.company])
-    const n = e.type && e.type !== "other" && e.type !== "job_alert" && ((!named && card) || nodeFor(e.company) || card)
+    const n = e.type && !HIDDEN_TYPES.has(e.type) && ((!named && card) || nodeFor(e.company) || card)
     if (!n) continue
     if (!e.dismissed || IN_PLAY.has(e.type)) n.live = true
     if (e.type === "rejection") n.rejections.push(t)
@@ -218,24 +220,33 @@ function upcoming(roles, emails, events, now) {
       if (companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company)) return false
       if (l.roleId && e.roleId && l.roleId !== e.roleId) return false
       if (otherRound(e, l)) return false
-      const booking = l.type === "interview_scheduled" && !l.cancelled
-      return e.type === "interview_scheduled" ? moved(l) || (booking && l.date === e.date) : booking
+      const booking = l.type === "interview_booked" && !l.cancelled
+      return e.type === "interview_booked" ? moved(l) || (booking && l.date === e.date) : booking
     }
     if (live.some(replaced)) superseded.add(e.id)
   }
-  const confirmed = (e) => Number(e.type === "interview_scheduled")
+  const confirmed = (e) => Number(e.type === "interview_booked")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
     const same = (x) => x.date === e.date && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
     if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
     shown.push(e)
-    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
+    out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(typeof e.time === "string" ? { time: e.time } : {}), ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: dayTime(e.date) })
   }
   return out.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...u }) => u)
 }
 
+// An email's event day and time are read in the local zone from its stored instant (`at`), so they follow the user's
+// zone; without one the parsed `date` stands and there is no time.
+function withLocalWhen(e) {
+  const t = time(e.at)
+  if (Number.isNaN(t)) return e
+  const d = new Date(t)
+  return { ...e, date: dayKey(t), time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` }
+}
+
 export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.now()) {
   // Mail with no readable received time is skipped everywhere.
-  const mail = emails.map(clean).filter((e) => !Number.isNaN(time(e.received)))
+  const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const [cards, booked] = [roles.map(clean), events.map(clean)]
   return { version: 1, now: iso(now), ...replies(mail, now), status: statuses(cards, mail, booked), upcoming: upcoming(cards, mail, booked, now) }
 }

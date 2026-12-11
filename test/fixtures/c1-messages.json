@@ -1,0 +1,18 @@
+[
+ {
+  "account": "Exchange",
+  "mailbox": "Work",
+  "from": "Riley Cho <riley@quillworks.example>",
+  "subject": "Interview times for Quill Works",
+  "minutesAgo": 120,
+  "content": "Hi Alex,\n\nPlease pick a time for your interview with the Quill Works backend team.\n\nRiley"
+ },
+ {
+  "account": "Exchange",
+  "mailbox": "Work",
+  "from": "Larkspur Labs <no-reply@larkspur.example>",
+  "subject": "Interview confirmed with Larkspur Labs",
+  "minutesAgo": 60,
+  "content": "Your interview is confirmed.\n\nLarkspur Labs"
+ }
+]

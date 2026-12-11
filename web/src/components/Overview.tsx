@@ -114,7 +114,7 @@ function UpcomingCard({ graph, onOpenRole }: { graph: Graph; onOpenRole: (id: st
             return (
               <li key={u.id}>
                 <button disabled={!u.roleId} onClick={() => u.roleId && onOpenRole(u.roleId)} className="grid w-full grid-cols-[6.5rem_1fr] gap-3 rounded-md px-2 py-2 text-left enabled:hover:bg-muted">
-                  <span className="grid text-sm font-semibold tabular-nums">{day}<span className="text-xs font-normal text-muted-foreground">{u.timed ? eventTime(u.start) : relDays(daysUntil(u.start))}</span></span>
+                  <span className="grid text-sm font-semibold tabular-nums">{day}<span className="text-xs font-normal text-muted-foreground">{u.timed ? eventTime(u.start) : u.time ?? relDays(daysUntil(u.start))}</span></span>
                   <span className="grid">
                     <span className="text-sm font-medium">{u.title}</span>
                     <span className="text-xs text-muted-foreground">{u.proposed ? "requested, " : ""}from {u.source}</span>

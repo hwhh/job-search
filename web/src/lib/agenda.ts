@@ -15,8 +15,8 @@ export const KIND: Record<Kind, { label: string; tone: Tone }> = {
 
 export type AgendaItem = { id: string; day: string; kind: Kind; title: string; detail: string; roleId?: string; overdue: boolean }
 
-const INTERVIEW: EmailType[] = ["interview_scheduled", "interview_request"]
-const DATED: EmailType[] = [...INTERVIEW, "assessment", "offer", "recruiter_outreach"]
+const INTERVIEW: EmailType[] = ["interview_booked", "interview_request"]
+const DATED: EmailType[] = [...INTERVIEW, "assessment", "offer", "lead", "recruiter_message"]
 
 const who = (r: Role) => (r.title ? `${r.company}, ${r.title}` : r.company)
 const key = (s?: string | null) => (s ?? "").trim().toLowerCase()
@@ -63,12 +63,14 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, overdue: false })
   }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
-    if (!e.date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled) continue
-    const k = `${e.date}|${key(emailWho(e))}`, card = roleFor(e, roles)
-    if (seen.has(k) || (card && seen.has(`${e.date}|${card.id}`))) continue
+    // The day is the local day of the parsed instant (`at`), so it follows the user's time zone.
+    const date = e.at && !Number.isNaN(Date.parse(e.at)) ? dayKey(new Date(e.at)) : e.date
+    if (!date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled) continue
+    const k = `${date}|${key(emailWho(e))}`, card = roleFor(e, roles)
+    if (seen.has(k) || (card && seen.has(`${date}|${card.id}`))) continue
     seen.add(k)
     const kind: Kind = INTERVIEW.includes(e.type) ? "interview" : "email"
-    out.push({ id: `email-${e.id}`, day: e.date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "recruiter_outreach" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, overdue: false })
+    out.push({ id: `email-${e.id}`, day: date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "lead" || e.type === "recruiter_message" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, overdue: false })
   }
   const order = Object.keys(KIND)
   return out.sort((a, b) => a.day.localeCompare(b.day) || order.indexOf(a.kind) - order.indexOf(b.kind))
