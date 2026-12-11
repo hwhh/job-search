@@ -10,7 +10,7 @@
     },
     {
       "calendar": "Work",
-      "title": "Kestrel Labs intro",
+      "title": "Kestrel Labs interview",
       "inDays": 3,
       "attendees": [
         "x@elsewhere.example"
@@ -18,7 +18,7 @@
     },
     {
       "calendar": "Work",
-      "title": "Kestrel / Kestrel Labs sync",
+      "title": "Kestrel / Kestrel Labs interview",
       "inDays": 4,
       "attendees": [
         "sol@other.example"
@@ -26,7 +26,7 @@
     },
     {
       "calendar": "Work",
-      "title": "Hays catch-up",
+      "title": "Hays interview",
       "inDays": 5,
       "attendees": [
         "sam@hays.example"
@@ -42,7 +42,7 @@
     },
     {
       "calendar": "Work",
-      "title": "Hays Recruitment catch-up",
+      "title": "Hays Recruitment interview",
       "inDays": 7,
       "attendees": [
         "sam@hays-recruitment.example"

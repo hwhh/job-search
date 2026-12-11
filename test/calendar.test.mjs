@@ -134,10 +134,28 @@ test("a title naming one employer picks among its cards by attendee; a shorter n
   run("calendar-employers.json")
   assert.deepEqual(stored(), {
     "Palantir interview": "r-palantir", // "Palantir" in mail, "Palantir Technologies" on the card
-    "Hays Recruitment catch-up": "r-acme", // a hyphenated agency domain is still the agency's own
+    "Hays Recruitment interview": "r-acme", // a hyphenated agency domain is still the agency's own
     "Interview with Orbit": "r-orbit-b", // two Orbit cards: the attendee's mail picks one
-    "Kestrel Labs intro": "r-labs", // "Kestrel" only inside "Kestrel Labs"
-    "Kestrel / Kestrel Labs sync": "r-kestrel", // two employers named: the attendee decides as before
-    "Hays catch-up": "r-acme",
+    "Kestrel Labs interview": "r-labs", // "Kestrel" only inside "Kestrel Labs"
+    "Kestrel / Kestrel Labs interview": "r-kestrel", // two employers named: the attendee decides as before
+    "Hays interview": "r-acme",
   })
+})
+
+test("an employer's name used as a plain word in a title does not override the attendee's card", () => {
+  db.exec("DELETE FROM docs")
+  put("roles", "r-k", { company: "Kestrel Labs", stage: "screen" })
+  put("roles", "r-g", { company: "Google", stage: "applied" })
+  put("emails", "e1", { from: "sam@northvale.example", type: "lead", company: "Kestrel Labs", roleId: "r-k", received: "2026-01-01T00:00:00Z" })
+  for (const [i, company] of ["LinkedIn", "Block", "Meta"].entries()) put("emails", `m${i}`, { from: `x${i}@job.example`, type: "lead", company, received: "2026-01-01T00:00:00Z" })
+  // Agency mail with a non-text company must not stop the run.
+  put("emails", "bad", { from: "a@agency.example", type: "lead", company: 5, sender_type: "agency", received: "2026-01-01T00:00:00Z" })
+  run("calendar-platforms.json")
+  const event = (t) => rows("events").find((e) => e.title === t)
+  const cardAndCompany = (t) => [event(t)?.roleId, event(t)?.company]
+  assert.deepEqual(cardAndCompany("Intro (Google Meet)"), ["r-k", "Kestrel Labs"])
+  assert.deepEqual(cardAndCompany("Recruiter call (via LinkedIn)"), ["r-k", "Kestrel Labs"])
+  assert.deepEqual(cardAndCompany("Interview prep block"), [undefined, undefined])
+  assert.deepEqual(cardAndCompany("Mock interview: Meta style system design"), [undefined, undefined])
+  assert.equal(event("Interview with Google - Staff").roleId, "r-g", "a real interview title still decides")
 })

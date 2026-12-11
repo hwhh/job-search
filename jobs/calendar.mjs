@@ -38,6 +38,9 @@ async function readCalendar(from, to) {
   return JSON.parse(stdout)
 }
 
+// Meeting platforms and "via <source>" tails name no employer; practice sessions are no interview.
+const PLATFORM = /google meet|google hangouts?|microsoft teams|teams meeting|zoom|webex|\bvia \S+/gi
+const PRACTICE = /\b(prep|practice|mock|study|review session)\b/i
 // The one card a rule picks, or none when it picks several.
 const only = (roles) => (new Set(roles.map((r) => r.id)).size === 1 ? roles[0] : null)
 
@@ -59,7 +62,8 @@ function namedIn(title, employers) {
 // open cards is still picked among by the attendee's mail or domain; none is picked when that does not settle it.
 function roleFor(event, roles, contacts, employers) {
   const attendees = event.attendees.map((a) => a.toLowerCase())
-  const titled = attendees.length || INTERVIEW.test(event.title) ? namedIn(event.title, employers) : null
+  const plain = event.title.replace(PLATFORM, " ")
+  const titled = INTERVIEW.test(plain) && !PRACTICE.test(plain) ? namedIn(plain, employers) : null
   if (!titled) return { role: byAttendeeOrTitle(event, attendees, roles, contacts) }
   // The employer's own cards; else the cards of the one company that reads as it ("Palantir" for "Palantir Technologies").
   const exact = roles.filter((r) => companyKey(r.company) === companyKey(titled))
@@ -95,7 +99,7 @@ const known = (name) => {
 roles.forEach((r) => known(r.company))
 for (const e of db.all("emails").sort((a, b) => (a.received ?? "").localeCompare(b.received ?? ""))) {
   // An agency writing from its own domain is no employer: its mail is about someone else's job.
-  const agencyItself = e.sender_type === "agency" && sameFirm(domainOf(e.from ?? ""), e.company)
+  const agencyItself = e.sender_type === "agency" && typeof e.company === "string" && sameFirm(domainOf(e.from ?? ""), e.company)
   if (e.type && e.type !== "interview_cancelled" && !NOT_JOB.has(e.type) && !agencyItself) known(e.company)
   if (!e.type || NOT_JOB.has(e.type) || SERVICE.test(e.from) || LINKEDIN.test(e.from)) continue
   people.set(e.from, e.company || people.get(e.from) || "")
