@@ -423,6 +423,7 @@ const linkedinNotice = (id, name, body) => email(id, 1, "messages-noreply@linked
 test("graph: a LinkedIn notice that you both work at a company is personal and makes no company row", () => {
   const g = graphWith({ emails: [linkedinNotice("mm", "Manjiri Moghe", "You both work at Coinbase")] })
   assert.deepEqual([conv(g, "Manjiri Moghe").turn, conv(g, "Manjiri Moghe").kind], ["personal", "personal"])
+  assert.deepEqual(conv(g, "Manjiri Moghe").pitchIds, [])
   assert.ok(!statusOf(g, "Coinbase"))
   const { put, run } = workspace()
   put("emails", "mm", { subject: "Manjiri Moghe messaged you", from: "messages-noreply@linkedin.com", fromName: "Manjiri Moghe via LinkedIn", received: ago(1), status: "new", type: "recruiter_message", company: "Coinbase", body: "You both work at Coinbase" })
@@ -436,4 +437,27 @@ test("graph: a non-string body is ignored, and only a LinkedIn sender can be per
   ] })
   assert.deepEqual(["Num Person", "Obj Person", "Ian Bloom"].map((n) => conv(g, n).turn), ["cold", "cold", "cold"])
   assert.ok(statusOf(g, "Sable"), "the non-LinkedIn pitch still makes its company row")
+})
+
+test("graph: a later pitch about the same job does not hide an earlier unanswered assessment", () => {
+  const g = graphWith({ emails: [
+    email("as-1", 5, "ada@orchid.example", "Ada Lowe", "Take-home assessment", "assessment", "Orchid"),
+    email("as-2", 1, "ada@orchid.example", "Ada Lowe", "Still interested?", "recruiter_message", "Orchid"),
+  ] })
+  assert.deepEqual([conv(g, "Ada Lowe").turn, conv(g, "Ada Lowe").newest.id], ["yours", "as-1"])
+})
+
+test("graph: a LinkedIn 'Message replied' notice alone is engagement, so the row is yours", () => {
+  const g = graphWith({ emails: [email("mr-1", 1, "messages-noreply@linkedin.com", "Orla Finn via LinkedIn", "Message replied: Platform role at Orchid", "recruiter_message", "Orchid")] })
+  assert.equal(conv(g, "Orla Finn").turn, "yours")
+})
+
+test("graph: people whose names have no Latin letters are separate conversations", () => {
+  const g = graphWith({ emails: [
+    email("zh-old", 40, "wei@alpha.example", "张 伟", "Role at Alpha", "lead", "Alpha", { replied: true }),
+    email("zh-new", 1, "na@beta.example", "李 娜", "Role at Beta", "lead", "Beta"),
+  ] })
+  const rows = g.conversations.filter((r) => ["张 伟", "李 娜"].includes(r.name))
+  assert.deepEqual(rows.map((r) => [r.name, r.turn]), [["李 娜", "cold"]], "the other person's reply does not engage her; the old lead is out of the window")
+  assert.notEqual(rows[0].key, "person:")
 })

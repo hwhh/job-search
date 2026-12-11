@@ -25,7 +25,7 @@ function threadKey(e) {
   if (thread) return `thread:${thread}`
   if (!linkedin && SERVICE.test(e.from)) return `email:${e.id}`
   const person = personName(e)
-  if (person) return `person:${companyKey(person)}`
+  if (person && companyKey(person)) return `person:${companyKey(person)}`
   return linkedin ? `email:${e.id}` : `mail:${e.from}`
 }
 const domainOf = (e) => (LINKEDIN.test(e.from) ? "" : e.from.split("@")[1] ?? "")

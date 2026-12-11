@@ -60,7 +60,7 @@ const ownDomain = (domain, names) => names.some((name) => {
 // The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
 function counterparty(e) {
   const person = personName(e)
-  if (person) return { key: `person:${companyKey(person)}`, name: person }
+  if (person && companyKey(person)) return { key: `person:${companyKey(person)}`, name: person }
   const firm = firmOf(e)
   if (firm) return { key: `firm:${firm}`, name: e.fromName?.trim() || firm }
   if (companyKey(e.company)) return { key: `co:${companyKey(e.company)}`, name: e.company }
@@ -95,16 +95,19 @@ function conversations(emails, roles, now) {
   const stageOf = new Map(roles.map((r) => [r.id, r.stage]))
   const out = []
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
-    // The newest ask about each job, then those still open, newest first.
-    const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()].map(([a]) => a)
-    const open = asks.filter((a) => !answered(a) && !closed(a, list)).sort((a, b) => time(b.received) - time(a.received))
+    // Each job's open ask-type ask if it has one, else its newest ask; then those still open, newest first.
+    const isOpen = (a) => !answered(a) && !closed(a, list)
+    const asks = [...Map.groupBy(list.sort((a, b) => time(b.received) - time(a.received)).filter(ask), job).values()]
+      .map((group) => group.find((a) => ASK_TYPES.has(a.type) && isOpen(a)) ?? group[0])
+    const open = asks.filter(isOpen).sort((a, b) => time(b.received) - time(a.received))
     if (!open.length) continue
     const e = open.find((a) => ASK_TYPES.has(a.type)) ?? open[0]
     const mail = all.get(key), { company, roleId } = e
     const firm = mail.map(firmOf).find(Boolean)
     const replied = mail.filter((x) => x.replied === true)
     const repliedAt = replied.length ? Math.max(...replied.map((x) => time(x.received))) : NaN
-    const engaged = replied.length > 0 || mail.some((x) => ENGAGED_STAGES.has(stageOf.get(x.roleId)))
+    // "Message replied: ..." means they answered a message you sent; its own time says nothing about when you replied.
+    const engaged = replied.length > 0 || mail.some((x) => isLinkedIn(x) && /^message replied:/i.test(x.subject ?? "")) || mail.some((x) => ENGAGED_STAGES.has(stageOf.get(x.roleId)))
     const personal = personalNotice(e)
     const turn = personal ? "personal"
       : open.some((a) => ASK_TYPES.has(a.type)) || (engaged && (Number.isNaN(repliedAt) || time(e.received) > repliedAt) && e.type !== "not_job") ? "yours" : "cold"
@@ -115,7 +118,7 @@ function conversations(emails, roles, now) {
       : senders.has("in-house") ? "in-house"
       : firm && !ownDomain(firm, names) ? "agency"
       : mail.some((x) => companyKey(x.company) && ownDomain(domainOf(x.from), [x.company])) ? "in-house" : null
-    const pitchIds = list.filter((x) => pitch(x) && !x.roleId && !answered(x) && !closed(x, list)).map((x) => x.id)
+    const pitchIds = list.filter((x) => pitch(x) && !personalNotice(x) && !x.roleId && !answered(x) && !closed(x, list)).map((x) => x.id)
     const newest = { id: e.id, subject: e.subject ?? "", summary: e.summary ?? "", received: iso(time(e.received)), from: e.from, ...(e.messageId ? { messageId: e.messageId } : {}), linkedin: isLinkedIn(e), type: e.type ?? "" }
     out.push({
       key, name: counterparty(e).name, kind, ...(firm ? { firm } : {}), ...(company ? { company } : {}), ...(roleId ? { roleId } : {}), turn, engaged,
