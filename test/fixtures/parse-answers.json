@@ -348,5 +348,73 @@
   "sender_type": "in-house",
   "opportunities": [],
   "at": "2027-02-29T10:00:00-05:00"
+ },
+ "Jobs for you in New York": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "lead",
+  "company": "Wrong Co"
+ },
+ "Invitation: Intro call @ Mon Mar 16, 2026 10:30am - 11am (EDT)": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-03-16T10:30:00-05:00"
+ },
+ "Invitation: Chat @ Tue Mar 17, 2026": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-03-17T09:00:00Z"
+ },
+ "Invitation: Team lunch @ Wed Mar 18, 2026 12pm - 1pm (EDT)": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "not_job",
+  "company": null
+ },
+ "Notes for Tue Mar 17": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-03-17T08:00:00Z"
+ },
+ "Invitation: Gap call @ Sun Mar 8, 2026 2:30am - 3am (EST)": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-03-08T08:00:00Z"
+ },
+ "Invitation: Overlap call @ Sun Nov 1, 2026 1:30am - 2am (EDT)": {
+  "date": null,
+  "summary": "Model's reading.",
+  "sender_type": null,
+  "opportunities": [],
+  "role": "Engineer",
+  "type": "interview_booked",
+  "company": "Orchid Labs",
+  "at": "2026-11-01T06:00:00Z"
  }
 }
