@@ -233,3 +233,16 @@ test("a cancellation needs the same organizer, not just a shared domain", () => 
   const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
   assert.deepEqual([by.alpha.cancelled, by.gamma.cancelled], [undefined, true])
 })
+
+test("an email naming a company links to the card with exactly that name before any near match", () => {
+  const { put, rows, run } = workspace()
+  put("roles", "r-scale", { company: "Scale", title: "Engineer", stage: "applied" })
+  put("roles", "r-scale-ai", { company: "Scale AI", title: "Engineer", stage: "applied" })
+  const mail = (id, company) => put("emails", id, { subject: id, from: `${id}@scale.example`, fromName: `${id} Person`, received: "2026-12-09T12:00:00.000Z", status: "new", type: "lead", company, summary: id })
+  mail("exact", "Scale AI")
+  mail("near", "Scale AI Labs")
+  mail("none", null)
+  run("link")
+  const emails = Object.fromEntries(rows("emails").map((e) => [e.id, e.roleId]))
+  assert.deepEqual(emails, { exact: "r-scale-ai", near: undefined, none: undefined })
+})

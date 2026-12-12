@@ -53,11 +53,10 @@ const firmOf = (e) => {
 
 // A named person writing: never a role mailbox (recruitment@, team@, hr@), even with a display name; a service
 // address only through a relay that carries the person's name ("Sam Reyes via Calendly").
-const ROLE_MAILBOX = /^(hello|info|support|team|jobs?|careers?|talent|recruit\w*|hr|people|hiring|mailer-daemon)$/i
-const namedPerson = (e) => {
-  const local = (e.from ?? "").split("@")[0].split("+")[0]
-  return ROLE_MAILBOX.test(local) || (SERVICE.test(e.from ?? "") && !/\svia\s/i.test(e.fromName ?? "")) ? "" : personName(e)
-}
+const ROLE_MAILBOX = /^(mailer-daemon|recruit\w*([._-].*)?|(hello|info|support|team|jobs?|careers?|talent|people|hiring|hr)(\d*|[._-].*|(team|ops|acquisition)\d*))$/i
+const isRoleMailbox = (e) => ROLE_MAILBOX.test((e.from ?? "").split("@")[0].split("+")[0])
+const namedPerson = (e) =>
+  isRoleMailbox(e) || (SERVICE.test(e.from ?? "") && !/\svia\s/i.test(e.fromName ?? "")) ? "" : personName(e)
 
 // A firm's short name: the first label of its domain.
 const firmLabel = (domain) => domain.split(".")[0]
@@ -78,7 +77,7 @@ const mentions = (text, person) => {
 
 // The one counterparty an email is from, so a recruiter on LinkedIn, by email and through a booking tool is one row.
 function counterparty(e) {
-  const person = personName(e)
+  const person = isRoleMailbox(e) ? "" : personName(e)
   if (person && personKey(person)) return { key: `person:${personKey(person)}`, name: person }
   const firm = firmOf(e)
   if (firm) return { key: `firm:${firm}`, name: e.fromName?.trim() || firm }
@@ -142,7 +141,7 @@ function conversations(emails, roles, events, now) {
     const cards = own ? [...openCards.values()].filter((r) => companyKey(r.company) === own) : []
     return cards.length === 1 ? { roleId: cards[0].id, cards: 1 } : cards.length ? { cards: cards.length } : undefined
   }
-  const out = []
+  const out = [], typedInHouse = new Set() // rows whose mail the parser typed in-house: never a via, whatever the domain
   for (const [key, list] of Map.groupBy(grouped, (e) => counterparty(e).key)) {
     // The newest ask about each job (not a folded copy), then those still open, newest first.
     const isOpen = (a) => !answered(a) && !closed(a, list)
@@ -163,12 +162,14 @@ function conversations(emails, roles, events, now) {
       : repliedNotice(e) ? "yours"
       : open.some((a) => ASK_TYPES.has(a.type)) || (engaged && (Number.isNaN(repliedAt) || time(e.received) > repliedAt) && e.type !== "not_job") ? "yours" : "cold"
     const names = mail.map((x) => x.company).filter(companyKey)
-    const senders = new Set(mail.map((x) => x.sender_type))
+    // The displayed ask, when the parser typed it, decides; otherwise any typed mail on the row does.
+    const senders = new Set(e.sender_type ? [e.sender_type] : mail.map((x) => x.sender_type))
     const kind = personal ? "personal"
       : senders.has("agency") ? "agency"
       : senders.has("in-house") ? "in-house"
       : firm && !ownDomain(firm, names) ? "agency"
       : mail.some((x) => companyKey(x.company) && ownDomain(domainOf(x.from), [x.company])) ? "in-house" : null
+    if (!personal && !senders.has("agency") && senders.has("in-house")) typedInHouse.add(key)
     // The mail "Not interested" / "Handled" dismisses: the row's open pitches or notices, or on your turn every ask
     // about an open ask's job (an older request too, or it would come back in Upcoming); nothing else from this
     // person (a booking) is touched.
@@ -188,7 +189,7 @@ function conversations(emails, roles, events, now) {
   // naming itself is still an agency; with none known, only an agency-typed row gets a via.
   const via = out.filter((r) => {
     const employer = employerOf({ roleId: r.roleId, company: r.company, from: r.newest.from }).employer
-    return r.turn !== "personal" && r.firm && (employer ? !ownDomain(r.firm, [employer]) : r.kind === "agency")
+    return r.turn !== "personal" && !typedInHouse.has(r.key) && r.firm && (employer ? !ownDomain(r.firm, [employer]) : r.kind === "agency")
   })
   const people = Map.groupBy(via.filter((r) => r.key.startsWith("person:")), (r) => r.firm)
   for (const r of via) r.via = { name: firmLabel(r.firm), people: new Set(people.get(r.firm)?.map((x) => x.key)).size }
@@ -198,7 +199,7 @@ function conversations(emails, roles, events, now) {
 function statuses(roles, emails, events) {
   const nodes = new Map(), roleNodes = [], byRole = new Map()
   const make = (key, name) => {
-    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), people: new Map(), live: false, titles: new Set() }
+    const n = { key, name: name.trim(), roles: [], evidence: [], rejections: [], agencies: new Map(), people: new Map(), inHouse: new Set(), live: false, titles: new Set() }
     nodes.set(key, n)
     return n
   }
@@ -250,7 +251,10 @@ function statuses(roles, emails, events) {
     // Every named person whose mail lands here, whatever its age or state; the firm's label only from an agency's mail.
     const who = namedPerson(e), pkey = `person:${personKey(who)}`
     if (who && personKey(who)) {
-      const via = firm && !ownDomain(firm, names) ? firmLabel(firm) : undefined, had = n.people.get(pkey)
+      // Explicit in-house typing on any of a contact's mail beats an untyped domain guess, in either order.
+      if (e.sender_type === "in-house") n.inHouse.add(pkey)
+      const via = firm && !n.inHouse.has(pkey) && !ownDomain(firm, names) ? firmLabel(firm) : undefined, had = n.people.get(pkey)
+      if (had && n.inHouse.has(pkey)) delete had.via
       if (!had) n.people.set(pkey, { key: pkey, name: who, ...(via ? { via } : {}) })
       else if (via && !had.via) had.via = via
     }
