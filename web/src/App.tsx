@@ -5,6 +5,7 @@ import { RoleDialog } from "@/components/RoleDialog"
 import { SuggestionsView } from "@/components/Views"
 import { Overview } from "@/components/Overview"
 import { Inbox } from "@/components/Inbox"
+import { Today } from "@/components/Today"
 import { CalendarView } from "@/components/Calendar"
 import { QuickSearch } from "@/components/QuickSearch"
 import { PipelineBoard } from "@/components/Board"
@@ -33,7 +34,7 @@ export default function App() {
   const { rows: progress } = useCollection<Progress>("readiness")
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [tab, setTab] = useState("overview")
+  const [tab, setTab] = useState("today")
   const { value: graph, state: graphState } = useGraph()
   // The search result a view should scroll to and show (a suggestion, a calendar day).
   // n remounts the view on every pick, so it starts fresh on the result even if the same one is picked again.
@@ -46,6 +47,7 @@ export default function App() {
   const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
   const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events), status: graph.status }), [roles, emails, events, suggestions, research, tags, graph.status])
+  const switchTab = (t: string) => { setTab(t); setSeek(null) }
   const go = (t: Target) => {
     if (t.kind === "role") return setOpenId(t.id)
     setTab(t.kind === "tab" ? t.tab : { suggestion: "suggestions", day: "calendar" }[t.kind])
@@ -99,8 +101,9 @@ export default function App() {
       </section>
 
       {/* Tabs unmount when hidden, so a picked result is dropped on any tab change or it would re-apply on return. */}
-      <Tabs value={tab} onValueChange={(t) => { setTab(t); setSeek(null) }} className="gap-4">
+      <Tabs value={tab} onValueChange={switchTab} className="gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+          <TabsTrigger value="today">Today</TabsTrigger>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="inbox">Inbox</TabsTrigger>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
@@ -108,6 +111,7 @@ export default function App() {
           <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
           <TabsTrigger value="prep">Prep</TabsTrigger>
         </TabsList>
+        <TabsContent value="today"><Today graph={graph} state={graphState} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} onTab={switchTab} /></TabsContent>
         <TabsContent value="overview"><Overview graph={graph} roles={roles} emails={emails} mail={mail} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="inbox"><Inbox graph={graph} state={graphState} roles={roles} emails={emails} onOpenRole={setOpenId} /></TabsContent>
         <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
