@@ -220,3 +220,14 @@ test("calendar: an item with a card opens it from the month and the day list; on
   assert.deepEqual(buttons.filter((b) => /Halberd|Orbit|Larkspur|someone|Add card/.test(b.text)).map((b) => [b.text.split(/ \d/)[0], b.off]), [
     ["Halberd", false], ["Call with Halberd", false], ["Call with Orbit", true], ["Add card", false], ["Call with Larkspur", true], ["Call with someone", true]])
 })
+
+test("calendar: Add card is for the item's own company and booking, not one whose name starts the same", async () => {
+  const [{ CalendarView }, { offBoard }] = await Promise.all([load("/src/components/Calendar.tsx"), load("/src/lib/graph.ts")])
+  const row = (name, status = "in_process") => ({ key: name, name, status, roleIds: [], titles: [], agencies: [], last: "" })
+  const graph = { ...EMPTY, status: [row("Meridian Bank"), row("Meridian"), row("Scale AI"), row("Scale", "lead"), row("Stripe")],
+    booked: ["Meridian", "Meridian Bank", "Scale AI"].map((company) => ({ key: company, company, start: "2030-01-15T15:00:00.000Z", timed: true, title: company, source: "calendar" })) }
+  const events = ["Meridian", "Meridian Bank", "Scale", "Stripe, Inc."].map((company, i) => ({ id: company, title: "Call", start: `2030-01-15T1${i}:00:00`, calendar: "Work", company }))
+  const html = renderToStaticMarkup(createElement(CalendarView, { graph, roles: [], emails: [], events, seek: { day: "2030-01-15" }, onOpenRole() {} }))
+  assert.deepEqual([...html.matchAll(/title="Add (.*?) to the board"/g)].map((m) => m[1]), ["Meridian", "Meridian Bank", "Stripe, Inc."], "no card for the Scale lead")
+  assert.deepEqual(offBoard(graph).map((o) => [o.s.name, o.booking?.company]), [["Meridian Bank", "Meridian Bank"], ["Meridian", "Meridian"], ["Scale AI", "Scale AI"], ["Stripe", undefined]])
+})
