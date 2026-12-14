@@ -73,30 +73,30 @@ const OFF_BOARD: Partial<Record<CompanyStatus, { label: string; stage: Stage }>>
   offer: { label: "Offer", stage: "offer" },
   in_process: { label: "In process", stage: "screen" },
   applied: { label: "Applied", stage: "applied" },
-  lead: { label: "Lead", stage: "shortlist" },
 }
 
-// Companies in your mail and calendar with no card, so the board misses nothing. A cold pitch waits on Home instead.
+// Companies you're in process with, by your mail and calendar, that have no card, or a booked interview and only closed
+// ones. Leads aren't listed: the ones to answer are on Home.
 function OffBoard({ graph, roles }: { graph: Graph; roles: Role[] }) {
-  const cold = new Set(graph.conversations.filter((c) => c.turn === "cold").map((c) => companyKey(c.company)))
-  const rows = graph.status.filter((s) => !s.roleIds.length && OFF_BOARD[s.status] && !(s.status === "lead" && cold.has(companyKey(s.name))))
+  const rows = graph.status.flatMap((s) => {
+    const booking = graph.booked.find((b) => companyKey(b.company) === companyKey(s.name))
+    const as = booking ? OFF_BOARD.in_process : s.roleIds.length ? undefined : OFF_BOARD[s.status]
+    return as ? [{ s, booking, ...as }] : []
+  })
   if (!rows.length) return null
   return (
     <section aria-label="Not on your board" className="grid gap-1 rounded-xl border p-4">
       <h3 className="px-2 text-sm font-semibold">Not on your board <Count n={rows.length} /></h3>
-      <p className="px-2 pb-1 text-xs text-muted-foreground">Companies in your mail or calendar with no card</p>
+      <p className="px-2 pb-1 text-xs text-muted-foreground">In process by your mail or calendar, with no open card</p>
       <div className="grid gap-x-6 sm:grid-cols-2">
-        {rows.map((s) => {
-          const { label, stage } = OFF_BOARD[s.status]!
-          return (
-            <div key={s.key} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
-              <span className="shrink-0 text-sm font-medium">{s.name}</span>
-              <span className={`shrink-0 rounded-full px-1.5 text-[11px] font-medium ${TONE[STAGE_TONE[stage]].chip}`}>{label}</span>
-              <span className="mr-auto truncate text-xs text-muted-foreground">{[...(s.people ?? []).map((p) => p.name), ...s.titles].join(" · ")}</span>
-              <AddCard company={s.name} title={s.titles[0]} stage={stage} booking={graph.booked.find((b) => companyKey(b.company) === companyKey(s.name))} roles={roles} />
-            </div>
-          )
-        })}
+        {rows.map(({ s, booking, label, stage }) => (
+          <div key={s.key} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
+            <span className="shrink-0 text-sm font-medium">{s.name}</span>
+            <span className={`shrink-0 rounded-full px-1.5 text-[11px] font-medium ${TONE[STAGE_TONE[stage]].chip}`}>{label}</span>
+            <span className="mr-auto truncate text-xs text-muted-foreground">{[...(s.people ?? []).map((p) => p.name), ...s.titles].join(" · ")}</span>
+            <AddCard company={s.name} title={s.titles[0]} stage={stage} booking={booking} roles={roles} />
+          </div>
+        ))}
       </div>
     </section>
   )

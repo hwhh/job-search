@@ -603,6 +603,9 @@ test("graph: booking mail naming no company at a Calendar event's minute is that
     emails: [booked("tw-same", 24, "Dana Fox", null), booked("tw-other", 25, "Riley Chen", null), booked("tw-named", 24, "Lee Moss", "Alder")],
     events: [{ id: "tw-ev", title: "Alex and Dana Fox", start: at(24), calendar: "Work" }],
   })
+  // A double booking is two rows: the mail is on one card, the event on another, or only the event has a company.
+  const both = (mail, ev) => graphWith({ emails: [email("db-mail", 1, "dana@x.example", "Dana Fox", "Call booked", "interview_booked", null, { date: "2026-12-10", at: at(24), ...mail })], events: [{ id: "db-ev", title: "Intro", start: at(24), calendar: "Work", ...ev }] }).upcoming.filter((u) => u.id.includes("db-")).length
+  assert.deepEqual([both({ roleId: "r-applied" }, { roleId: "r-proc" }), both({}, { company: "Beta" }), both({ roleId: "r-applied" }, {})], [2, 2, 2])
   assert.deepEqual(g.upcoming.map((u) => u.id).filter((id) => id.includes("tw-")).sort(), ["email-tw-named", "email-tw-other", "event-tw-ev"])
 })
 

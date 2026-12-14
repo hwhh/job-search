@@ -48,7 +48,7 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
   // One item per company per day: a booking and its reminder, a card's next step and its calendar event (the event
   // shows: it has the time), or an email already set as a card's next step or in your calendar, show once.
   const seen = new Set<string>()
-  const eventAt = new Set(events.map((ev) => Date.parse(ev.start)))
+  const unnamedAt = new Set(events.filter((ev) => !ev.company && !ev.roleId).map((ev) => Date.parse(ev.start)).filter((t) => !Number.isNaN(t)))
   for (const ev of events) {
     // Its card, or else the one open card at its company: an event read before its card was added ("Add card") is that card's.
     const atCompany = live(roles).filter((r) => !!ev.company && key(r.company) === key(ev.company))
@@ -71,8 +71,8 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     const date = e.at && !Number.isNaN(Date.parse(e.at)) ? dayKey(new Date(e.at)) : e.date
     if (!date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled) continue
     const k = `${date}|${key(emailWho(e))}`, card = roleFor(e, roles)
-    // Mail naming no company at the very minute of a Calendar event is that event (as in jobs/graph.mjs).
-    if (seen.has(k) || (card && seen.has(`${date}|${card.id}`)) || (!e.company && eventAt.has(Date.parse(e.at ?? "")))) continue
+    // A booking with no company or card, at the very minute of a Calendar event with neither, is that event (as in jobs/graph.mjs).
+    if (seen.has(k) || (card && seen.has(`${date}|${card.id}`)) || (INTERVIEW.includes(e.type) && !e.company && !e.roleId && unnamedAt.has(Date.parse(e.at ?? "")))) continue
     seen.add(k)
     const kind: Kind = INTERVIEW.includes(e.type) ? "interview" : "email"
     out.push({ id: `email-${e.id}`, day: date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "lead" || e.type === "recruiter_message" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, short: emailWho(e), detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, at: e.at && !Number.isNaN(Date.parse(e.at)) ? e.at : undefined })

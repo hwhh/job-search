@@ -14,20 +14,20 @@ const heading = (day: string) => {
 }
 
 // Interviews in the next 14 days, by day. A click opens the card and its brief; a booking at a company that isn't on
-// your board (graph.booked) offers to add it.
+// your board, or only as a closed card (graph.booked), offers to add it.
 export function ComingUp({ graph, roles, onOpenRole }: { graph: Graph; roles: Role[]; onOpenRole: (id: string) => void }) {
   const days = [...new Set(graph.upcoming.map(dayOf))]
   const offered = new Set<string>()
   const bookingOf = (u: UpcomingRow) => {
-    const b = !u.roleId && u.company ? graph.booked.find((x) => companyKey(x.company) === companyKey(u.company)) : undefined
+    const b = u.company && graph.booked.find((x) => companyKey(x.company) === companyKey(u.company))
     if (!b || offered.has(b.key)) return undefined
     offered.add(b.key)
     return b
   }
-  // An interview read before its card was added is that card's, when it's the one open card at the company.
+  // The one open card at the company, which may be newer than the event's link, else the linked one.
   const cardOf = (u: UpcomingRow) => {
     const open = roles.filter((r) => r.stage !== "closed" && sameCompany(r.company, u.company))
-    return u.roleId ?? (open.length === 1 ? open[0].id : undefined)
+    return open.length === 1 ? open[0].id : u.roleId
   }
   return (
     <Card>

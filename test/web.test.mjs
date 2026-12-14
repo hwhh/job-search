@@ -60,7 +60,14 @@ test("agenda: a card's next step and its calendar event on the same day are one 
   assert.deepEqual(on("2026-12-16").map(([id]) => id).sort(), ["event-ev-other", "step-r-lark"])
   const at = { received: "2026-12-10T10:00:00.000Z", type: "interview_booked", fromName: "Dana Fox", from: "dana@x.example", subject: "Booked", at: "2026-12-18T17:30:00.000Z" }
   const mailed = agendaItems([], [{ ...at, id: "same" }, { ...at, id: "named", company: "Alder" }, { ...at, id: "later", at: "2026-12-18T18:30:00.000Z", fromName: "Riley Chen" }], [{ id: "ev", title: "Alex and Dana Fox", start: at.at, calendar: "Work" }])
-  assert.deepEqual(mailed.map((i) => i.id).sort(), ["email-later", "email-named", "event-ev"], "mail naming no company at an event's minute is that event")
+  // Kept apart: another card's event, mail that isn't a booking, and an event or mail with no readable time.
+  const dated = (id, more) => ({ ...at, id, from: `${id}@x.example`, fromName: id, date: "2026-12-18", ...more })
+  const apart = (mails, ev) => agendaItems([], mails, [{ id: "ev", title: "Call", calendar: "Work", ...ev }]).filter((i) => i.id.startsWith("email-")).length
+  assert.equal(apart([dated("carded", { roleId: "r-a" })], { start: at.at }), 1)
+  assert.equal(apart([dated("plain")], { start: at.at, roleId: "r-b", company: "Beta" }), 1)
+  assert.equal(apart([dated("test", { type: "assessment" }), dated("pay", { type: "offer" })], { start: at.at }), 2)
+  assert.equal(apart([dated("null", { at: null }), dated("junk", { at: "garbage" })], { start: "not a date" }), 2)
+  assert.deepEqual(mailed.map((i) => i.id).sort(), ["email-later", "email-named", "event-ev"], "a booking with no company at an unnamed event's minute is that event")
   assert.deepEqual(on("2026-12-17").sort(), [["event-ev-pike", undefined], ["step-r-pike-a", "r-pike-a"], ["step-r-pike-b", "r-pike-b"]])
 })
 
@@ -74,6 +81,7 @@ test("todo: replies by urgency then longest waiting; due steps include past ones
     conversations: [
       convo("pitch-old", "recruiter_message", "2026-12-01T10:00:00Z"),
       { ...convo("engaged", "recruiter_message", "2026-12-09T10:00:00Z", true), board: { roleId: "r-owed", cards: 1 } },
+      { ...convo("two-cards", "recruiter_message", "2026-12-09T11:00:00Z", true), company: "Dune Inc", board: { cards: 2 } },
       convo("request-new", "interview_request", "2026-12-10T10:00:00Z"),
       convo("request-old", "interview_request", "2026-12-05T10:00:00Z"),
       convo("offer", "offer", "2026-12-10T12:00:00Z"),
@@ -87,10 +95,11 @@ test("todo: replies by urgency then longest waiting; due steps include past ones
     // All quiet for 9 days: a career-site application has no one to nudge, and Owed is waiting on you, not you on them.
     ...[["r-site", "applied", "Career site"], ["r-referred", "applied", "Referral"], ["r-screen", "screen", "Career site"], ["r-owed", "screen", "Career site"], ["r-nosource", "applied"]]
       .map(([id, stage, source]) => ({ id, company: id, stage, source, stageAt: Date.now() - 9 * 864e5 })),
+    ...["r-dune-a", "r-dune-b"].map((id) => ({ id, company: "Dune", stage: "screen", stageAt: Date.now() - 9 * 864e5 })),
     { id: "r-cold", company: "Cold", stage: "screen", stageAt: Date.now() - 40 * 864e5 },
   ]
   const t = todo(graph, roles, [])
-  assert.deepEqual(t.replies.map((c) => c.key), ["offer", "request-old", "request-new", "engaged", "pitch-old"])
+  assert.deepEqual(t.replies.map((c) => c.key), ["offer", "request-old", "request-new", "engaged", "two-cards", "pitch-old"])
   assert.deepEqual(t.due.map((i) => i.id).sort(), ["follow-r-referred", "follow-r-screen", "step-r-past", "step-r-today"])
 })
 
@@ -128,13 +137,13 @@ test("board: a card shows who is waiting on it, by the graph's board, and nothin
   for (const g of [EMPTY, { ...EMPTY, conversations: [convo("Pat Kim", "yours", { roleId: "r-hb" })] }]) assert.doesNotMatch(plain(html(g)), /waiting/)
 })
 
-test("board: a company in your mail with no card is listed off the board, unless it is a cold pitch or turned you down", async () => {
+test("board: a company in process with no open card is listed off the board; leads, rejections and carded ones aren't", async () => {
   const { PipelineBoard } = await load("/src/components/Board.tsx")
   const row = (name, status, roleIds = []) => ({ key: name, name, status, roleIds, titles: [], agencies: [], last: "" })
-  const graph = { ...EMPTY, conversations: [convo("Lou Kane", "cold", { company: "Larkspur Inc" })], status: [row("Orbit", "in_process"), row("Halberd", "applied", ["r-hb"]), row("Larkspur", "lead"), row("Tern", "lead"), row("Wren", "rejected")] }
+  const graph = { ...EMPTY, status: [row("Orbit", "in_process"), row("Halberd", "applied", ["r-hb"]), row("Larkspur", "lead"), row("Tidewater", "rejected", ["r-closed"]), row("Wren", "rejected")], booked: [{ key: "tidewater", company: "Tidewater", start: "2030-01-15T15:00:00.000Z", timed: true, title: "Round two", source: "calendar" }] }
   const text = (g) => plain(renderToStaticMarkup(createElement(PipelineBoard, { roles: [card("r-hb", "Halberd", "applied")], graph: g, onOpenRole() {}, onAdd() {} })))
   const off = text(graph).split("Not on your board")[1]
-  assert.match(off, /^ 2 .*Orbit.*Tern/)
+  assert.match(off, /^ 2 .*Orbit In process.*Tidewater In process/)
   assert.doesNotMatch(off, /Halberd|Larkspur|Wren|undefined/)
   assert.doesNotMatch(text(EMPTY), /Not on your board/)
 })

@@ -334,8 +334,9 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true) 
   const confirmed = (e) => Number(e.type === "interview_booked")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
     const same = (x) => x.date === e.date && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
-    // Mail naming no company at the very minute of a Calendar event is that event.
-    const inCalendar = (b) => (b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company))) || (!companyKey(e.company) && b.t === time(e.at))
+    // Mail with no company or card, at the very minute of a Calendar event with neither, is that event.
+    const unnamed = !e.roleId && !companyKey(e.company)
+    const inCalendar = (b) => (b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company))) || (unnamed && !b.ev.roleId && !companyKey(b.company) && b.t === time(e.at))
     if (shown.some(same) || booked.some(inCalendar)) continue
     shown.push(e)
     out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(typeof e.time === "string" ? { time: e.time } : {}), ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: when(e) })

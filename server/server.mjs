@@ -106,7 +106,7 @@ async function setupApi(req, res, action) {
   send(res, 200, { ok: true })
 }
 
-// "Research now" and "Sync now" in the dashboard.
+// "Research now" and "Sync mail" in the dashboard.
 async function runJob(req, res, job) {
   if (req.headers.origin !== ORIGIN) return send(res, 403, { error: "forbidden" })
   if (!Object.hasOwn(JOBS, job ?? "")) return send(res, 404, { error: "unknown job" })
