@@ -596,6 +596,19 @@ test("graph: a booking earlier today has gone, and booked rows follow the stored
   assert.deepEqual(names, ["Quince", "Vale", "Walnut"])
 })
 
+test("graph: booking mail naming no company at a Calendar event's minute is that event, and one naming a company isn't hidden by it", () => {
+  const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
+  const booked = (id, hours, name, company) => email(id, 1, `${id}@x.example`, name, "Call booked", "interview_booked", company, { date: "2026-12-10", at: at(hours) })
+  const g = graphWith({
+    emails: [booked("tw-same", 24, "Dana Fox", null), booked("tw-other", 25, "Riley Chen", null), booked("tw-named", 24, "Lee Moss", "Alder")],
+    events: [{ id: "tw-ev", title: "Alex and Dana Fox", start: at(24), calendar: "Work" }],
+  })
+  // A double booking is two rows: the mail is on one card, the event on another, or only the event has a company.
+  const both = (mail, ev) => graphWith({ emails: [email("db-mail", 1, "dana@x.example", "Dana Fox", "Call booked", "interview_booked", null, { date: "2026-12-10", at: at(24), ...mail })], events: [{ id: "db-ev", title: "Intro", start: at(24), calendar: "Work", ...ev }] }).upcoming.filter((u) => u.id.includes("db-")).length
+  assert.deepEqual([both({ roleId: "r-applied" }, { roleId: "r-proc" }), both({}, { company: "Beta" }), both({ roleId: "r-applied" }, {})], [2, 2, 2])
+  assert.deepEqual(g.upcoming.map((u) => u.id).filter((id) => id.includes("tw-")).sort(), ["email-tw-named", "email-tw-other", "event-tw-ev"])
+})
+
 test("graph: a finished morning slot does not hide the same company's afternoon one", () => {
   const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
   const g = graphWith({ emails: [

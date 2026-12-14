@@ -41,21 +41,21 @@ export function searchIndex({ roles, emails, suggestions, research, tags, agenda
   return [
     { name: "Pipeline", entries: [...roles].sort((a, b) => Number(a.stage === "closed") - Number(b.stage === "closed") || (b.updated ?? 0) - (a.updated ?? 0))
       .map((r) => ({ key: `role-${r.id}`, title: r.title ? `${r.company} · ${r.title}` : r.company, detail: [stageLabel(r.stage), r.next].filter(Boolean).join(" · "), target: role(r.id), text: roleText(r) })) },
-    // Mail on a card opens that card; the rest opens the Inbox.
+    // Mail on a card opens that card; the rest opens Home.
     { name: "Email", entries: [...emails].filter((e) => !e.foldedInto).sort((a, b) => b.received.localeCompare(a.received)).map((e) => {
       const r = e.roleId && roles.find((x) => x.id === e.roleId)
-      return { key: `email-${e.id}`, title: `${e.company || e.fromName || e.from} · ${e.type ? EMAIL_LABEL[e.type] : "Email"}`, detail: e.summary || e.subject, target: r ? role(r.id) : { kind: "tab", tab: "inbox" }, text: `${emailText(e)} ${e.from} ${e.role ?? ""}` }
+      return { key: `email-${e.id}`, title: `${e.company || e.fromName || e.from} · ${e.type ? EMAIL_LABEL[e.type] : "Email"}`, detail: e.summary || e.subject, target: r ? role(r.id) : { kind: "tab", tab: "home" }, text: `${emailText(e)} ${e.from} ${e.role ?? ""}` }
     }) },
     { name: "Suggestions", entries: [...suggestions].sort((a, b) => Number(a.status === "dismissed") - Number(b.status === "dismissed") || fit(b) - fit(a))
       .map((s) => ({ key: `sugg-${s.id}`, title: `${s.company} · ${s.title}`, detail: [s.why === undefined ? "Not scored" : `Fit ${s.score}`, s.status !== "new" ? s.status : "", s.location].filter(Boolean).join(" · "), target: { kind: "suggestion", id: s.id }, text: suggestionText(s, tagOf.get(companyKey(s.company))) })) },
-    // A brief is shown in its company's card window; with no card, on the Prep tab.
-    { name: "Company briefs", entries: research.map((b) => {
+    // A brief is shown in its company's card window, so one with no card isn't listed.
+    { name: "Company briefs", entries: research.flatMap((b) => {
       const r = openRoleFor(roles, b.company)
-      return { key: `brief-${b.id}`, title: b.company, detail: b.about || b.summary, target: r ? role(r.id) : { kind: "tab", tab: "prep" }, text: [b.company, b.about, b.summary, ...b.focusAreas, ...b.tips, ...b.stages.flatMap((s) => [s.name, s.focus])].join(" ") }
+      return r ? [{ key: `brief-${b.id}`, title: b.company, detail: b.about || b.summary, target: role(r.id), text: [b.company, b.about, b.summary, ...b.focusAreas, ...b.tips, ...b.stages.flatMap((s) => [s.name, s.focus])].join(" ") }] : []
     }) },
-    // Named people at a company (jobs/graph.mjs): open its one card, else the Inbox where their mail is.
+    // Named people at a company (jobs/graph.mjs): open its one card, else Home, where their mail is.
     { name: "People", entries: status.flatMap((row) => (row.people ?? []).map((p) => ({
-      key: `person-${row.key}-${p.key}`, title: p.name, detail: [row.name, p.via && `via ${p.via}`].filter(Boolean).join(" · "), target: roles.some((r) => r.id === row.card && r.stage !== "closed") ? role(row.card!) : { kind: "tab", tab: "inbox" }, text: [p.name, row.name, p.via, ...row.titles].filter(Boolean).join(" "),
+      key: `person-${row.key}-${p.key}`, title: p.name, detail: [row.name, p.via && `via ${p.via}`].filter(Boolean).join(" · "), target: roles.some((r) => r.id === row.card && r.stage !== "closed") ? role(row.card!) : { kind: "tab", tab: "home" }, text: [p.name, row.name, p.via, ...row.titles].filter(Boolean).join(" "),
     }))) },
     { name: "Calendar", entries: agenda.map((a) => ({ key: `cal-${a.id}`, title: a.title, detail: `${new Date(`${a.day}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${a.detail}`, target: { kind: "day", day: a.day }, text: `${a.title} ${a.detail} ${a.day}` })) },
   ]

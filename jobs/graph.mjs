@@ -1,5 +1,5 @@
 // The dashboard's three answers, from roles, emails and Calendar events: who is waiting on your reply, where each
-// company stands, and what is coming up in the next 14 days. The one place for these rules; the Overview only shows
+// company stands, and what is coming up in the next 14 days. The one place for these rules; the dashboard only shows
 // them (GET /api/graph). Reads link.mjs's fields (replied, cancelled, foldedInto) as they are. Never writes.
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
@@ -171,7 +171,7 @@ function conversations(emails, roles, events, now) {
       : mail.some((x) => companyKey(x.company) && ownDomain(domainOf(x.from), [x.company])) ? "in-house" : null
     if (!personal && !senders.has("agency") && senders.has("in-house")) typedInHouse.add(key)
     // The mail "Not interested" / "Handled" dismisses: the row's open pitches or notices, or on your turn every ask
-    // about an open ask's job (an older request too, or it would come back in Upcoming); nothing else from this
+    // about an open ask's job (an older request too, or it would come back in Coming up); nothing else from this
     // person (a booking) is touched.
     const dismissIds = turn === "cold"
       ? list.filter((x) => pitch(x) && !personalNotice(x) && !answered(x) && (!x.roleId || x.id === e.id) && !closed(x, list)).map((x) => x.id)
@@ -334,7 +334,10 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true) 
   const confirmed = (e) => Number(e.type === "interview_booked")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
     const same = (x) => x.date === e.date && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
-    if (shown.some(same) || booked.some((b) => b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company)))) continue
+    // Mail with no company or card, at the very minute of a Calendar event with neither, is that event.
+    const unnamed = !e.roleId && !companyKey(e.company)
+    const inCalendar = (b) => (b.day === e.date && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company))) || (unnamed && !b.ev.roleId && !companyKey(b.company) && b.t === time(e.at))
+    if (shown.some(same) || booked.some(inCalendar)) continue
     shown.push(e)
     out.push({ id: `email-${e.id}`, start: e.date, timed: false, title: titled(e.company, e.summary || e.subject || ""), ...(e.company ? { company: e.company } : {}), ...(e.roleId ? { roleId: e.roleId } : {}), source: "email", ...(typeof e.time === "string" ? { time: e.time } : {}), ...(e.type === "interview_request" ? { proposed: true } : {}), detail: e.subject ?? "", sort: when(e) })
   }

@@ -1,13 +1,13 @@
 // Ties parsed job emails to the pipeline, after parse.mjs. Safe to run any number of times.
 // - Groups emails into conversations (email.thread): one LinkedIn thread, one person by name (on LinkedIn or by
 //   email), or one address.
-// - Links each email to its open role (email.roleId) by company key, so the Inbox acts on the right card. An
+// - Links each email to its open role (email.roleId) by company key, so Home acts on the right card. An
 //   email that names no company, or only the recruiter's own agency, joins the card the rest of its
 //   conversation is on (an agency recruiter's "Re: staff role" belongs to the client's card).
-// - Never creates a card: job mail from a company with no open card stays on the Inbox tab (jobs/graph.mjs).
-// - An application confirmation for a card you have is done once it is on that card's activity, so the
-//   Inbox only holds mail that needs you.
-// - Folds repeats in one conversation ("X is waiting for your response", "Re: …") into one Inbox item: the newest.
+// - Never creates a card: job mail from a company with no open card stays on Home (jobs/graph.mjs).
+// - An application confirmation for a card you have is done once it is on that card's activity, so
+//   Home only holds mail that needs you.
+// - Folds repeats in one conversation ("X is waiting for your response", "Re: …") into one row: the newest.
 // - LinkedIn's "Message replied: …" means they answered you, so the earlier mail in that conversation is marked replied.
 // - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.

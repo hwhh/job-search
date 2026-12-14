@@ -42,7 +42,7 @@ const localHour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 
 async function api(req, res, parts) {
   const [collection, id] = parts
-  // The hour is part of the version so the Overview's time-dependent answers refresh at least hourly with no write.
+  // The hour is part of the version so Home's time-dependent answers refresh at least hourly with no write.
   if (collection === "version" && req.method === "GET") return send(res, 200, { version: `${db.version()}|${localHour()}` })
   if (collection === "graph") return req.method === "GET" ? send(res, 200, readGraph()) : send(res, 405, { error: "method not allowed" })
   if (collection === "run" && req.method === "POST") return runJob(req, res, id)
@@ -106,7 +106,7 @@ async function setupApi(req, res, action) {
   send(res, 200, { ok: true })
 }
 
-// "Research now" and "Sync now" in the dashboard.
+// "Research now" and "Sync mail" in the dashboard.
 async function runJob(req, res, job) {
   if (req.headers.origin !== ORIGIN) return send(res, 403, { error: "forbidden" })
   if (!Object.hasOwn(JOBS, job ?? "")) return send(res, 404, { error: "unknown job" })

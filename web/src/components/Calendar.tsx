@@ -8,7 +8,7 @@ import type { CalEvent, Email, Role } from "@/lib/store"
 import { TONE } from "@/lib/tone"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-const CELL_ITEMS = 2
+const CELL_ITEMS = 4
 
 // Month grid of interviews, next steps, follow-ups and dated emails; pick a day to see its list.
 export function CalendarView({ roles, emails, events, onOpenRole, seek }: { roles: Role[]; emails: Email[]; events: CalEvent[]; onOpenRole: (id: string) => void; seek?: { day: string } }) {
@@ -57,7 +57,7 @@ export function CalendarView({ roles, emails, events, onOpenRole, seek }: { role
                   <span className={`grid size-6 place-items-center rounded-full tabular-nums ${k === todayKey ? "bg-primary font-semibold text-primary-foreground" : ""}`}>{d.getDate()}</span>
                   <span className="flex flex-wrap gap-1 sm:hidden">{its.map((it) => <span key={it.id} className={`size-1.5 rounded-full ${TONE[KIND[it.kind].tone].dot}`} />)}</span>
                   {its.slice(0, CELL_ITEMS).map((it) => (
-                    <span key={it.id} className={`hidden truncate rounded px-1 py-0.5 sm:block ${TONE[KIND[it.kind].tone].chip}`}>{it.title}</span>
+                    <span key={it.id} className={`hidden truncate rounded px-1 py-0.5 sm:block ${TONE[KIND[it.kind].tone].chip}`}>{it.short}</span>
                   ))}
                   {its.length > CELL_ITEMS && <span className="hidden px-1 text-muted-foreground sm:block">+{its.length - CELL_ITEMS} more</span>}
                 </button>
@@ -69,13 +69,11 @@ export function CalendarView({ roles, emails, events, onOpenRole, seek }: { role
 
       <Card className="content-start">
         <CardHeader>
-          <CardTitle>{picked === todayKey ? "Today" : parseDay(picked).toLocaleDateString(undefined, { weekday: "long" })}</CardTitle>
-          <CardDescription>{parseDay(picked).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</CardDescription>
+          <CardTitle>{parseDay(picked).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4">
+        <CardContent>
           {dayItems.length === 0 && <p className="text-sm text-muted-foreground">Nothing on this day.</p>}
           <DayList items={dayItems} onOpenRole={onOpenRole} />
-          <p className="text-xs text-muted-foreground">Interviews come from your Calendar (read hourly: only events about your search) and from parsed Mail.</p>
         </CardContent>
       </Card>
     </div>
@@ -92,7 +90,6 @@ function DayList({ items, onOpenRole }: { items: AgendaItem[]; onOpenRole: (id: 
             <span className="grid min-w-0">
               <span className="text-sm font-medium">{it.title}</span>
               <span className="text-sm text-muted-foreground">{it.detail}</span>
-              <span className="text-xs text-muted-foreground">{KIND[it.kind].label}</span>
             </span>
           </button>
         </li>

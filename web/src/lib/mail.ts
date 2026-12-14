@@ -1,4 +1,4 @@
-// Job email helpers for the Inbox, quick search and the reply draft: company matching, links and labels.
+// Job email helpers for Home, quick search and the reply draft: company matching, links and labels.
 import type { Email, EmailType } from "./store"
 
 // Same rules as jobs/keys.mjs (the server's copy), so the board and link.mjs agree on what one company is.

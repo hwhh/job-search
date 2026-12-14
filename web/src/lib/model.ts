@@ -13,6 +13,8 @@ export const STAGES: { key: Stage; label: string }[] = [
 export const stageLabel = (s: Stage) => STAGES.find((x) => x.key === s)?.label ?? s
 export const ACTIVE: Stage[] = ["screen", "loop", "final", "offer"]
 export const AWAITING: Stage[] = ["applied", "screen", "loop", "final"]
+// Sources that come with someone to chase before a recruiter screen.
+export const REFERRED = ["Referral", "Recruiter"]
 export const SOURCES = ["Referral", "LinkedIn", "Career site", "Recruiter", "Direct"]
 
 export const SPONSOR: Record<string, { label: string; tone: "good" | "check" }> = {

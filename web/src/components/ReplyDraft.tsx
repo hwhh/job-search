@@ -42,9 +42,9 @@ export function ReplyDraft({ email }: { email: Email }) {
 
   const copy = () => { setBusy(true); return send().finally(() => setBusy(false)) }
 
-  if (!open) return <Button size="xs" variant="outline" className="w-fit" onClick={start}><MessageSquareText />Draft reply</Button>
+  if (!open) return <Button size="xs" variant="outline" className="shrink-0" onClick={start}><MessageSquareText />Draft reply</Button>
   return (
-    <div className="grid gap-2 rounded-md border bg-muted/30 p-2">
+    <div className="order-last grid w-full gap-2 rounded-md border bg-muted/30 p-2">
       <p className="truncate text-xs text-muted-foreground">Replying to {senderName(email)}: {email.subject || "(no subject)"}</p>
       <Textarea aria-label="Reply draft" className="min-h-32 text-sm" value={text} disabled={busy} placeholder={busy ? "Drafting…" : ""} onChange={(e) => setText(e.target.value)} />
       <div className="flex flex-wrap items-center gap-1.5">
