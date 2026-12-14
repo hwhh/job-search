@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Count } from "@/components/Count"
 import type { CompanyStatus, Graph } from "@/lib/graph"
 import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
-import { companyKey } from "@/lib/mail"
+import { sameCompany } from "@/lib/mail"
 import { STAGES } from "@/lib/model"
 import { patchDoc, type Role, type Stage } from "@/lib/store"
 import { STAGE_TONE, TONE } from "@/lib/tone"
@@ -79,8 +79,8 @@ const OFF_BOARD: Partial<Record<CompanyStatus, { label: string; stage: Stage }>>
 // ones. Leads aren't listed: the ones to answer are on Home.
 function OffBoard({ graph, roles }: { graph: Graph; roles: Role[] }) {
   const rows = graph.status.flatMap((s) => {
-    const booking = graph.booked.find((b) => companyKey(b.company) === companyKey(s.name))
-    const as = booking ? OFF_BOARD.in_process : s.roleIds.length ? undefined : OFF_BOARD[s.status]
+    const booking = graph.booked.find((b) => sameCompany(b.company, s.name))
+    const as = booking || !s.roleIds.length ? OFF_BOARD[s.status] ?? (booking && OFF_BOARD.in_process) : undefined
     return as ? [{ s, booking, ...as }] : []
   })
   if (!rows.length) return null

@@ -140,10 +140,10 @@ test("board: a card shows who is waiting on it, by the graph's board, and nothin
 test("board: a company in process with no open card is listed off the board; leads, rejections and carded ones aren't", async () => {
   const { PipelineBoard } = await load("/src/components/Board.tsx")
   const row = (name, status, roleIds = []) => ({ key: name, name, status, roleIds, titles: [], agencies: [], last: "" })
-  const graph = { ...EMPTY, status: [row("Orbit", "in_process"), row("Halberd", "applied", ["r-hb"]), row("Larkspur", "lead"), row("Tidewater", "rejected", ["r-closed"]), row("Wren", "rejected")], booked: [{ key: "tidewater", company: "Tidewater", start: "2030-01-15T15:00:00.000Z", timed: true, title: "Round two", source: "calendar" }] }
+  const graph = { ...EMPTY, status: [row("Orbit", "in_process"), row("Halberd", "applied", ["r-hb"]), row("Larkspur", "lead"), row("Tidewater", "rejected", ["r-closed"]), row("Wren", "rejected"), row("Fir", "offer")], booked: [{ key: "fir", company: "Fir", start: "2030-01-16T15:00:00.000Z", timed: true, title: "Offer call", source: "calendar" }, { key: "tidewater", company: "Tidewater Labs", start: "2030-01-15T15:00:00.000Z", timed: true, title: "Round two", source: "calendar" }] }
   const text = (g) => plain(renderToStaticMarkup(createElement(PipelineBoard, { roles: [card("r-hb", "Halberd", "applied")], graph: g, onOpenRole() {}, onAdd() {} })))
   const off = text(graph).split("Not on your board")[1]
-  assert.match(off, /^ 2 .*Orbit In process.*Tidewater In process/)
+  assert.match(off, /^ 3 .*Orbit In process.*Tidewater In process.*Fir Offer/)
   assert.doesNotMatch(off, /Halberd|Larkspur|Wren|undefined/)
   assert.doesNotMatch(text(EMPTY), /Not on your board/)
 })
