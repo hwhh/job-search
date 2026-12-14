@@ -1,6 +1,7 @@
 // Who waits on you, where each company stands and what's coming up, as GET /api/graph returns them (jobs/graph.mjs holds the rules). Refetched on the
 // store's version poll, which also moves every hour, so time-dependent rows stay current.
-import { useRemote } from "./store"
+import { sameCompany } from "./mail"
+import { useRemote, type Stage } from "./store"
 
 export type CompanyStatus = "lead" | "applied" | "in_process" | "offer" | "rejected"
 export type Conversation = {
@@ -14,4 +15,18 @@ export type BookedRow = { key: string; company: string; start: string; timed: bo
 export type Graph = { version: 2; now: string; conversations: Conversation[]; status: StatusRow[]; upcoming: UpcomingRow[]; booked: BookedRow[] }
 
 const EMPTY: Graph = { version: 2, now: "", conversations: [], status: [], upcoming: [], booked: [] }
+const OFF_BOARD: Partial<Record<CompanyStatus, { label: string; stage: Stage }>> = {
+  offer: { label: "Offer", stage: "offer" },
+  in_process: { label: "In process", stage: "screen" },
+  applied: { label: "Applied", stage: "applied" },
+}
+
+// Companies you're in process with, by your mail and calendar, that have no card, or a booked interview and only closed
+// ones. Leads aren't listed: the ones to answer are on Home.
+export const offBoard = (graph: Graph) => graph.status.flatMap((s) => {
+  const booking = graph.booked.find((b) => sameCompany(b.company, s.name))
+  const as = booking || !s.roleIds.length ? OFF_BOARD[s.status] ?? (booking && OFF_BOARD.in_process) : undefined
+  return as ? [{ s, booking, ...as }] : []
+})
+
 export const useGraph = () => useRemote<Graph>("/api/graph", EMPTY)

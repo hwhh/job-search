@@ -14,8 +14,8 @@ export const KIND: Record<Kind, { label: string; tone: Tone }> = {
 }
 
 // `at` is the item's instant when it has a time; a day's list runs by it.
-// `short` is the company (or the title without one), for a month cell.
-export type AgendaItem = { id: string; day: string; kind: Kind; title: string; short: string; detail: string; roleId?: string; at?: string }
+// `short` is the company (or the title without one), for a month cell; `company` is only set when one is named.
+export type AgendaItem = { id: string; day: string; kind: Kind; title: string; short: string; detail: string; company?: string; roleId?: string; at?: string }
 
 const INTERVIEW: EmailType[] = ["interview_booked", "interview_request"]
 const DATED: EmailType[] = [...INTERVIEW, "assessment", "offer", "lead", "recruiter_message"]
@@ -56,15 +56,15 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     const company = role?.company ?? ev.company
     if (company) seen.add(`${day}|${key(company)}`)
     if (role) seen.add(`${day}|${role.id}`)
-    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, short: company ?? ev.title, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, at: ev.start })
+    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(ev.title).includes(key(company)) ? `${company} · ${ev.title}` : ev.title, short: company ?? ev.title, company, detail: `${eventTime(ev.start)} · in your calendar`, roleId: role?.id, at: ev.start })
   }
   for (const r of live(roles)) {
     if (r.nextDate && !seen.has(`${r.nextDate}|${r.id}`)) {
       seen.add(`${r.nextDate}|${key(r.company)}`)
-      out.push({ id: `step-${r.id}`, day: r.nextDate, kind: "step", title: `${r.company} · ${r.next || "Next step"}`, short: r.company, detail: who(r), roleId: r.id })
+      out.push({ id: `step-${r.id}`, day: r.nextDate, kind: "step", title: `${r.company} · ${r.next || "Next step"}`, short: r.company, company: r.company, detail: who(r), roleId: r.id })
     }
     const quiet = followUp(r)
-    if (quiet) out.push({ id: `follow-${r.id}`, day: dayKey(new Date()), kind: "followup", title: `Follow up with ${r.company}`, short: r.company, detail: `No movement in ${quiet} days · ${who(r)}`, roleId: r.id })
+    if (quiet) out.push({ id: `follow-${r.id}`, day: dayKey(new Date()), kind: "followup", title: `Follow up with ${r.company}`, short: r.company, company: r.company, detail: `No movement in ${quiet} days · ${who(r)}`, roleId: r.id })
   }
   for (const e of [...emails].sort((a, b) => b.received.localeCompare(a.received))) {
     // The day is the local day of the parsed instant (`at`), so it follows the user's time zone.
@@ -75,7 +75,7 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     if (seen.has(k) || (card && seen.has(`${date}|${card.id}`)) || (INTERVIEW.includes(e.type) && !e.company && !e.roleId && unnamedAt.has(Date.parse(e.at ?? "")))) continue
     seen.add(k)
     const kind: Kind = INTERVIEW.includes(e.type) ? "interview" : "email"
-    out.push({ id: `email-${e.id}`, day: date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "lead" || e.type === "recruiter_message" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, short: emailWho(e), detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, at: e.at && !Number.isNaN(Date.parse(e.at)) ? e.at : undefined })
+    out.push({ id: `email-${e.id}`, day: date, kind, title: `${emailWho(e)} · ${kind === "interview" ? "Interview" : e.type === "lead" || e.type === "recruiter_message" ? "Recruiter" : e.type === "offer" ? "Offer" : "Assessment"}`, short: emailWho(e), company: e.company ?? undefined, detail: e.summary || e.subject, roleId: roleFor(e, roles)?.id, at: e.at && !Number.isNaN(Date.parse(e.at)) ? e.at : undefined })
   }
   // Within a day: timed items by time, then untimed ones by kind.
   const order = Object.keys(KIND)
