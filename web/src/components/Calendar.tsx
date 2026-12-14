@@ -6,7 +6,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { KIND, agendaItems, monthDays, type AgendaItem } from "@/lib/agenda"
 import { dayKey, parseDay } from "@/lib/dates"
 import { offBoard, type Graph } from "@/lib/graph"
-import { sameCompany } from "@/lib/mail"
+import { companyKey } from "@/lib/mail"
 import type { CalEvent, Email, Role } from "@/lib/store"
 import { TONE } from "@/lib/tone"
 
@@ -94,7 +94,8 @@ function DayList({ items, graph, roles, onOpenRole }: { items: AgendaItem[]; gra
   return (
     <ol className="grid gap-1">
       {items.map((it) => {
-        const add = it.roleId ? undefined : off.find((o) => sameCompany(o.s.name, it.company))
+        // The exact company only (Meridian isn't Meridian Bank), added under the item's own spelling so the item opens the new card.
+        const add = !it.roleId && it.company && off.find((o) => companyKey(o.s.name) === companyKey(it.company))
         return (
           <li key={it.id} className="flex items-center gap-2">
             <button disabled={!it.roleId} onClick={() => it.roleId && onOpenRole(it.roleId)} className="flex min-w-0 flex-1 gap-3 rounded-md px-2 py-2 text-left enabled:hover:bg-muted">
@@ -104,7 +105,7 @@ function DayList({ items, graph, roles, onOpenRole }: { items: AgendaItem[]; gra
                 <span className="text-sm text-muted-foreground">{it.detail}</span>
               </span>
             </button>
-            {add && <AddCard company={add.s.name} title={add.s.titles[0]} stage={add.stage} booking={add.booking} roles={roles} />}
+            {add && <AddCard company={it.company!} title={add.s.titles[0]} stage={add.stage} booking={add.booking} roles={roles} />}
           </li>
         )
       })}

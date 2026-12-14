@@ -25,7 +25,7 @@ export function AddCard({ company, title = "", stage, booking, roles }: { compan
   return (
     <span className="flex shrink-0 items-center gap-2">
       {state !== "idle" && state !== "busy" && <span className="text-xs text-destructive">{state}</span>}
-      <Button size="xs" variant="outline" disabled={state === "busy"} onClick={add}><Plus />Add card</Button>
+      <Button size="xs" variant="outline" title={`Add ${company} to the board`} disabled={state === "busy"} onClick={add}><Plus />Add card</Button>
     </span>
   )
 }
