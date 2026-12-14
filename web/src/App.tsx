@@ -1,20 +1,14 @@
 import { useMemo, useState } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RoleDialog } from "@/components/RoleDialog"
 import { SuggestionsView } from "@/components/Views"
-import { Overview } from "@/components/Overview"
-import { Inbox } from "@/components/Inbox"
-import { Today } from "@/components/Today"
+import { Home } from "@/components/Home"
 import { CalendarView } from "@/components/Calendar"
 import { QuickSearch } from "@/components/QuickSearch"
 import { PipelineBoard } from "@/components/Board"
-import { CalendarClock, Send, Settings, Sparkles, Workflow } from "lucide-react"
+import { Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SetupDialog } from "@/components/Setup"
-import { TONE, type Tone } from "@/lib/tone"
-import { GOOD_FIT, fit } from "@/lib/fit"
-import { parseDay } from "@/lib/dates"
 import { agendaItems } from "@/lib/agenda"
 import { useGraph } from "@/lib/graph"
 import type { Target } from "@/lib/search"
@@ -34,7 +28,7 @@ export default function App() {
   const { rows: progress } = useCollection<Progress>("readiness")
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [tab, setTab] = useState("today")
+  const [tab, setTab] = useState("home")
   const { value: graph, state: graphState } = useGraph()
   // The search result a view should scroll to and show (a suggestion, a calendar day).
   // n remounts the view on every pick, so it starts fresh on the result even if the same one is picked again.
@@ -44,7 +38,6 @@ export default function App() {
   // First run (no config.json): Setup opens by itself once.
   const showSetup = setupOpen ?? (setup ? !setup.configured : false)
   const profile = setup?.profile
-  const subtitle = profile ? [profile.roles, [...profile.places.slice(0, 1), ...(profile.remoteUS ? ["US remote"] : [])].join(" or ")].filter(Boolean).join(" · ") : ""
 
   const sources = useMemo(() => ({ roles, emails, suggestions, research, tags, agenda: agendaItems(roles, emails, events), status: graph.status }), [roles, emails, events, suggestions, research, tags, graph.status])
   const switchTab = (t: string) => { setTab(t); setSeek(null) }
@@ -53,78 +46,46 @@ export default function App() {
     setTab(t.kind === "tab" ? t.tab : { suggestion: "suggestions", day: "calendar" }[t.kind])
     setSeek({ ...t, n: Date.now() })
   }
-  const open = roles.filter((r) => r.stage !== "closed")
-  const week = Date.parse(graph.now) + 7 * 864e5
-  const thisWeek = graph.upcoming.filter((u) => (u.timed ? Date.parse(u.start) : parseDay(u.start).getTime()) < week)
-  const kpis = [
-    { label: "In process", icon: Workflow, tone: "violet" as Tone, value: graph.status.filter((c) => c.status === "in_process" || c.status === "offer").length, hint: "companies, screen to offer" },
-    { label: "Applications out", icon: Send, tone: "sky" as Tone, value: open.filter((r) => r.stage !== "shortlist").length, hint: `${open.filter((r) => r.stage === "shortlist").length} on shortlist` },
-    { label: "Upcoming this week", icon: CalendarClock, tone: "amber" as Tone, value: thisWeek.length, hint: `${thisWeek.filter((u) => u.source === "calendar").length} in your calendar` },
-    { label: "New matches", icon: Sparkles, tone: "emerald" as Tone, value: new Set(suggestions.filter((s) => s.status === "new" && fit(s) >= GOOD_FIT).map((s) => s.company)).size, hint: `companies with a ${GOOD_FIT}+ role` },
-  ]
   const role = roles.find((r) => r.id === openId) ?? null
 
   const notice = { loading: "Loading…", error: "Can't reach the local server. Start it with: npm start", ready: "" }[state]
 
   return (
-    <div className="mx-auto flex max-w-[110rem] items-start gap-6 px-4 sm:px-6">
-    <div className="mx-auto grid max-w-7xl min-w-0 flex-1 gap-6 py-6 sm:py-8">
-      <header className="flex items-start gap-4">
-        <div className="mr-auto">
-          <h1 className="text-3xl font-semibold tracking-tight">Job search</h1>
-          {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
-        </div>
-        <div className="flex items-center gap-2">
-          <QuickSearch sources={sources} onGo={go} />
-          <Button variant="outline" size="icon" aria-label="Setup" onClick={() => setSetupOpen(true)}><Settings /></Button>
-        </div>
-      </header>
-
-      {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
-      {!!setup?.demo && (
-        <p className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm">
-          You're looking at demo data with made-up companies.
-          <Button size="sm" variant="link" className="h-auto p-0" onClick={() => setSetupOpen(true)}>Finish Setup to use your own</Button>
-        </p>
-      )}
-
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {kpis.map((k) => (
-          <Card key={k.label} className="gap-1 py-4">
-            <CardHeader className="px-4">
-              <CardDescription className="flex items-center gap-2"><span className={`grid size-7 place-items-center rounded-md ${TONE[k.tone].chip}`}><k.icon className="size-4" /></span>{k.label}</CardDescription>
-              <CardTitle className="text-3xl tabular-nums">{k.value}</CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-xs text-muted-foreground">{k.hint}</CardContent>
-          </Card>
-        ))}
-      </section>
-
+    <div className="mx-auto grid max-w-7xl gap-4 px-4 py-4 sm:px-6">
       {/* Tabs unmount when hidden, so a picked result is dropped on any tab change or it would re-apply on return. */}
       <Tabs value={tab} onValueChange={switchTab} className="gap-4">
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="today">Today</TabsTrigger>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="inbox">Inbox</TabsTrigger>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
-          <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
-          <TabsTrigger value="prep">Prep</TabsTrigger>
-        </TabsList>
-        <TabsContent value="today"><Today graph={graph} state={graphState} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} onTab={switchTab} /></TabsContent>
-        <TabsContent value="overview"><Overview graph={graph} roles={roles} emails={emails} mail={mail} onOpenRole={setOpenId} /></TabsContent>
-        <TabsContent value="inbox"><Inbox graph={graph} state={graphState} roles={roles} emails={emails} onOpenRole={setOpenId} /></TabsContent>
-        <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
+        <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <h1 className="text-lg font-semibold tracking-tight">Job search</h1>
+          <TabsList className="order-last w-full justify-start overflow-x-auto sm:order-none sm:w-fit">
+            <TabsTrigger value="home">Home</TabsTrigger>
+            <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
+            <TabsTrigger value="calendar">Calendar</TabsTrigger>
+            <TabsTrigger value="suggestions">Suggestions</TabsTrigger>
+            <TabsTrigger value="prep">Prep</TabsTrigger>
+          </TabsList>
+          <div className="ml-auto flex items-center gap-2">
+            <QuickSearch sources={sources} onGo={go} />
+            <Button variant="outline" size="icon" aria-label="Setup" onClick={() => setSetupOpen(true)}><Settings /></Button>
+          </div>
+        </header>
+
+        {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
+        {!!setup?.demo && (
+          <p className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm">
+            You're looking at demo data with made-up companies.
+            <Button size="sm" variant="link" className="h-auto p-0" onClick={() => setSetupOpen(true)}>Finish Setup to use your own</Button>
+          </p>
+        )}
+
+        <TabsContent value="home"><Home graph={graph} state={graphState} roles={roles} emails={emails} events={events} mail={mail} onOpenRole={setOpenId} onPipeline={() => switchTab("pipeline")} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} graph={graph} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
+        <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
         <TabsContent value="prep"><PrepView roles={roles} research={research} progress={progress} /></TabsContent>
       </Tabs>
 
-      <p className="text-xs text-muted-foreground">Runs on your Mac. Data lives in data/jobs.db.</p>
-
       <RoleDialog research={research} suggestions={suggestions} events={events} role={adding ? null : role} open={adding || !!openId} onOpenChange={(o) => { if (!o) { setOpenId(null); setAdding(false) } }} />
-    </div>
-    {setup && showSetup && <SetupDialog state={setup} open onOpenChange={setSetupOpen} />}
+      {setup && showSetup && <SetupDialog state={setup} open onOpenChange={setSetupOpen} />}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// The Overview's three answers as GET /api/graph returns them (jobs/graph.mjs holds the rules). Refetched on the
+// Who waits on you, where each company stands and what's coming up, as GET /api/graph returns them (jobs/graph.mjs holds the rules). Refetched on the
 // store's version poll, which also moves every hour, so time-dependent rows stay current.
 import { useRemote } from "./store"
 

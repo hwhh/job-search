@@ -1,5 +1,5 @@
 // Calendar bridge over the Mac Calendar app (read-only): puts the events about your pipeline in "events", so
-// they show on their card, the Calendar tab and Upcoming. Runs on its own (config.json everyMinutes.calendar):
+// they show on their card, the Calendar tab and Home. Runs on its own (config.json everyMinutes.calendar):
 // Calendar answers slowly, so a full read takes minutes.
 // An event whose title reads like an interview (not practice) and names exactly one employer you know (an open card's company or one in your job mail) is that
 // employer's: on its card when it has one (among several, the one an attendee points to), else on none, under that name. Otherwise it belongs to an open card when, in this order, one attendee is someone whose mail is on that card, an

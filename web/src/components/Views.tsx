@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ExternalLink, Plus, Search, Sparkles, X } from "lucide-react"
+import { ExternalLink, ListFilter, Plus, Search, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Count } from "@/components/Count"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { GOOD_FIT, STRONG_MATCH, fit } from "@/lib/fit"
 import { chip } from "@/lib/tone"
@@ -15,7 +15,6 @@ import { patchDoc, saveDoc, type CompanyTag, type Profile, type ScanMeta, type S
 
 // Your places as one case-insensitive pattern, plus "remote" when US-remote roles are wanted.
 const placePattern = (p: Profile) => new RegExp([...p.places.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), ...(p.remoteUS ? ["remote"] : [])].join("|") || "(?!)", "i")
-const placeText = (p: Profile) => [...p.places.slice(0, 1), ...(p.remoteUS ? ["US-remote"] : [])].join(" and ") || "Matching"
 
 type Chip = { group: string; label: string; test: (s: Suggestion, tag?: CompanyTag) => boolean }
 const FITS = [{ label: `${GOOD_FIT}+`, min: GOOD_FIT }, { label: "8+", min: 8 }, { label: "All", min: -1 }]
@@ -26,14 +25,13 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
   const tag = (s: Suggestion) => tagOf.get(companyKey(s.company))
   // Opened from quick search (App remounts this view per pick): narrow the table to that role, low-fit and dismissed included.
   const [picked] = useState(() => seek && suggestions.find((x) => x.id === seek.id))
-  const [q, setQ] = useState(picked?.title ?? "")
-  const [company, setCompany] = useState(picked?.company ?? "all")
+  const [q, setQ] = useState(picked ? `${picked.company} ${picked.title}` : "")
+  const [filters, setFilters] = useState(false)
   const [minFit, setMinFit] = useState(picked ? "All" : FITS[0].label)
   const [on, setOn] = useState<Set<string>>(new Set())
   const [plainFor, setPlainFor] = useState("")
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => { if (seek) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }) }, [seek])
-  const companies = useMemo(() => [...new Set(suggestions.map((s) => s.company))].sort(), [suggestions])
   const unscored = suggestions.filter((s) => s.why === undefined && s.status === "new").length
   const [open, setOpen] = useState<Set<string>>(new Set())
   const showAll = minFit === "All"
@@ -48,8 +46,7 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
     ...(profile.sponsorship ? [{ group: "Sponsor", label: "Sponsors H-1B", test: (s: Suggestion) => s.sponsor === "often" }] : []),
   ]
   const chipGroups = [...new Set(chips.map((c) => c.group))]
-  const base = (s: Suggestion) => (showAll || (s.status !== "dismissed" && fit(s) >= FITS.find((f) => f.label === minFit)!.min))
-    && (company === "all" || s.company === company)
+  const base = (s: Suggestion) => (showAll || (s.status === "new" && fit(s) >= FITS.find((f) => f.label === minFit)!.min))
     && (!q.trim() || (byTag ? !!tag(s) && tagMatches(tag(s)!, q) : matches(suggestionText(s, tag(s)), q)))
   // AND across chip groups, OR within one; `skip` leaves out a group so its own chips can count what they would add.
   const passes = (s: Suggestion, skip?: string) => chipGroups.every((g) => {
@@ -62,8 +59,8 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
   const count = (c: Chip) => new Set(suggestions.filter((s) => base(s) && passes(s, c.group) && c.test(s, tag(s))).map((s) => s.company)).size
   const flip = (c: Chip) => setOn((o) => { const k = `${c.group}:${c.label}`; const n = new Set(o); if (!n.delete(k)) n.add(k); return n })
   // You apply to a company once or twice, not to every posting: each company shows its best role and folds the
-  // rest, companies ordered by that role. Picking a company or searching lists every match.
-  const grouped = company === "all" && (!q.trim() || byTag)
+  // rest, companies ordered by that role. Searching lists every match.
+  const grouped = !q.trim() || byTag
   const groups = new Map<string, Suggestion[]>()
   for (const s of filtered) groups.set(s.company, [...(groups.get(s.company) ?? []), s])
   const shown = grouped ? [...groups.values()].flatMap((g) => (open.has(g[0].company) ? g : g.slice(0, 1))) : filtered
@@ -77,12 +74,9 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
   return (
     <Card ref={ref} className="scroll-mt-4">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Sparkles className="size-4" />Suggested roles</CardTitle>
+        <CardTitle>Suggested roles <Count n={groups.size} /></CardTitle>
         <CardDescription>
-          {placeText(profile)} roles from {companies.length} companies' official career boards, scored 1 to 10 against your CV by the model you picked in Setup. {showAll ? "Showing all." : `Showing fit ${minFit}.`}
-          {scan?.scannedAt && ` Last scan ${new Date(scan.scannedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
-          {unscored > 0 && ` ${unscored} not scored yet; the next scan retries them.`}
-          {grouped && ` Best role at each of ${groups.size} companies; the rest fold under it.`}
+          {grouped ? "Best role at each company" : "Every matching role"}, scored 1 to 10 against your CV{scan?.scannedAt && ` · scanned ${new Date(scan.scannedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`}{unscored > 0 && ` · ${unscored} waiting for a score`}
         </CardDescription>
         {!!scan?.errors?.length && <p className="text-sm text-amber-600 dark:text-amber-400">Skipped in the last scan: {scan.errors.join("; ")}</p>}
       </CardHeader>
@@ -92,13 +86,11 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input id="s-search" placeholder="Search roles" className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <Select value={company} onValueChange={setCompany}>
-            <SelectTrigger className="w-44" aria-label="Company"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All companies</SelectItem>
-              {companies.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-1" role="group" aria-label="Fit">
+            <span className="mr-1 text-xs text-muted-foreground">Fit</span>
+            {FITS.map((f) => <Button key={f.label} size="xs" variant={minFit === f.label ? "default" : "outline"} aria-pressed={minFit === f.label} onClick={() => setMinFit(f.label)}>{f.label}</Button>)}
+          </div>
+          {chips.length > 0 && <Button size="sm" variant="ghost" className="self-center text-muted-foreground" aria-expanded={filters} onClick={() => setFilters((v) => !v)}><ListFilter />Filters{on.size > 0 && ` · ${on.size}`}</Button>}
         </div>
         {byTag && (
           <p className="text-sm text-muted-foreground">
@@ -106,11 +98,7 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
             <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={() => setPlainFor(q)}>Search role text instead</Button>
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex items-center gap-1" role="group" aria-label="Fit">
-            <span className="mr-1 text-xs text-muted-foreground">Fit</span>
-            {FITS.map((f) => <Button key={f.label} size="xs" variant={minFit === f.label ? "default" : "outline"} aria-pressed={minFit === f.label} onClick={() => setMinFit(f.label)}>{f.label}</Button>)}
-          </div>
+        {filters && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {chipGroups.map((g) => (
             <div key={g} className="flex flex-wrap items-center gap-1" role="group" aria-label={g}>
               {g !== "Sponsor" && <span className="mr-1 text-xs text-muted-foreground">{g}</span>}
@@ -121,7 +109,7 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
               ))}
             </div>
           ))}
-        </div>
+        </div>}
         <Table>
           <TableHeader>
             <TableRow>
@@ -141,10 +129,9 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
                   <TableCell><Badge variant="outline" className={`${chip(fit(s) >= STRONG_MATCH ? "emerald" : fit(s) >= GOOD_FIT ? "sky" : "slate")} tabular-nums`}>{s.why === undefined ? "–" : s.score}</Badge></TableCell>
                   <TableCell className="max-w-96 whitespace-normal">
                     <div className="font-medium">{s.company}</div>
-                    {tag(s) && <div className="text-xs text-muted-foreground">{tag(s)!.sector} · {tag(s)!.stage}</div>}
                     <div className="text-sm">{s.title}</div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="truncate">{s.location.split(/[;|]/).filter((l) => where.test(l)).join(", ") || s.location}</span>
+                      <span className="truncate">{s.location.split(/[;|]/).filter((l) => where.test(l)).join(", ") || s.location}{tag(s) && ` · ${tag(s)!.sector} · ${tag(s)!.stage}`}</span>
                       {sp && <Badge variant="outline" className={chip(sp.tone === "good" ? "emerald" : "amber")}>{sp.label}</Badge>}
                     </div>
                     {grouped && groups.get(s.company)![0] === s && groups.get(s.company)!.length > 1 && (
@@ -157,7 +144,7 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       {url && <Button variant="ghost" size="icon" asChild><a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${s.title}`}><ExternalLink /></a></Button>}
-                      {s.status === "tracked" ? <Badge variant="outline">Tracked</Badge> : <Button size="sm" onClick={() => track(s)}><Plus />Track</Button>}
+                      {s.status === "tracked" ? <Badge variant="outline">Tracked</Badge> : <Button size="sm" variant="outline" onClick={() => track(s)}><Plus />Track</Button>}
                       {s.status === "new" && <Button variant="ghost" size="icon" aria-label="Dismiss" onClick={() => patchDoc("suggestions", s.id, { status: "dismissed" })}><X /></Button>}
                     </div>
                   </TableCell>
@@ -167,7 +154,7 @@ export function SuggestionsView({ suggestions, tags, scan, profile, seek }: { su
           </TableBody>
         </Table>
         {profile.sponsorship && <p className="text-xs text-muted-foreground">
-          H-1B labels are Claude's general knowledge of each company's sponsorship record, not checked against government data. Confirm with the recruiter, or look the employer up in the{" "}
+          H-1B labels are the model's general knowledge, not government data. Check the{" "}
           <a className="underline" href="https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub" target="_blank" rel="noreferrer">USCIS H-1B Employer Data Hub</a>.
         </p>}
       </CardContent>

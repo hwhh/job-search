@@ -33,7 +33,6 @@ export const TOPICS: Topic[] = [
   { id: "behavioral", area: "Behavioral", name: "Behavioral stories (STAR)", links: [{ label: "Tech Interview Handbook: behavioral", url: "https://www.techinterviewhandbook.org/behavioral-interview/" }], items: ["Why you're looking: one calm sentence, then what you want next", "Biggest impact: a project with a measurable result", "Technical leadership: a technical change you drove across a team", "Ownership under ambiguity: something you built with little direction", "Influence without authority: getting teams to adopt a platform", "A disagreement and how it resolved", "A failure or mistake and what changed after", "Delivering under a deadline"] },
 ]
 
-export const AREAS: Area[] = ["Coding", "System design", "Behavioral"]
 export const problemUrl = lc
 export const total = (t: Topic) => t.problems?.length ?? t.items?.length ?? 0
 export const keyOf = (t: Topic, i: number) => t.problems?.[i]?.slug ?? `item-${i}`

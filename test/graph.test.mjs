@@ -596,6 +596,16 @@ test("graph: a booking earlier today has gone, and booked rows follow the stored
   assert.deepEqual(names, ["Quince", "Vale", "Walnut"])
 })
 
+test("graph: booking mail naming no company at a Calendar event's minute is that event, and one naming a company isn't hidden by it", () => {
+  const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
+  const booked = (id, hours, name, company) => email(id, 1, `${id}@x.example`, name, "Call booked", "interview_booked", company, { date: "2026-12-10", at: at(hours) })
+  const g = graphWith({
+    emails: [booked("tw-same", 24, "Dana Fox", null), booked("tw-other", 25, "Riley Chen", null), booked("tw-named", 24, "Lee Moss", "Alder")],
+    events: [{ id: "tw-ev", title: "Alex and Dana Fox", start: at(24), calendar: "Work" }],
+  })
+  assert.deepEqual(g.upcoming.map((u) => u.id).filter((id) => id.includes("tw-")).sort(), ["email-tw-named", "email-tw-other", "event-tw-ev"])
+})
+
 test("graph: a finished morning slot does not hide the same company's afternoon one", () => {
   const at = (hours) => new Date(Date.parse(NOW) + hours * 3600_000).toISOString()
   const g = graphWith({ emails: [

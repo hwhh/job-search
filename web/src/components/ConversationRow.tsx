@@ -19,26 +19,27 @@ export function CardStage({ role, onOpen }: { role?: Role; onOpen: (id: string) 
 // Which recruiting firm a row comes through, and how many of its people write to you.
 export const viaText = (c: Conversation) => (c.via ? `via ${c.via.name}${c.via.people > 1 ? ` · ${c.via.people} people` : ""}` : "")
 
-// A conversation waiting on you: who, which card, the newest ask, and what to do about it (Overview and Inbox).
+// A conversation waiting on you: who, which card, the newest ask, and what to do about it. An open draft takes a line of its own.
 export function ConversationRow({ c, role, email, onOpenRole, onError }: { c: Conversation; role?: Role; email?: Email; onOpenRole: (id: string) => void; onError: (m: string) => void }) {
-  const href = mailLink(c.newest)
+  const href = c.newest.linkedin ? LINKEDIN_MESSAGES : mailLink(c.newest)
   const handled = () => Promise.all(c.dismissIds.map((id) => patchDoc("emails", id, { dismissed: true }))).catch((e) => onError(e.message))
+  const about = [c.company !== c.name && c.company, viaText(c)].filter(Boolean).join(" · ")
   return (
-    <div className="grid min-w-0 gap-0.5 rounded-lg px-2 py-2 hover:bg-muted/60">
-      <div className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-sm font-medium">{c.name}</span>
-        {(c.company || c.via) && <span className="truncate text-xs text-muted-foreground">{[c.company, viaText(c)].filter(Boolean).join(" · ")}</span>}
-        <CardStage role={role} onOpen={onOpenRole} />
-        <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(c.newest.received)}</span>
-      </div>
-      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{c.newest.summary || c.newest.subject}</p>
-      <div className="mt-1 flex gap-1">
-        {c.newest.linkedin
-          ? <Button size="xs" variant="outline" asChild><a href={LINKEDIN_MESSAGES} target="_blank" rel="noreferrer"><ExternalLink />LinkedIn messages</a></Button>
-          : href && <Button size="xs" variant="outline" asChild><a href={href}><ExternalLink />Open in Mail</a></Button>}
-        <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={handled}><Check />Handled</Button>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 hover:bg-muted/60">
+      <div className="grid min-w-0 flex-1 basis-72 gap-0.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-sm font-medium">{c.name}</span>
+          {about && <span className="truncate text-xs text-muted-foreground">{about}</span>}
+          <CardStage role={role} onOpen={onOpenRole} />
+          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{ago(c.newest.received)}</span>
+        </div>
+        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{c.newest.summary || c.newest.subject}</p>
       </div>
       {email && fromPerson(email) && <ReplyDraft key={email.id} email={email} />}
+      <div className="flex shrink-0 gap-1">
+        {href && <Button size="xs" variant="outline" asChild><a href={href} {...(c.newest.linkedin ? { target: "_blank", rel: "noreferrer" } : {})}><ExternalLink />{c.newest.linkedin ? "LinkedIn" : "Mail"}</a></Button>}
+        <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={handled}><Check />Handled</Button>
+      </div>
     </div>
   )
 }
