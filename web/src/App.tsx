@@ -79,7 +79,7 @@ export default function App() {
 
         <TabsContent value="home"><Home graph={graph} state={graphState} roles={roles} emails={emails} events={events} mail={mail} onOpenRole={setOpenId} onPipeline={() => switchTab("pipeline")} /></TabsContent>
         <TabsContent value="pipeline"><PipelineBoard roles={roles} graph={graph} onOpenRole={setOpenId} onAdd={() => setAdding(true)} /></TabsContent>
-        <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
+        <TabsContent value="calendar"><CalendarView key={seek?.kind === "day" ? seek.n : 0} graph={graph} roles={roles} emails={emails} events={events} onOpenRole={setOpenId} seek={seek?.kind === "day" ? seek : undefined} /></TabsContent>
         <TabsContent value="suggestions">{profile && <SuggestionsView key={seek?.kind === "suggestion" ? seek.n : 0} suggestions={suggestions} tags={tags} scan={scan} profile={profile} seek={seek?.kind === "suggestion" ? seek : undefined} />}</TabsContent>
         <TabsContent value="prep"><PrepView roles={roles} research={research} progress={progress} /></TabsContent>
       </Tabs>

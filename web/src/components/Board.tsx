@@ -3,9 +3,8 @@ import { CalendarClock, Plus } from "lucide-react"
 import { AddCard } from "@/components/AddCard"
 import { Button } from "@/components/ui/button"
 import { Count } from "@/components/Count"
-import type { CompanyStatus, Graph } from "@/lib/graph"
+import { offBoard, type Graph } from "@/lib/graph"
 import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
-import { sameCompany } from "@/lib/mail"
 import { STAGES } from "@/lib/model"
 import { patchDoc, type Role, type Stage } from "@/lib/store"
 import { STAGE_TONE, TONE } from "@/lib/tone"
@@ -69,20 +68,9 @@ export function PipelineBoard({ roles, graph, onOpenRole, onAdd }: { roles: Role
   )
 }
 
-const OFF_BOARD: Partial<Record<CompanyStatus, { label: string; stage: Stage }>> = {
-  offer: { label: "Offer", stage: "offer" },
-  in_process: { label: "In process", stage: "screen" },
-  applied: { label: "Applied", stage: "applied" },
-}
-
-// Companies you're in process with, by your mail and calendar, that have no card, or a booked interview and only closed
-// ones. Leads aren't listed: the ones to answer are on Home.
+// What offBoard (lib/graph.ts) lists, each with Add card.
 function OffBoard({ graph, roles }: { graph: Graph; roles: Role[] }) {
-  const rows = graph.status.flatMap((s) => {
-    const booking = graph.booked.find((b) => sameCompany(b.company, s.name))
-    const as = booking || !s.roleIds.length ? OFF_BOARD[s.status] ?? (booking && OFF_BOARD.in_process) : undefined
-    return as ? [{ s, booking, ...as }] : []
-  })
+  const rows = offBoard(graph)
   if (!rows.length) return null
   return (
     <section aria-label="Not on your board" className="grid gap-1 rounded-xl border p-4">
