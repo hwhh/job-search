@@ -1,4 +1,5 @@
-import { INTERVIEW, companyKey, sameCompany, sameFirm, titleKey } from "./keys.mjs"
+import { companyKey, sameCompany, sameFirm, titleKey } from "./keys.mjs"
+import { interview, meetingRules, practiceMail } from "./meetings.mjs"
 
 const DAY = 864e5
 const stages = ["shortlist", "applied", "screen", "loop", "final", "offer"]
@@ -7,7 +8,6 @@ const key = (r) => companyKey(r.company)
 const title = (r) => titleKey(r.title)
 const starts = (row) => Date.parse(row.at || (row.timed ? row.start : `${row.start}T${row.time || "00:00"}`))
 const day = (ms) => new Date(ms).toDateString()
-const practice = /\b(prep|practice|mock|study|review session|cancelled|canceled)\b/i
 
 function interviewStage(text) {
   if (/\bfinal (round|interview)\b/i.test(text)) return "final"
@@ -16,7 +16,7 @@ function interviewStage(text) {
 }
 
 // A date-only booking has a local day but no known hour. Keep it for that day.
-function evidence(mail, events, meetings, now) {
+function evidence(mail, events, meetings, now, rules) {
   const byMail = new Map(mail.map((e) => [e.id, e]))
   const byEvent = new Map(events.map((e) => [e.id, e]))
   const items = []
@@ -30,7 +30,7 @@ function evidence(mail, events, meetings, now) {
       : ["interview_request", "interview_booked"].includes(e.type) ? interviewStage(text) : undefined
     if (!stage && e.type !== "rejection" && !(e.type === "recruiter_message" && e.roleId && !e.dismissed)) continue
     const booked = e.type === "interview_booked"
-    if (booked && practice.test(text)) continue
+    if (booked && practiceMail(e)) continue
     if (e.type === "assessment" && (e.dismissed || e.replied || e.status === "done")) continue
     if (e.backfill && !e.roleId && e.type !== "rejection") continue
     const start = booked ? Date.parse(e.at || `${e.date}T00:00`) : NaN
@@ -42,21 +42,20 @@ function evidence(mail, events, meetings, now) {
   const future = new Set(meetings.filter((row) => row.source === "calendar").map((row) => row.id))
   for (const ev of events) {
     const at = Date.parse(ev.start)
-    if (!(at <= now) || future.has(`event-${ev.id}`) || ev.cancelled || !INTERVIEW.test(ev.title) || practice.test(ev.title)) continue
+    if (!(at <= now) || future.has(`event-${ev.id}`) || ev.cancelled || !interview(ev)) continue
     items.push({ company: ev.company, roleId: ev.roleId, at, stage: interviewStage(ev.title), event: ev })
   }
   for (const row of meetings) {
     const start = starts(row)
-    if (row.proposed || row.cancelled || practice.test(row.title) ||
+    if (row.proposed || row.cancelled ||
         !(start >= now || (!row.timed && !row.time && day(start) === day(now)))) continue
     const ev = row.source === "calendar" ? byEvent.get(row.id?.slice(6)) : undefined
     const e = row.source === "email" ? byMail.get(row.id?.slice(6)) : undefined
-    if (ev?.cancelled || e?.cancelled || e?.dismissed) continue
-    const confirmed = ev && items.find((x) => x.mail?.type === "interview_booked" &&
-      Date.parse(x.mail.at) === start && sameCompany(row.company, x.company))
-    if (ev && !confirmed && !ev.roleId && !INTERVIEW.test(ev.title) && !titleKey(ev.title).includes(key(ev))) continue
-    const at = Date.parse(ev?.seenAt || e?.received || confirmed?.mail.received)
-    items.push({ company: row.company, roleId: row.roleId || confirmed?.roleId, title: e?.role || confirmed?.title, event: ev,
+    if (ev?.cancelled || e?.cancelled || e?.dismissed || (e && practiceMail(e))) continue
+    const confirmed = ev && rules.confirmation(ev)
+    if (ev && !confirmed && !interview(ev)) continue
+    const at = Date.parse(ev?.seenAt || e?.received || confirmed?.received)
+    items.push({ company: row.company, roleId: row.roleId || confirmed?.roleId, title: e?.role || confirmed?.role, event: ev, mail: e,
       at: at <= now ? at : 0, stage: interviewStage(row.title), meeting: row, start })
   }
   return items
@@ -151,8 +150,8 @@ function project(card, items, cutoff, owners) {
 
 // Read-only board. Named evidence goes first so a titleless confirmation can't create
 // a second card or pick a role based on the order the mailbox returned its messages.
-export function pipeline(roles, mail, events, now, meetings) {
-  const items = evidence(mail, events, meetings, now)
+export function pipeline(roles, mail, events, now, meetings, rules = meetingRules(roles, mail)) {
+  const items = evidence(mail, events, meetings, now, rules)
   const byId = new Map(roles.map((r) => [r.id, r]))
   for (const item of items) {
     const linked = byId.get(item.roleId)
@@ -173,11 +172,13 @@ export function pipeline(roles, mail, events, now, meetings) {
     let card = match(local, item)
     if (card === null) continue
     if (card?.stage === "closed" && (item.stage || item.mail?.type === "rejection") && item.at > (card.stageAt ?? card.updated ?? Infinity)) {
-      card = local.find((r) => r.automatic && title(r) === title(item))
+      const named = title(item) || (item.mail?.type === "rejection" ? title(card) : "")
+      const reopened = local.filter((r) => r.stage !== "closed" && title(r) === named)
+      card = reopened.length === 1 ? reopened[0] : undefined
     }
     if (!card) {
       // Old calendar events can update an existing card, but a new one needs live evidence.
-      if (item.mail?.type === "interview_booked" || (item.event && !item.meeting)) continue
+      if (!item.meeting && (item.mail?.type === "interview_booked" || item.event)) continue
       if (!item.stage || (item.at <= now - 30 * DAY && !item.meeting)) continue
       if (item.mail?.type === "interview_request" && item.mail.replied) continue
       if (item.mail?.type === "interview_request" && !title(item) && rejections.has(company)) continue

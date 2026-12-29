@@ -133,6 +133,15 @@ test("a rejection linked to an older closed card ends the new application for th
   assert.equal(cards.find((r) => r.automatic).activity[0].emailId, "application1")
 })
 
+test("a rejection without a parsed title follows the closed card's title to a reapplication", () => {
+  const closed = role("old", "Engineer", "closed")
+  const app = email("application", 5)
+  const rejected = email("rejection", 2, { roleId: closed.id, role: null })
+  const other = email("application", 3, { role: "Designer" })
+  const cards = pipeline([closed], [app, rejected, other], [], now, [])
+  assert.deepEqual(cards.filter((r) => r.automatic).map((r) => r.title), ["Designer"])
+})
+
 test("saving a projected card keeps its activity even when mail still links to another role", () => {
   const app = email("application", 5, { roleId: "other" })
   const offer = email("offer", 1)
