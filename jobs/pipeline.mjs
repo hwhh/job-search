@@ -32,7 +32,6 @@ function evidence(mail, events, meetings, now) {
     const booked = e.type === "interview_booked"
     if (booked && practice.test(text)) continue
     if (e.type === "assessment" && (e.dismissed || e.replied || e.status === "done")) continue
-    if (e.dismissed && e.type !== "rejection") continue
     if (e.backfill && !e.roleId && e.type !== "rejection") continue
     const start = booked ? Date.parse(e.at || `${e.date}T00:00`) : NaN
     // Future dates and superseded bookings are resolved by the graph, including Calendar deduplication.
@@ -116,15 +115,24 @@ function match(cards, item) {
   return cards.length === 1 ? cards[0] : cards.length ? null : undefined
 }
 
-function project(card, items, cutoff) {
+function project(card, items, cutoff, owners) {
   const rejected = items.filter((x) => x.mail?.type === "rejection").at(-1)?.at ?? -Infinity
   const progress = items.filter((x) => x.stage && x.at > rejected && (x.at > cutoff || x.meeting) &&
     !(Number.isFinite(rejected) && x.mail?.type === "interview_request" && !title(x)))
   const next = progress.filter((x) => x.meeting).sort((a, b) => a.start - b.start)[0]
-  const history = Array.isArray(card.activity) ? card.activity.map((a) => Date.parse(a?.at) || 0) : []
+  const activity = new Map()
+  for (const entry of Array.isArray(card.activity) ? card.activity : []) {
+    if (entry && (!owners.has(entry.emailId) || owners.get(entry.emailId) === card)) activity.set(entry.emailId, entry)
+  }
+  for (const { mail: e, at } of items) {
+    if (!e || activity.has(e.id) || (card.automatic && at <= rejected)) continue
+    activity.set(e.id, { emailId: e.id, at: e.received, type: e.type, from: e.fromName || e.from || "", summary: e.summary || e.subject || "" })
+  }
+  const history = [...activity.values()].map((a) => Date.parse(a.at) || 0)
   const lastActivity = Math.max(0, Number(card.updated) || 0, Number(card.stageAt) || 0, ...items.map((i) => i.at), ...history)
   if (card.automatic && !progress.length) return null
   const result = { ...card, lastActivity }
+  if (activity.size || card.activity) result.activity = [...activity.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)))
   if (card.stage === "closed") return result
   if (rejected > (card.stageAt ?? card.updated ?? 0) && !progress.length) {
     return { ...result, stage: "closed", stageAt: rejected }
@@ -137,11 +145,6 @@ function project(card, items, cutoff) {
   if (next) {
     result.meetingAt = new Date(next.start).toISOString()
     result.meetingTitle = next.meeting.title
-  }
-  if (card.automatic) {
-    result.activity = items.filter((x) => x.mail && x.at > rejected).map(({ mail: e }) => ({
-      emailId: e.id, at: e.received, type: e.type, from: e.fromName || e.from || "", summary: e.summary || e.subject || "",
-    })).sort((a, b) => a.at.localeCompare(b.at))
   }
   return result
 }
@@ -160,6 +163,8 @@ export function pipeline(roles, mail, events, now, meetings) {
   const cards = Map.groupBy(roles.filter((r) => typeof r.id === "string" && r.id.trim() && (rank(r.stage) >= 0 || r.stage === "closed")), key)
   const rejections = Map.groupBy(items.filter((x) => x.mail?.type === "rejection"), (x) => groups.get(key(x)))
   const activity = new Map()
+  const owners = new Map()
+  const meetingRoles = new Map(items.filter((x) => x.meeting).map((x) => [x.meeting.id, null]))
   const ordered = items.sort((a, b) => Number(!!title(b)) - Number(!!title(a)) || a.at - b.at)
   for (const item of ordered) {
     const company = groups.get(key(item))
@@ -167,7 +172,7 @@ export function pipeline(roles, mail, events, now, meetings) {
     const local = cards.get(company) ?? []
     let card = match(local, item)
     if (card === null) continue
-    if (card?.stage === "closed" && item.stage && item.at > (card.stageAt ?? card.updated ?? Infinity)) {
+    if (card?.stage === "closed" && (item.stage || item.mail?.type === "rejection") && item.at > (card.stageAt ?? card.updated ?? Infinity)) {
       card = local.find((r) => r.automatic && title(r) === title(item))
     }
     if (!card) {
@@ -183,6 +188,7 @@ export function pipeline(roles, mail, events, now, meetings) {
     }
     if (!activity.has(card)) activity.set(card, [])
     activity.get(card).push(item)
+    if (item.mail) owners.set(item.mail.id, card)
   }
   const result = []
   for (const [company, local] of cards) {
@@ -194,14 +200,18 @@ export function pipeline(roles, mail, events, now, meetings) {
         }
         history.sort((a, b) => a.at - b.at)
       }
-      const projected = project(card, history, now - 30 * DAY)
+      const projected = project(card, history, now - 30 * DAY, owners)
       if (!projected) continue
       const first = history.find((x) => x.stage && (x.at > now - 30 * DAY || x.meeting))
       if (card.automatic && !title(first)) projected.id = `auto-${company}:`
       while (card.automatic && byId.has(projected.id)) projected.id += ":"
       byId.set(projected.id, projected)
+      if (projected.stage !== "closed") {
+        for (const item of history) if (item.meeting) meetingRoles.set(item.meeting.id, projected)
+      }
       result.push(projected)
     }
   }
-  return result.sort((a, b) => b.lastActivity - a.lastActivity || a.id.localeCompare(b.id))
+  result.sort((a, b) => b.lastActivity - a.lastActivity || a.id.localeCompare(b.id))
+  return { cards: result, meetingRoles }
 }

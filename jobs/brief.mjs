@@ -11,8 +11,8 @@ export const briefDue = (company, refreshDays) => {
 }
 
 // Only short names and role titles go to the model, never a meeting title, address, link or mail body.
-const label = (s) => typeof s === "string" && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,&'’+()#\/-]{0,119}$/u.test(s.trim()) ? s.trim() : ""
-export const companyName = (name) => label(name) && slug(name) ? name.trim() : ""
+const label = (s) => typeof s === "string" && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,&'’+()#!™®©\/-]{0,119}$/u.test(s.trim()) ? s.trim() : ""
+export const companyName = (name) => label(name) && !name.includes("/") && slug(name) ? name.trim() : ""
 export const roleTitle = (title) => label(title)
 
 // Bookings are already ordered by the graph. Keep the first role for each company and reserve

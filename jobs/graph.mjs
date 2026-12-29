@@ -4,7 +4,7 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { CANCEL, INTERVIEW, INVITE, LINKEDIN, SERVICE, WEBMAIL, cancelTitle, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
+import { CANCEL, INTERVIEW, INVITE, LINKEDIN, SERVICE, WEBMAIL, cancelTitle, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
 import { pipeline } from "./pipeline.mjs"
 
 const DAY = 864e5
@@ -228,6 +228,7 @@ function statuses(roles, emails, events) {
   }
   for (const e of emails) {
     if (personalNotice(e) && !ASK_TYPES.has(e.type)) continue
+    if (e.type === "interview_booked" && e.cancelled) continue
     const t = time(e.received)
     // The linked card wins (link.mjs puts agency mail that names only the agency there), unless the email names
     // another employer that is not the sender's own firm: a recruiter's Alpha pitch on a Beta card is Alpha's.
@@ -301,10 +302,11 @@ function reconcileEvents(events, emails) {
     const same = related.filter((e) => time(e.at) === at).sort((a, b) => time(b.received) - time(a.received))
     const latest = same[0]
     if (!latest) return [ev]
-    if (latest.type === "interview_cancelled" || latest.cancelled) return []
-    if (related.some((e) => e.reschedule && !e.cancelled && time(e.received) > time(latest.received)
-      && time(e.at) !== at && sameCompany(e.company, latest.company))) return []
     if (!companyKey(latest.company) || same.some((e) => e.company && !sameCompany(e.company, latest.company))) return [ev]
+    const conflict = companyKey(ev.company) && !sameCompany(ev.company, latest.company)
+    if (latest.type === "interview_cancelled" || latest.cancelled) return conflict ? [ev] : []
+    if (related.some((e) => e.reschedule && !e.cancelled && time(e.received) > time(latest.received)
+      && time(e.at) !== at && sameCompany(e.company, latest.company))) return conflict ? [ev] : []
     if (sameCompany(ev.company, latest.company) || (ev.roleId && ev.roleId === latest.roleId)) return [ev]
     if (ev.company && key(ev.title).includes(ev.company.toLowerCase()) && !key(ev.title).includes(latest.company.toLowerCase())) return [ev]
     return [{ ...ev, company: latest.company, roleId: latest.roleId }]
@@ -348,13 +350,14 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true, 
     return t.replace(CANCEL, "").trim().replace(INVITE, "").split(" @ ")[0].trim()
   }
   const otherRound = (e, l) => !!round(e) && !!round(l) && round(e) !== round(l)
+  const otherRole = (e, l) => titleKey(e.role) && titleKey(l.role) && titleKey(e.role) !== titleKey(l.role)
   const superseded = new Set()
   for (const e of live.filter((x) => !x.cancelled)) {
     const replaced = (l) => {
       if (!(time(l.received) > time(e.received) && sameCounterparty(e, l))) return false
       if (companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company)) return false
       if (l.roleId && e.roleId && l.roleId !== e.roleId) return false
-      if (otherRound(e, l)) return false
+      if (otherRound(e, l) || otherRole(e, l)) return false
       const booking = l.type === "interview_booked" && !l.cancelled
       const differentTimes = e.at && l.at && time(e.at) !== time(l.at)
       return e.type === "interview_booked" ? moved(l) || (booking && l.date === e.date && !differentTimes) : booking
@@ -363,7 +366,7 @@ function upcoming(roles, emails, events, now, days = 14, eligible = () => true, 
   }
   const confirmed = (e) => Number(e.type === "interview_booked")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
-    const same = (x) => x.date === e.date && (!x.at || !e.at || time(x.at) === time(e.at)) && !otherRound(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
+    const same = (x) => x.date === e.date && (!x.at || !e.at || time(x.at) === time(e.at)) && !otherRound(x, e) && !otherRole(x, e) && (x.roleId && e.roleId ? x.roleId === e.roleId : sameCompany(x.company, e.company) || (!companyKey(e.company) && x.from === e.from))
     // Mail with no company or card, at the very minute of a Calendar event with neither, is that event.
     const unnamed = !e.roleId && !companyKey(e.company)
     const inCalendar = (b) => (b.day === e.date && (!e.at || b.t === time(e.at)) && ((e.roleId && b.ev.roleId === e.roleId) || sameCompany(b.company, e.company))) || (unnamed && !b.ev.roleId && !companyKey(b.company) && b.t === time(e.at))
@@ -409,19 +412,20 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const saved = roles.map(clean)
-  const dated = reconcileEvents(events.map(clean), mail)
+  const dated = reconcileEvents(events.map(clean).filter((ev) => !ev.cancelled), mail)
   const hiddenEmailIds = []
   const byId = new Map(mail.map((e) => [`email-${e.id}`, e]))
   const withInstant = (m) => byId.get(m.id)?.at ? { ...m, at: byId.get(m.id).at } : m
   const meetings = upcoming(saved, mail, dated, now, Infinity, (e) => bookable(e, now)).map(withInstant)
-  const cards = pipeline(saved, mail, dated, now, meetings)
-  const attach = (m) => {
+  const { cards, meetingRoles } = pipeline(saved, mail, dated, now, meetings)
+  const attach = (m, id = m.id) => {
+    const assigned = meetingRoles.get(id)
+    if (assigned) return { ...m, roleId: assigned.id, company: assigned.company }
     const linked = cards.find((r) => r.id === m.roleId)
     const company = m.company || linked?.company
     if (!companyKey(company)) return m
     const matches = cards.filter((r) => isOpenCard(r) && sameCompany(r.company, company))
-    const byTime = matches.filter((r) => time(r.meetingAt) === time(m.at ?? m.start))
-    const card = byTime.length === 1 ? byTime[0] : matches.includes(linked) ? linked : matches.length === 1 ? matches[0] : null
+    const card = matches.includes(linked) ? linked : matches.length === 1 ? matches[0] : null
     return card ? { ...m, roleId: card.id, company: card.company } : m
   }
   const upcomingRows = upcoming(saved, mail, dated, now, Infinity, () => true, hiddenEmailIds)
@@ -436,9 +440,10 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
     if (row.roleIds.length && row.roleIds.every((id) => cards.find((r) => r.id === id)?.automatic)) row.name = names.get(row.key) ?? row.name
   }
   return {
-    version: 2, now: iso(now), roles: cards, events: dated.map(attach), meetings: meetings.map(attach), hiddenEmailIds,
+    version: 2, now: iso(now), roles: cards, events: dated.map((ev) => attach(ev, `event-${ev.id}`)),
+    meetings: meetings.filter((m) => meetingRoles.has(m.id)).map((m) => attach(m)), hiddenEmailIds,
     conversations: conversations(mail, cards, dated, now), status,
-    upcoming: near.map(attach), booked: bookings(saved, mail, dated, now),
+    upcoming: near.map((m) => attach(m)), booked: bookings(saved, mail, dated, now),
   }
 }
 

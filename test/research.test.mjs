@@ -132,6 +132,30 @@ test("startup researches all confirmed companies before the capped stale-card ba
   assert.ok((await api.read("meta/jobs")).research)
 })
 
+test("research accepts company punctuation", async () => {
+  const api = await boot()
+  assert.equal(await api.run("research", ["Yahoo!", "Orbit™", "Finch®"]), 202)
+  await api.brief("finch")
+  assert.deepEqual(readFileSync(asked, "utf8").trim().split("\n"), ["Yahoo!", "Orbit™", "Finch®"])
+})
+
+test("research rejects contact details, links and multiline input", async () => {
+  const api = await boot()
+  for (const name of ["x@example.com", "https://example.com", "example.com/jobs", "Orbit\nFinch"]) {
+    assert.equal(await api.run("research", [name]), 400)
+  }
+})
+
+test("only real interviews trigger research, including a named meeting without a saved card", async () => {
+  const event = (company, title, days, extra = {}) => ["events", company, { title, company, start: future(days), ...extra }]
+  const api = await boot({ minutes: 1440, seed: [
+    event("Orbit", "Orbit mock interview", 1), event("Cedar", "Interview", 2, { cancelled: true }),
+    event("Aspen", "Team lunch", 3), event("Finch", "Interview with Finch", 4),
+  ] })
+  await api.brief("finch")
+  assert.equal(readFileSync(asked, "utf8"), "Finch\n")
+})
+
 test("recent daily scan still catches new bookings at startup and after calendar and mail imports", async () => {
   const last = Date.now()
   const api = await boot({ minutes: 1440, seed: [

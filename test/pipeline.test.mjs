@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { pipeline } from "../jobs/pipeline.mjs"
+import { pipeline as project } from "../jobs/pipeline.mjs"
+
+const pipeline = (...args) => project(...args).cards
 
 const now = Date.parse("2026-12-09T17:00:00Z")
 const ago = (days) => new Date(now - days * 864e5).toISOString()
@@ -41,7 +43,7 @@ test("cold pitches, stale mail, cancelled bookings and unlabelled or practice me
     email("application", 1, { company: null }), email("application", -1),
     email("interview_booked", 5, { at: ago(-2) }),
     email("interview_request", 2, { sender_type: "agency", from: "sam@orbit.example" }),
-    email("interview_request", 2, { replied: true }), email("interview_request", 2, { dismissed: true }),
+    email("interview_request", 2, { replied: true }),
     email("assessment", 1, { status: "done" }), email("assessment", 1, { replied: true }),
     email("assessment", 1, { dismissed: true }), email("application", 2, { backfill: true }),
   ]
@@ -120,6 +122,27 @@ test("manual closure blocks an older confirmation and a future meeting booked be
   assert.equal(cards.length, 1)
   assert.equal(cards[0].stage, "closed")
   assert.equal(cards[0].meetingAt, undefined)
+})
+
+test("a rejection linked to an older closed card ends the new application for that job", () => {
+  const closed = role("old", "Engineer", "closed")
+  const app = email("application", 5)
+  const rejected = email("rejection", 2, { roleId: closed.id })
+  assert.deepEqual(pipeline([closed], [app, rejected], [], now, []).map((r) => r.id), [closed.id])
+  const cards = pipeline([closed], [app, rejected, email("application", 1)], [], now, [])
+  assert.equal(cards.find((r) => r.automatic).activity[0].emailId, "application1")
+})
+
+test("saving a projected card keeps its activity even when mail still links to another role", () => {
+  const app = email("application", 5, { roleId: "other" })
+  const offer = email("offer", 1)
+  const [auto] = pipeline([], [app, offer], [], now, [])
+  const saved = { ...role(auto.id, "Engineer", "offer"), activity: [auto.activity[1]] }
+  const other = { ...role("other", "Designer", "applied"), activity: [auto.activity[0]] }
+  const cards = pipeline([saved, other], [app, offer], [], now, [])
+  assert.deepEqual(cards.find((r) => r.id === saved.id).activity, auto.activity)
+  assert.deepEqual(cards.find((r) => r.id === other.id).activity, [])
+  assert.equal(other.activity.length, 1)
 })
 
 test("a later manual stage edit wins over past mail and existing bookings, without hiding the meeting", () => {
