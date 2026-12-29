@@ -8,7 +8,7 @@ process.env.TZ = "America/New_York"
 const root = new URL("../web/", import.meta.url).pathname
 // React is the one copy Vite's server-side modules import, so hooks work across the two.
 const require = createRequire(`${root}package.json`)
-const { createElement } = require("react")
+const { Children, createElement } = require("react")
 const { renderToStaticMarkup } = require("react-dom/server")
 let vite
 before(async () => {
@@ -22,7 +22,7 @@ const EMPTY = { version: 2, now: "", conversations: [], status: [], upcoming: []
 
 const home = async (graph, more = {}) => {
   const { Home } = await load("/src/components/Home.tsx")
-  return renderToStaticMarkup(createElement(Home, { graph, state: "ready", roles: [], emails: [], events: [], mail: null, onOpenRole() {}, onPipeline() {}, ...more }))
+  return renderToStaticMarkup(createElement(Home, { graph, state: "ready", roles: [], emails: [], events: [], mail: null, onOpenRole() {}, onOpenItem() {}, onPipeline() {}, ...more }))
 }
 
 test("home: a graph that failed to load, or hasn't loaded yet, never says nothing is waiting", async () => {
@@ -38,6 +38,9 @@ test("home: an interview at a company with no card offers one card, and one alre
   const html = await home({ ...EMPTY, upcoming: [up("a", "Orbit"), up("b", "Orbit"), up("c", "Halberd", { roleId: "r-hb" }), { ...up("d"), company: undefined, title: "Call" }], booked }, { roles: [card("r-hb", "Halberd", "screen")] })
   assert.equal(html.match(/Add card/g).length, 1)
   assert.doesNotMatch(html, /undefined/)
+  const roles = [{ ...card("auto-orbit:", "Orbit", "screen"), automatic: true }]
+  const projected = await home({ ...EMPTY, upcoming: [up("a", "Orbit")], booked, roles }, { roles })
+  assert.doesNotMatch(projected, /Add card|disabled=""/)
 })
 
 test("agenda: a card's next step and its calendar event on the same day are one item", async () => {
@@ -207,27 +210,129 @@ test("search: a person's card opens only when it is loaded and open", async () =
 })
 
 test("calendar: an item with a card opens it from the month and the day list; one in process with no card offers to add it", async () => {
-  const { CalendarView } = await load("/src/components/Calendar.tsx")
+  const [{ CalendarView }, { agendaItems }] = await Promise.all([load("/src/components/Calendar.tsx"), load("/src/lib/agenda.ts")])
   const event = (id, company, roleId) => ({ id, title: `Call with ${company ?? "someone"}`, start: `2030-01-15T1${id}:00:00`, calendar: "Work", company, roleId })
   const status = ["Orbit", "Larkspur"].map((name) => ({ key: name, name, status: name === "Orbit" ? "in_process" : "lead", roleIds: [], titles: [], agencies: [], last: "" }))
+  const roles = [card("r-hb", "Halberd", "screen")]
+  const items = agendaItems(roles, [], [event(1, "Halberd", "r-hb"), event(2, "Orbit"), event(3, "Larkspur"), event(4)])
   const html = renderToStaticMarkup(createElement(CalendarView, {
-    graph: { ...EMPTY, status }, roles: [card("r-hb", "Halberd", "screen")], emails: [], seek: { day: "2030-01-15" }, onOpenRole() {},
-    events: [event(1, "Halberd", "r-hb"), event(2, "Orbit"), event(3, "Larkspur"), event(4)],
+    graph: { ...EMPTY, status }, roles, items, seek: { day: "2030-01-15" }, onOpenItem() {},
   }))
-  // Every button's text: a month chip is a button only with a card, and no button holds another.
+  // Every item opens from the month and the day list, including one with no company.
   const buttons = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => ({ off: /disabled=""/.test(attrs), inner, text: plain(inner).trim() }))
   assert.ok(buttons.every((b) => !b.inner.includes("<button")))
   assert.deepEqual(buttons.filter((b) => /Halberd|Orbit|Larkspur|someone|Add card/.test(b.text)).map((b) => [b.text.split(/ \d/)[0], b.off]), [
-    ["Halberd", false], ["Call with Halberd", false], ["Call with Orbit", true], ["Add card", false], ["Call with Larkspur", true], ["Call with someone", true]])
+    ["Halberd", false], ["Orbit", false], ["Larkspur", false], ["Call with someone", false],
+    ["Call with Halberd", false], ["Call with Orbit", false], ["Add card", false], ["Call with Larkspur", false], ["Call with someone", false]])
 })
 
 test("calendar: Add card is for the item's own company and booking, not one whose name starts the same", async () => {
-  const [{ CalendarView }, { offBoard }] = await Promise.all([load("/src/components/Calendar.tsx"), load("/src/lib/graph.ts")])
+  const [{ CalendarView }, { offBoard }, { agendaItems }] = await Promise.all([load("/src/components/Calendar.tsx"), load("/src/lib/graph.ts"), load("/src/lib/agenda.ts")])
   const row = (name, status = "in_process") => ({ key: name, name, status, roleIds: [], titles: [], agencies: [], last: "" })
   const graph = { ...EMPTY, status: [row("Meridian Bank"), row("Meridian"), row("Scale AI"), row("Scale", "lead"), row("Stripe")],
     booked: ["Meridian", "Meridian Bank", "Scale AI"].map((company) => ({ key: company, company, start: "2030-01-15T15:00:00.000Z", timed: true, title: company, source: "calendar" })) }
   const events = ["Meridian", "Meridian Bank", "Scale", "Stripe, Inc."].map((company, i) => ({ id: company, title: "Call", start: `2030-01-15T1${i}:00:00`, calendar: "Work", company }))
-  const html = renderToStaticMarkup(createElement(CalendarView, { graph, roles: [], emails: [], events, seek: { day: "2030-01-15" }, onOpenRole() {} }))
+  const html = renderToStaticMarkup(createElement(CalendarView, { graph, roles: [], items: agendaItems([], [], events), seek: { day: "2030-01-15" }, onOpenItem() {} }))
   assert.deepEqual([...html.matchAll(/title="Add (.*?) to the board"/g)].map((m) => m[1]), ["Meridian", "Meridian Bank", "Stripe, Inc."], "no card for the Scale lead")
   assert.deepEqual(offBoard(graph).map((o) => [o.s.name, o.booking?.company]), [["Meridian Bank", "Meridian Bank"], ["Meridian", "Meridian"], ["Scale AI", "Scale AI"], ["Stripe", undefined]])
+})
+
+test("board: confirmed meetings by instant then latest activity, even with overdue steps", async () => {
+  const { PipelineBoard } = await load("/src/components/Board.tsx")
+  const role = (company, lastActivity, more = {}) => ({ ...card(company, company, "screen"), lastActivity, ...more })
+  const roles = [
+    role("Old", 1, { nextDate: "2019-03-04" }),
+    role("Later", 4, { meetingAt: "2030-01-15T16:00:00Z" }),
+    role("Recent", 5),
+    role("Soon", 2, { meetingAt: "2030-01-15T09:00:00Z", meetingTitle: "Panel call", automatic: true }),
+  ]
+  const html = renderToStaticMarkup(createElement(PipelineBoard, { roles, graph: EMPTY, onOpenRole() {}, onAdd() {} }))
+  const order = [...html.matchAll(/<button draggable="true"[^>]*><span[^>]*>([^<]+)/g)].map((m) => m[1])
+  assert.deepEqual(order, ["Soon", "Later", "Recent", "Old"])
+  assert.match(plain(html), /Panel call/)
+})
+
+test("agenda: distinct confirmed email bookings on one day keep their times and card, superseded mail disappears", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const roles = [card("r-a", "Orbit", "screen"), { ...card("r-b", "Orbit", "screen"), nextDate: "2030-01-15" }]
+  const email = (id, hour) => ({ id, company: "Orbit", type: "interview_booked", received: "2030-01-01", at: `2030-01-15T${hour}:00:00`, subject: "Call" })
+  const emails = [email("late", 16), email("old", 11), email("early", "09")]
+  const meetings = ["late", "early"].map((id) => ({ id: `email-${id}`, start: "2030-01-15", source: "email", roleId: "r-b" }))
+  const items = agendaItems(roles, emails, [], { meetings, hiddenEmailIds: ["old"] })
+  assert.deepEqual(items.map((it) => [it.id, it.roleId]), [["email-early", "r-b"], ["email-late", "r-b"]])
+  const ambiguous = agendaItems(roles, [{ ...email("other", 12), at: "2030-01-16T12:00:00" }])
+  assert.equal(ambiguous.find((item) => item.id === "email-other").roleId, undefined)
+})
+
+test("bookings: the graph's assignment wins even when the company has just one open card", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const { ComingUp } = await load("/src/components/ComingUp.tsx")
+  const roles = [card("r-a", "Orbit", "screen"), card("r-b", "Orbit", "closed")]
+  const event = { id: "call", company: "Orbit", title: "Call", start: "2030-01-15T09:00:00", roleId: "r-a" }
+  const email = { id: "mail", company: "Orbit", type: "interview_booked", received: "2030-01-01", at: "2030-01-15T12:00:00", subject: "Call", roleId: "r-a" }
+  const meetings = [
+    { id: "event-call", company: "Orbit", source: "calendar", start: event.start, timed: true },
+    { id: "email-mail", company: "Orbit", source: "email", start: "2030-01-15", timed: false },
+  ]
+  for (const roleId of [undefined, "r-a", "r-b"]) {
+    const rows = roleId ? meetings.map((m) => ({ ...m, roleId })) : meetings
+    const graph = { ...EMPTY, upcoming: rows, meetings: rows }
+    const expected = roleId === "r-a" ? ["r-a", "r-a"] : [undefined, undefined]
+    assert.deepEqual(agendaItems(roles, [email], [event], graph).map((it) => it.roleId), expected)
+    const clicked = []
+    const list = ComingUp({ graph, roles, onOpenItem: (it) => clicked.push(it.roleId) })
+    const click = (element) => {
+      if (element?.type === "button") element.props.onClick()
+      else if (element?.props) Children.forEach(element.props.children, click)
+    }
+    click(list)
+    assert.deepEqual(clicked, expected)
+  }
+  const past = { ...event, id: "past", start: "2020-01-15T09:00:00", roleId: undefined }
+  const request = { ...email, id: "request", type: "interview_request", roleId: undefined }
+  assert.deepEqual(agendaItems(roles, [request], [past], { meetings }).map((it) => it.roleId), ["r-a", "r-a"])
+})
+
+test("meeting details: research is available without a card, a person's name alone needs a company", async () => {
+  const { ItemBrief } = await load("/src/components/RoleDialog.tsx")
+  const brief = (company) => plain(renderToStaticMarkup(createElement(ItemBrief, { item: { title: "Call with Pat", company }, research: [], suggestions: [] })))
+  assert.match(brief("Orbit"), /About Orbit .*Research now/)
+  assert.match(brief(undefined), /Show brief/)
+  assert.doesNotMatch(brief("  "), /Research now|About Pat/)
+})
+
+test("pipeline writes: create-only for a projected card and only edited fields for a saved one", async (t) => {
+  const { saveRole, Exists } = await load("/src/lib/store.ts")
+  const writes = []
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (path === "/api/version") return Response.json({ version: "test" })
+    writes.push({ path, ...options })
+    return new Response(null, { status: writes.length === 2 ? 412 : 200 })
+  })
+  const role = { ...card("auto-orbit:", "Orbit", "screen"), automatic: true, meetingAt: "2030-01-15", meetingTitle: "Call", lastActivity: 50, activity: [] }
+  await saveRole(role, { ...role, stage: "loop" })
+  await assert.rejects(saveRole(role, { ...role, notes: "New" }), Exists)
+  for (const write of writes) {
+    assert.equal(write.path, "/api/roles/auto-orbit%3A")
+    assert.equal(write.method, "PUT")
+    assert.equal(write.headers["if-none-match"], "*")
+  }
+  const { updated, stageAt, ...saved } = JSON.parse(writes[0].body)
+  assert.equal(updated, stageAt)
+  assert.deepEqual(saved, { company: "Orbit", title: "Eng at Orbit", stage: "loop" })
+  const existing = { ...role, automatic: undefined }
+  await saveRole(existing, { ...existing, notes: "Saved" })
+  assert.equal(writes[2].method, "PATCH")
+  const { updated: changedAt, ...patch } = JSON.parse(writes[2].body)
+  assert.ok(Number.isFinite(changedAt))
+  assert.deepEqual(patch, { notes: "Saved" })
+
+  for (const original of [role, existing, { ...existing, originalTitle: "Earlier" }, card("r-manual", "Orbit", "screen")]) {
+    await saveRole(original, { ...original, title: "Staff Engineer" })
+    const write = writes.at(-1)
+    assert.equal(write.method, original.automatic ? "PUT" : "PATCH")
+    const data = JSON.parse(write.body)
+    assert.equal(data.title, "Staff Engineer")
+    assert.equal(data.originalTitle, original === role || original === existing ? original.title : undefined)
+  }
 })

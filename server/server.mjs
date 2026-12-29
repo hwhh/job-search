@@ -2,11 +2,11 @@
 // and runs the background jobs on timers while it is up. Listens on 127.0.0.1 only and accepts
 // writes only from its own origin.
 import { execFile, spawn } from "node:child_process"
-import { createReadStream, existsSync, openSync, statSync } from "node:fs"
+import { closeSync, createReadStream, existsSync, openSync, statSync } from "node:fs"
 import { createServer } from "node:http"
 import { extname, join, normalize } from "node:path"
 import { promisify } from "node:util"
-import { INTERVIEWING, briefDue, slug } from "../jobs/brief.mjs"
+import { INTERVIEWING, briefDue, companyName, dueCompanies, roleTitle, slug } from "../jobs/brief.mjs"
 import { configured, loadConfig } from "../jobs/config.mjs"
 import { readGraph } from "../jobs/graph.mjs"
 import * as db from "./db.mjs"
@@ -23,6 +23,9 @@ const WRITABLE = new Set(["roles", "suggestions", "readiness", "emails"])
 const JOBS = { scan: ["jobs/scan.mjs"], research: ["jobs/research.mjs"], sync: ["jobs/sync.mjs"], calendar: ["jobs/calendar.mjs"] }
 const ROOT = new URL("..", import.meta.url).pathname
 const running = new Set()
+const researchQueue = new Map()
+const researchStatus = new Map()
+let researchVersion = 0
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".json": "application/json" }
 
 const send = (res, status, body) => {
@@ -43,7 +46,8 @@ const localHour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 async function api(req, res, parts) {
   const [collection, id] = parts
   // The hour is part of the version so Home's time-dependent answers refresh at least hourly with no write.
-  if (collection === "version" && req.method === "GET") return send(res, 200, { version: `${db.version()}|${localHour()}` })
+  if (collection === "version" && req.method === "GET") return send(res, 200, { version: `${db.version()}|${localHour()}|${researchVersion}` })
+  if (collection === "researchStatus" && req.method === "GET") return send(res, 200, id ? researchStatus.get(id) ?? null : [...researchStatus.values()])
   if (collection === "graph") return req.method === "GET" ? send(res, 200, readGraph()) : send(res, 405, { error: "method not allowed" })
   if (collection === "run" && req.method === "POST") return runJob(req, res, id)
   if (collection === "reply" && req.method === "POST") return replyApi(req, res, id)
@@ -75,23 +79,62 @@ async function api(req, res, parts) {
 // is still fresh or already on its way. The timed research batch picks up any that fail.
 function researchOnEntry(before, role) {
   if (!INTERVIEWING.includes(role.stage) || INTERVIEWING.includes(before?.stage)) return
-  if (typeof role.company !== "string" || !slug(role.company) || !configured()) return
-  if (running.has(runKey("research", [role.company])) || !briefDue(role.company, loadConfig().research.refreshDays)) return
-  start("research", [role.company])
+  if (!companyName(role.company) || !configured()) return
+  if (briefDue(role.company, loadConfig().research.refreshDays)) enqueueResearch({ company: role.company, title: roleTitle(role.title) })
 }
 
-// One run at a time per job and arguments: "research Acme" and "research Beta" run side by side, the timed
-// "research" batch alongside both.
+// A single queue for all triggers. A manual refresh bypasses the cache, and a failed automatic
+// run waits for the next daily scan instead of retrying on every mail or calendar sync.
+function enqueueResearch({ company, title }, { manual = false, retry = false } = {}) {
+  const id = slug(company)
+  const previous = researchStatus.get(id)
+  if (previous?.status === "running" || (previous && !manual && !retry)) return false
+  researchStatus.set(id, { id, company, status: "running", at: Date.now() })
+  researchVersion++
+  researchQueue.set(id, { company, title, manual })
+  nextResearch()
+  return true
+}
+
+function nextResearch() {
+  if (running.has("research") || !researchQueue.size) return
+  const [id, { company, title, manual }] = researchQueue.entries().next().value
+  researchQueue.delete(id)
+  const finish = (code) => {
+    if (code === 0) researchStatus.delete(id)
+    else researchStatus.set(id, { id, company, status: "failed", error: "Research failed. Try again.", at: Date.now() })
+    researchVersion++
+    nextResearch()
+  }
+  if (!manual && !briefDue(company, loadConfig().research.refreshDays)) return finish(0)
+  start("research", ["--one", company, title], finish)
+}
+
+function scheduleResearch(meetingsOnly = false) {
+  const config = loadConfig()
+  if (meetingsOnly && !(config.everyMinutes.research > 0)) return
+  for (const target of dueCompanies(readGraph(), config.research, meetingsOnly)) {
+    enqueueResearch(target, { retry: !meetingsOnly })
+  }
+  if (!meetingsOnly) db.set("meta", "jobs", { ...db.get("meta", "jobs"), research: Date.now() })
+}
+
 const runKey = (job, args = []) => [job, ...args.map(String)].join(" ")
 
 // Starts a job in the background. Output goes to data/<job>.log. Only a timed run (no arguments) records its start
 // time in meta/jobs, so researching one company does not put off the daily batch.
-function start(job, args = []) {
+function start(job, args = [], finish) {
   const log = openSync(`${ROOT}data/${job}.log`, "a")
   const child = spawn(process.execPath, [...JOBS[job], ...args.map(String)], { cwd: ROOT, stdio: ["ignore", log, log] })
-  const key = runKey(job, args)
+  closeSync(log)
+  const key = job === "research" ? job : runKey(job, args)
   running.add(key)
-  child.on("close", () => running.delete(key))
+  child.on("error", () => console.error(`Could not start ${job}`))
+  child.on("close", (code) => {
+    running.delete(key)
+    finish?.(code)
+    if (code === 0 && (job === "sync" || job === "calendar")) scheduleResearch(true)
+  })
   if (!args.length) db.set("meta", "jobs", { ...db.get("meta", "jobs"), [job]: Date.now() })
 }
 
@@ -112,6 +155,20 @@ async function runJob(req, res, job) {
   if (!Object.hasOwn(JOBS, job ?? "")) return send(res, 404, { error: "unknown job" })
   if (!configured()) return send(res, 409, { error: "finish Setup first" })
   const args = (await readJson(req)).args ?? []
+  if (job === "research") {
+    if (!Array.isArray(args) || args.some((name) => !companyName(name))) return send(res, 400, { error: "Invalid company name" })
+    if (!args.length) scheduleResearch()
+    else {
+      const { roles } = readGraph()
+      const added = args.map((name) => {
+        const company = companyName(name)
+        const role = roles.find((r) => companyName(r.company) && slug(r.company) === slug(company))
+        return enqueueResearch({ company, title: roleTitle(role?.title) }, { manual: true })
+      })
+      if (!added.some(Boolean)) return send(res, 409, { error: "Research is already running" })
+    }
+    return send(res, 202, { started: job })
+  }
   if (running.has(runKey(job, args))) return send(res, 409, { error: `${runKey(job, args)} is already running` })
   start(job, args)
   send(res, 202, { started: job })
@@ -131,13 +188,16 @@ async function replyApi(req, res, action) {
 
 // Runs each job when its interval (config.json "everyMinutes"; 0 turns it off) has passed since it last started, so
 // opening the dashboard after a while catches up at once. Nothing runs until Setup has saved config.json.
-function tick() {
+function tick(startup = false) {
   if (!configured()) return
   const config = loadConfig()
   const last = db.get("meta", "jobs") ?? {}
   for (const [job, minutes] of Object.entries(config.everyMinutes)) {
     if (!(minutes > 0)) continue // 0 turns a job off
-    if (!running.has(job) && Date.now() - (last[job] ?? 0) >= minutes * 60_000) start(job)
+    if (running.has(job)) continue
+    const due = Date.now() - (last[job] ?? 0) >= minutes * 60_000
+    if (job === "research" && (due || startup)) scheduleResearch(!due)
+    else if (due) start(job)
   }
 }
 
@@ -164,6 +224,6 @@ createServer(async (req, res) => {
 }).listen(PORT, "127.0.0.1", () => {
   console.log(`Job search dashboard: ${ORIGIN}`)
   if (!configured() && seedDemo()) console.log("No config.json yet: showing demo data until you finish Setup in the dashboard")
-  tick()
+  tick(true)
   setInterval(tick, 60_000)
 })

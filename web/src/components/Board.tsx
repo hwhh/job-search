@@ -4,15 +4,18 @@ import { AddCard } from "@/components/AddCard"
 import { Button } from "@/components/ui/button"
 import { Count } from "@/components/Count"
 import { offBoard, type Graph } from "@/lib/graph"
-import { daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
+import { eventTime } from "@/lib/agenda"
+import { dayKey, daysSince, daysUntil, relDays, shortDate } from "@/lib/dates"
 import { STAGES } from "@/lib/model"
-import { patchDoc, type Role, type Stage } from "@/lib/store"
+import { saveRole, type Role, type Stage } from "@/lib/store"
 import { STAGE_TONE, TONE } from "@/lib/tone"
 
 const PAGE = 10
 
-// Cards with a dated next step come first (soonest first); the rest are newest-in-stage first.
-const byUrgency = (a: Role, b: Role) => (a.nextDate || "9").localeCompare(b.nextDate || "9") || (b.stageAt ?? 0) - (a.stageAt ?? 0)
+// The graph supplies the next confirmed meeting. Without one, sort by the latest activity.
+const meeting = (r: Role) => Date.parse(r.meetingAt ?? "") || Infinity
+const activity = (r: Role) => r.lastActivity ?? r.updated ?? r.stageAt ?? 0
+const byUrgency = (a: Role, b: Role) => meeting(a) - meeting(b) || activity(b) - activity(a)
 
 // Kanban board: one column per stage, showing the first 10 cards. Drag a card to move it; click it for details
 // and the company brief (and to move it on touch screens).
@@ -26,7 +29,7 @@ export function PipelineBoard({ roles, graph, onOpenRole, onAdd }: { roles: Role
   const move = (id: string, stage: Stage) => {
     const role = roles.find((r) => r.id === id)
     if (!role || role.stage === stage) return
-    patchDoc("roles", id, { stage, stageAt: Date.now(), updated: Date.now() }).catch((e) => setError(e.message))
+    saveRole(role, { ...role, stage }).catch((e) => setError(e.message))
   }
 
   return (
@@ -93,7 +96,8 @@ function OffBoard({ graph, roles }: { graph: Graph; roles: Role[] }) {
 function RoleCard({ role: r, waiting, onOpen }: { role: Role; waiting: string[]; onOpen: () => void }) {
   const d = r.nextDate ? daysUntil(r.nextDate) : null
   const dateTone = d === null ? "" : d < 0 ? "text-destructive" : d <= 2 ? TONE.amber.text : "text-muted-foreground"
-  const quiet = r.stageAt ? daysSince(r.stageAt) : null
+  const last = activity(r)
+  const meetingDay = r.meetingAt && dayKey(new Date(r.meetingAt))
   return (
     <button
       draggable
@@ -109,7 +113,16 @@ function RoleCard({ role: r, waiting, onOpen }: { role: Role; waiting: string[];
           <span className="line-clamp-1">{waiting.length} waiting · {waiting.join(", ")}</span>
         </span>
       )}
-      {(r.next || r.nextDate) && (
+      {r.meetingAt && meetingDay && (
+        <span className="flex items-start gap-1.5 text-xs">
+          <CalendarClock className="mt-px size-3.5 shrink-0" />
+          <span className="grid">
+            <span className="line-clamp-2">{r.meetingTitle || "Meeting"}</span>
+            <span className="font-medium">{shortDate(meetingDay)} · {eventTime(r.meetingAt)}</span>
+          </span>
+        </span>
+      )}
+      {(r.next || r.nextDate) && (!meetingDay || r.nextDate !== meetingDay) && (
         <span className="flex items-start gap-1.5 text-xs">
           <CalendarClock className={`mt-px size-3.5 shrink-0 ${dateTone || "text-muted-foreground"}`} />
           <span className="grid">
@@ -118,7 +131,7 @@ function RoleCard({ role: r, waiting, onOpen }: { role: Role; waiting: string[];
           </span>
         </span>
       )}
-      {quiet !== null && quiet > 0 && <span className="justify-self-end text-[11px] tabular-nums text-muted-foreground" title="Days in this stage">{quiet}d</span>}
+      {last > 0 && <span className="justify-self-end text-[11px] tabular-nums text-muted-foreground">Active {relDays(-daysSince(last))}</span>}
     </button>
   )
 }

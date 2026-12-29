@@ -19,6 +19,6 @@ export function todo(graph: Graph, roles: Role[], events: CalEvent[]) {
     replies,
     // Card steps and follow-ups due today or already past; a step that is a calendar interview shows as the interview,
     // and a company already waiting on your reply needs that, not a nudge.
-    due: agendaItems(roles, [], events).filter((i) => (i.kind === "step" || i.kind === "followup") && i.day <= day && !(i.kind === "followup" && owed(i.roleId))),
+    due: agendaItems(roles, [], events, graph).filter((i) => (i.kind === "step" || i.kind === "followup") && i.day <= day && !(i.kind === "followup" && owed(i.roleId))),
   }
 }

@@ -1,6 +1,6 @@
 import { AddCard } from "@/components/AddCard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { eventTime } from "@/lib/agenda"
+import { eventTime, openRole, type ItemDetails } from "@/lib/agenda"
 import { dayKey, daysUntil, parseDay } from "@/lib/dates"
 import type { Graph, UpcomingRow } from "@/lib/graph"
 import { companyKey, sameCompany } from "@/lib/mail"
@@ -15,19 +15,14 @@ const heading = (day: string) => {
 
 // Interviews in the next 14 days, by day. A click opens the card and its brief; a booking at a company that isn't on
 // your board, or only as a closed card (graph.booked), offers to add it.
-export function ComingUp({ graph, roles, onOpenRole }: { graph: Graph; roles: Role[]; onOpenRole: (id: string) => void }) {
+export function ComingUp({ graph, roles, onOpenItem }: { graph: Graph; roles: Role[]; onOpenItem: (item: ItemDetails) => void }) {
   const days = [...new Set(graph.upcoming.map(dayOf))]
   const offered = new Set<string>()
   const bookingOf = (u: UpcomingRow) => {
-    const b = u.company && graph.booked.find((x) => companyKey(x.company) === companyKey(u.company))
+    const b = u.company && !roles.some((r) => r.stage !== "closed" && sameCompany(r.company, u.company)) && graph.booked.find((x) => companyKey(x.company) === companyKey(u.company))
     if (!b || offered.has(b.key)) return undefined
     offered.add(b.key)
     return b
-  }
-  // The one open card at the company, which may be newer than the event's link, else the linked one.
-  const cardOf = (u: UpcomingRow) => {
-    const open = roles.filter((r) => r.stage !== "closed" && sameCompany(r.company, u.company))
-    return open.length === 1 ? open[0].id : u.roleId
   }
   return (
     <Card>
@@ -39,13 +34,16 @@ export function ComingUp({ graph, roles, onOpenRole }: { graph: Graph; roles: Ro
             <h3 className={`px-2 pb-1 text-xs font-semibold ${daysUntil(day) === 0 ? "text-primary" : "text-muted-foreground"}`}>{heading(day)}</h3>
             <ol className="grid">
               {graph.upcoming.filter((u) => dayOf(u) === day).map((u) => {
-                const [booking, roleId] = [bookingOf(u), cardOf(u)]
+                const booking = bookingOf(u)
+                const roleId = openRole(roles, u.roleId)?.id
+                const at = u.timed ? u.start : u.at
+                const item = { id: u.id, company: u.company, title: u.title || "Meeting", day, roleId, at, detail: u.detail ?? u.time ?? "" }
                 return (
                   <li key={u.id} className="flex items-center gap-2">
-                    <button disabled={!roleId} onClick={() => roleId && onOpenRole(roleId)} className="grid min-w-0 flex-1 grid-cols-[4.25rem_1fr] gap-2 rounded-md px-2 py-1.5 text-left enabled:hover:bg-muted">
-                      <span className="text-sm tabular-nums text-muted-foreground">{u.timed ? eventTime(u.start) : u.time ?? "No time"}</span>
+                    <button onClick={() => onOpenItem(item)} className="grid min-w-0 flex-1 grid-cols-[4.25rem_1fr] gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted">
+                      <span className="text-sm tabular-nums text-muted-foreground">{at ? eventTime(at) : u.time ?? "No time"}</span>
                       <span className="grid min-w-0">
-                        <span className="line-clamp-2 text-sm font-medium">{u.company ?? u.title}{u.proposed && <span className="font-normal text-muted-foreground"> · requested</span>}</span>
+                        <span className="line-clamp-2 text-sm font-medium">{u.company || item.title}{u.proposed && <span className="font-normal text-muted-foreground"> · requested</span>}</span>
                         {u.company && <span className="truncate text-xs text-muted-foreground" title={u.title}>{u.title}</span>}
                       </span>
                     </button>

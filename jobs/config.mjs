@@ -1,4 +1,4 @@
-// Settings: config.example.json (committed defaults) overlaid, key by top-level key (profile and everyMinutes field by field, so a new job gets its default interval), by config.json (yours,
+// Settings: config.example.json (committed defaults) overlaid, key by top-level key (profile, research and everyMinutes field by field), by config.json (yours,
 // gitignored, written by the Setup wizard). No config.json means setup hasn't run: the dashboard shows demo
 // data and the background jobs stay off.
 import { existsSync, readFileSync } from "node:fs"
@@ -51,6 +51,11 @@ export const configured = () => existsSync(localFile)
 export const localConfig = () => (configured() ? read(localFile) : {})
 export function loadConfig() {
   const base = read(join(ROOT, "config.example.json")), local = localConfig()
-  const c = { ...base, ...local, profile: { ...base.profile, ...local.profile }, everyMinutes: { ...base.everyMinutes, ...local.everyMinutes } }
+  const c = {
+    ...base, ...local,
+    profile: { ...base.profile, ...local.profile },
+    everyMinutes: { ...base.everyMinutes, ...local.everyMinutes },
+    research: { ...base.research, ...local.research },
+  }
   return { ...c, llm: { ...c.llm, parse: fromCode("parse", c.llm.parse), research: fromCode("research", c.llm.research) } }
 }

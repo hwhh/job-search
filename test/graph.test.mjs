@@ -176,6 +176,13 @@ test("graph: an all-day event stays upcoming for its whole day", () => {
   assert.ok(g.upcoming.some((u) => u.id === "event-ev-allday"))
 })
 
+test("graph: today's all-day interview stays on the board and in the research list", () => {
+  const start = "2026-12-09T05:00:00.000Z"
+  const g = graphWith({ events: [{ id: "orbit", title: "Orbit interview", start, company: "Orbit" }] })
+  const meeting = g.meetings.find((m) => m.id === "event-orbit")
+  assert.equal(g.roles.find((r) => r.id === meeting.roleId).meetingAt, start)
+})
+
 test("graph: an in-house recruiter at a lookalike domain is not an agency; a real agency is", () => {
   const g = graphWith({ roles: [{ id: "r-marlow", company: "Marlow Systems", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }], emails: [
     email("m-hq", 2, "talent@marlowhq.example", "Avery Lee", "Platform role", "lead", "Marlow"),
@@ -566,6 +573,222 @@ test("graph: booked is future interviews at companies with no open card, one per
   assert.ok(g.upcoming.some((u) => u.id === "event-b-coffee"), "the coffee stays in upcoming")
   assert.ok(!g.booked.some((b) => b.company === "Zephyr"), "a company named only by an attendee's mail books nothing")
   assert.equal(JSON.stringify(g.booked).includes("roleId"), false)
+})
+
+test("graph: the board, calendar and research use the same confirmed slot even when Calendar still has the old one", () => {
+  const start = "2026-12-14T15:00:00.000Z"
+  const moved = "2026-12-14T18:00:00.000Z"
+  const title = "Interview with Birch"
+  const invite = (id, days, at, more = {}) => email(id, days, "no-reply@birch.example", "Birch", `Invitation: ${title} @ ${at}`, "interview_booked", "Birch", { at, ...more })
+  const g = graphWith({
+    events: [
+      { id: "old", title, company: "Birch", start },
+      { id: "new", title, company: "Fennel Works", roleId: "r-applied", start: moved },
+      { id: "other", title: "Interview with Cedar", company: "Cedar", start },
+    ],
+    emails: [invite("initial", 3, start), invite("moved", 1, moved, { reschedule: true }),
+      email("bad", 1, "x@example.org", "X", "Booked", "interview_booked", "Broken", { date: "2026-02-30" })],
+  })
+  const card = g.roles.find((r) => r.company === "Birch")
+  assert.equal(card.meetingAt, moved)
+  assert.deepEqual(g.events.filter((e) => ["old", "new", "other"].includes(e.id)).map((e) => [e.id, e.company]), [["new", "Birch"], ["other", "Cedar"]])
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Birch").map((m) => m.roleId), [card.id])
+  assert.deepEqual(g.upcoming.filter((m) => m.company === "Birch").map((m) => m.id), ["event-new"])
+  assert.ok(g.hiddenEmailIds.includes("initial"))
+  assert.ok(!g.meetings.some((m) => m.company === "Broken"))
+})
+
+test("graph: research includes future meetings beyond Home, excludes proposals and respects separate rounds", () => {
+  const booking = (id, at) => email(id, 1, "interviews@rotor.example", "Rotor", "Interview confirmed", "interview_booked", "Rotor", { at })
+  const g = graphWith({ emails: [
+    booking("first", "2027-01-12T15:00:00.000Z"), booking("second", "2027-01-12T17:00:00.000Z"),
+    email("proposed", 1, "contact@pine.example", "Pine", "Available?", "interview_request", "Pine", { date: "2026-12-12" }),
+  ] })
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Rotor").map((m) => m.id), ["email-first", "email-second"])
+  assert.ok(!g.meetings.some((m) => m.company === "Pine"))
+  assert.ok(!g.upcoming.some((m) => m.company === "Rotor"))
+})
+
+test("graph: a cancellation or move at another company cannot erase a calendar meeting", () => {
+  const start = "2026-12-14T15:00:00.000Z"
+  const invite = (id, company, type, more = {}) => email(id, 2, "recruiter@example.org", "Recruiter",
+    `${type === "interview_cancelled" ? "Cancelled event" : "Invitation"}: Interview @ 10:00`, type, company, { at: start, ...more })
+  const events = [{ id: "orbit", company: "Orbit", title: "Interview", start }]
+  const cancel = invite("cancel", "Finch", "interview_cancelled")
+  const booked = invite("booked", "Finch", "interview_booked")
+  const moved = invite("move", "Finch", "interview_booked", { days: 1, at: ago(-6), reschedule: true })
+  for (const emails of [[cancel], [booked, moved], [cancel, invite("other", "Cedar", "interview_booked")]]) {
+    const g = graphWith({ events, emails })
+    assert.ok(g.meetings.some((m) => m.id === "event-orbit" && m.company === "Orbit"))
+  }
+  const cancelled = graphWith({ events, emails: [invite("match", "Orbit", "interview_cancelled")] })
+  assert.ok(!cancelled.events.some((e) => e.id === "orbit"))
+})
+
+test("graph: a cancellation with a reformatted time clears the booking with or without a calendar entry", () => {
+  const start = ago(-3)
+  const emails = [
+    email("first", 2, "recruiter@orbit.example", "Recruiter", "Invitation: Interview @ Thu 10am", "interview_booked", "Orbit", { at: start }),
+    email("cancel", 1, "recruiter@orbit.example", "Recruiter", "Cancelled event: Interview @ Thu 10:00", "interview_cancelled", "Orbit", { at: start }),
+  ]
+  for (const events of [[], [{ id: "orbit", title: "Interview", start, company: "Orbit" }]]) {
+    const g = graphWith({ emails, events })
+    assert.ok(!g.meetings.some((m) => m.company === "Orbit"))
+    assert.ok(!g.upcoming.some((m) => m.company === "Orbit"))
+    assert.ok(!g.roles.some((r) => r.company === "Orbit"))
+  }
+})
+
+test("graph: each meeting opens its own role even when another role starts at the same time", async (t) => {
+  const roles = ["Engineer", "Designer"].map((title) => ({ id: title, company: "Orbit", title, stage: "applied" }))
+  const early = "2026-12-14T14:00:00.000Z", late = "2026-12-14T16:00:00.000Z"
+  const slots = [["first", "Engineer", early], ["second", "Engineer", late], ["other", "Designer", late]]
+  const events = slots.map(([id, roleId, start]) => ({ id, roleId, start, company: "Orbit", title: "Interview" }))
+  const emails = slots.map(([id, role, at]) => email(id, 1, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at, role }))
+  for (const input of [{ roles, events }, { roles, emails }]) await t.test(input.events ? "calendar" : "email", () => {
+    const g = graphWith(input)
+    for (const [id, roleId] of slots) {
+      const rowId = input.events ? "event-" + id : "email-" + id
+      if (input.events) assert.equal(g.events.find((e) => e.id === id).roleId, roleId)
+      for (const rows of [g.meetings, g.upcoming]) assert.equal(rows.find((m) => m.id === rowId)?.roleId, roleId)
+    }
+  })
+})
+
+test("graph: a same-time confirmation belongs only to the named position", () => {
+  const roles = ["Engineer", "Designer"].map((title) => ({ id: title, company: "Orbit", title, stage: "applied" }))
+  const start = ago(-3)
+  const events = roles.map(({ id }) => ({ id, roleId: id, company: "Orbit", title: `Orbit ${id} interview`, start }))
+  const emails = [email("design", 1, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at: start, role: "Designer" })]
+  for (const [slots, id] of [[events, "event-Designer"], [events.slice(0, 1), "email-design"]]) {
+    const g = graphWith({ roles, emails, events: slots })
+    for (const rows of [g.meetings, g.upcoming]) {
+      assert.deepEqual(rows.filter((m) => m.company === "Orbit").map((m) => [m.id, m.roleId]).sort(),
+        [["event-Engineer", "Engineer"], [id, "Designer"]].sort())
+    }
+    assert.equal(g.hiddenEmailIds.includes("design"), slots.length === 2)
+  }
+})
+
+test("graph: a rejected application cannot open a different role's card", () => {
+  const at = ago(-3)
+  const emails = ["Engineer", "Designer"].map((role) => email(role, 2, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at, role }))
+  emails.push(email("reject", 1, "recruiter@orbit.example", "Recruiter", "Update", "rejection", "Orbit", { role: "Engineer" }))
+  const g = graphWith({ emails })
+  for (const rows of [g.meetings, g.upcoming]) {
+    assert.equal(rows.find((m) => m.id === "email-Engineer").roleId, undefined)
+    assert.equal(rows.find((m) => m.id === "email-Designer").roleId, g.roles.find((r) => r.title === "Designer").id)
+  }
+})
+
+test("graph: a matching calendar invitation wins over conflicting descriptions of one slot", () => {
+  const start = ago(-3)
+  const events = [{ id: "orbit", title: "Interview with Orbit", company: "Orbit", start }]
+  const emails = ["Engineer", "Designer", null].map((role, i) => email(String(i), 1, "recruiter@orbit.example", "Recruiter",
+    role ? "Interview confirmed" : "Invitation: Interview with Orbit @ Thu 10am", "interview_booked", "Orbit", { at: start, role }))
+  const g = graphWith({ events, emails })
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Orbit").map((m) => m.id), ["event-orbit"])
+  assert.equal(g.roles.filter((r) => r.company === "Orbit").length, 1)
+})
+
+test("graph: an ambiguous calendar title cannot hide either of two simultaneous invitations", () => {
+  const start = ago(-3)
+  const events = [{ id: "orbit", title: "Interview", company: "Orbit", start }]
+  const emails = ["Engineer", "Designer"].map((role) => email(role, 1, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at: start, role }))
+  const g = graphWith({ events, emails })
+  assert.equal(g.meetings.find((m) => m.id === "event-orbit").roleId, undefined)
+  for (const e of emails) {
+    assert.ok(g.meetings.some((m) => m.id === "email-" + e.id))
+    assert.ok(!g.hiddenEmailIds.includes(e.id))
+  }
+})
+
+test("graph: a cancelled move retires only the original slot for its position", () => {
+  const start = ago(-3), events = [{ id: "orbit", title: "Interview", company: "Orbit", start }]
+  const invite = (id, days, role, at, more = {}) => email(id, days, "recruiter@orbit.example", "Recruiter",
+    `Invitation: Interview @ ${at}`, "interview_booked", "Orbit", { at, role, ...more })
+  const original = invite("original", 2, "Engineer", start)
+  for (const [role, cancelled, keep] of [["Designer", false, true], ["Engineer", true, false]]) {
+    const moved = invite("move", 1, role, ago(-4), { reschedule: true, cancelled })
+    const g = graphWith({ events, emails: [original, moved] })
+    assert.equal(g.events.some((e) => e.id === "orbit"), keep)
+    assert.equal(g.meetings.some((m) => m.id === "event-orbit"), keep)
+    assert.equal(g.upcoming.some((m) => m.id === "event-orbit"), keep)
+  }
+})
+
+test("graph: ordinary events stay clickable without changing the board or triggering research", () => {
+  const roles = [{ id: "orbit", title: "Engineer", company: "Orbit", stage: "applied" }]
+  const events = [
+    { id: "lunch", title: "Orbit team lunch", company: "Orbit", start: ago(-3) },
+    { id: "linked", title: "Coffee", roleId: "orbit", company: "Orbit", start: ago(-4) },
+  ]
+  const g = graphWith({ roles, events })
+  assert.equal(g.roles.find((r) => r.id === "orbit").stage, "applied")
+  assert.equal(statusOf(g, "Orbit").status, "applied")
+  assert.ok(!g.meetings.some((m) => m.company === "Orbit"))
+  assert.ok(!g.booked.some((m) => m.company === "Orbit"))
+  assert.deepEqual(g.upcoming.filter((u) => u.company === "Orbit").map((u) => u.roleId), ["orbit", "orbit"])
+})
+
+test("graph: a booking confirms a calendar call named for its participants", () => {
+  for (const title of ["Alex Kim and Sam Reyes", "Alex Kim / Sam Reyes"]) {
+    const start = ago(-2)
+    const g = graphWith({
+      events: [{ id: "call", title, company: "Orbit", start }],
+      emails: [email("invite", 1, "sam@orbit.example", "Sam Reyes", "Interview confirmed", "interview_booked", "Orbit", { at: start })],
+    })
+    const card = g.roles.find((r) => r.company === "Orbit")
+    assert.equal(card.meetingAt, start)
+    assert.equal(g.meetings.find((m) => m.company === "Orbit").id, "event-call")
+    assert.equal(g.booked.find((m) => m.company === "Orbit").source, "calendar")
+  }
+})
+
+test("graph: a generic summary cannot turn a practice session into an interview", () => {
+  const subject = "Orbit mock interview"
+  const g = graphWith({ emails: [email("practice", 1, "coach@orbit.example", "Coach", subject,
+    "interview_booked", "Orbit", { at: ago(-3), summary: "Interview confirmed" })] })
+  assert.equal(g.upcoming.find((u) => u.id === "email-practice").detail, subject)
+  assert.ok(!g.roles.some((r) => r.company === "Orbit"))
+  assert.ok(!g.meetings.some((m) => m.company === "Orbit"))
+  assert.ok(!g.booked.some((m) => m.company === "Orbit"))
+  assert.equal(statusOf(g, "Orbit"), undefined)
+})
+
+test("graph: prep instructions in the confirmation do not turn the interview into practice", () => {
+  const g = graphWith({ emails: [email("booking", 1, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at: ago(-3), summary: "Interview confirmed. Prep notes attached.", body: "Prep for the call." })] })
+  assert.equal(g.meetings.find((m) => m.company === "Orbit").id, "email-booking")
+  assert.equal(g.roles.find((r) => r.company === "Orbit").stage, "screen")
+})
+
+test("graph: an email-only booking supplies activity on the first projection", () => {
+  const g = graphWith({ emails: [email("booking", 1, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at: ago(-3), role: "Engineer" })] })
+  assert.deepEqual(g.roles.find((r) => r.company === "Orbit").activity.map((a) => a.emailId), ["booking"])
+})
+
+test("graph: handling an offer or request clears the ask and proposal but keeps the process", () => {
+  const emails = [
+    email("offer", 1, "recruiter@orbit.example", "Recruiter", "Offer", "offer", "Orbit", { dismissed: true }),
+    email("ask", 1, "recruiter@finch.example", "Recruiter", "Interview", "interview_request", "Finch", { dismissed: true, date: "2026-12-14" }),
+  ]
+  const g = graphWith({ emails })
+  assert.equal(g.roles.find((r) => r.company === "Orbit")?.stage, "offer")
+  assert.equal(g.roles.find((r) => r.company === "Finch")?.stage, "screen")
+  assert.ok(!g.conversations.some((c) => emails.some((e) => e.id === c.newest.id)))
+  assert.ok(!g.upcoming.some((m) => m.id === "email-ask"))
+})
+
+test("graph: a cancelled booking alone cannot make a company row", () => {
+  const g = graphWith({ emails: [email("gone", 1, "recruiter@orbit.example", "Recruiter",
+    "Interview", "interview_booked", "Orbit", { cancelled: true, date: "2026-12-14" })] })
+  assert.equal(statusOf(g, "Orbit"), undefined)
 })
 
 test("graph: counts.booked counts the booked rows", () => {

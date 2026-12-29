@@ -213,6 +213,67 @@ test("a cancellation cancels only the latest booking of its own company, once, a
   assert.deepEqual([by["larkspur-new"].cancelled, by["larkspur-old"].cancelled, by.quill.cancelled], [true, undefined, undefined])
 })
 
+const orbitInvite = (put) => (id, day, role, at, more = {}) => put("emails", id, {
+  from: "jane@orbit.example", fromName: "Jane Doe", subject: "Invitation: Interview", company: "Orbit",
+  type: "interview_booked", status: "new", received: `2026-12-0${day}T10:00:00Z`, role, at, ...more,
+})
+const first = "2026-12-10T14:00:00Z"
+
+test("link restores distinct bookings and folds only repeats of the same position and slot", () => {
+  const { put, rows, run } = workspace()
+  const invite = orbitInvite(put)
+  invite("old", 1, "Engineer", first, { status: "done", foldedInto: "repeat" })
+  invite("designer", 2, "Designer", first)
+  invite("later", 3, "Engineer", "2026-12-11T14:00:00Z")
+  invite("afternoon", 4, "Engineer", "2026-12-10T16:00:00Z")
+  invite("repeat", 5, "Engineer", "2026-12-11T14:00:00.000Z")
+  invite("day-only", 6, "Engineer", null, { date: "2026-12-12" })
+  invite("next-day", 7, "Engineer", null, { date: "2026-12-13" })
+  run("link")
+  const by = Object.fromEntries(rows("emails").map((e) => [e.id, e]))
+  assert.equal(by.later.foldedInto, "repeat")
+  const graph = JSON.parse(run("graph", "--now", "2026-12-09T12:00:00Z"))
+  assert.deepEqual(graph.upcoming.map((e) => e.id).sort(),
+    ["email-afternoon", "email-day-only", "email-designer", "email-next-day", "email-old", "email-repeat"])
+  run("link")
+  assert.deepEqual(rows("emails"), Object.values(by))
+})
+
+test("a newly booked position does not advance the only saved card at the company", () => {
+  const { put, run } = workspace()
+  put("roles", "saved", { company: "Orbit", title: "Engineer", stage: "applied" })
+  orbitInvite(put)("design", 1, "Designer", first)
+  run("link")
+  const graph = JSON.parse(run("graph", "--now", "2026-12-09T12:00:00Z"))
+  assert.equal(graph.roles.find((r) => r.id === "saved").stage, "applied")
+  const meeting = graph.meetings.find((m) => m.id === "email-design")
+  assert.equal(graph.roles.find((r) => r.id === meeting.roleId).title, "Designer")
+})
+
+test("a cancellation without a position cannot choose between simultaneous bookings", () => {
+  for (const roles of [["Engineer", "Designer"], ["Designer", "Engineer"]]) {
+    const { put, rows, run } = workspace()
+    const invite = orbitInvite(put)
+    roles.forEach((role, i) => invite(role, i + 1, role, first))
+    invite("cancel", 3, null, first, { type: "interview_cancelled", subject: "Cancelled: Interview" })
+    run("link")
+    assert.ok(!rows("emails").some((e) => e.cancelled))
+  }
+})
+
+test("a cancellation with a different time format picks the matching position and instant", () => {
+  const { put, rows, run } = workspace()
+  const invite = orbitInvite(put)
+  const subject = "Invitation: Interview @ Thu 10am"
+  invite("archived", 1, "Engineer", first, { subject, status: "done", backfill: true })
+  invite("engineer", 2, "Engineer", first, { subject })
+  invite("designer", 3, "Designer", first, { subject })
+  invite("later", 3, "Engineer", "2026-12-17T14:00:00Z", { subject })
+  invite("cancel", 4, "Engineer", first, { type: "interview_cancelled", subject: "Cancelled event: Interview @ Thu 10:00" })
+  run("link")
+  assert.deepEqual(rows("emails").filter((e) => e.cancelled).map((e) => e.id), ["archived", "engineer"])
+})
+
 test("only an email typed interview_cancelled cancels", () => {
   const { put, rows, run } = workspace()
   const email = booking(put)

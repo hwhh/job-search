@@ -8,6 +8,7 @@ export type Role = {
   id: string
   company: string
   title?: string
+  originalTitle?: string
   stage: Stage
   source?: string
   link?: string
@@ -17,6 +18,11 @@ export type Role = {
   stageAt?: number
   updated?: number
   suggestionId?: string
+  // Computed by /api/graph, never written back to the role collection.
+  automatic?: boolean
+  lastActivity?: number
+  meetingAt?: string
+  meetingTitle?: string
   // Written by jobs/linkedin.mjs: emails linked to this role, oldest first, unique by emailId.
   activity?: { emailId: string; at: string; type: EmailType; from: string; summary: string }[]
 }
@@ -144,6 +150,25 @@ export const saveDoc = (collection: string, id: string, data: object) => write("
 // Fails with Exists (the server's 412) when the doc is already there.
 export const createDoc = (collection: string, id: string, data: object) => write("PUT", collection, id, data, true)
 export const patchDoc = (collection: string, id: string, data: object) => write("PATCH", collection, id, data)
+// A graph-only card becomes a stored card on its first edit. Only persist editable fields.
+export function saveRole(role: Role | null, draft: Role) {
+  const id = draft.id || `r${Date.now().toString(36)}`
+  const now = Date.now()
+  const create = !role || role.automatic
+  const data: Partial<Role> = { updated: now }
+  if (role && (role.automatic || role.id.startsWith("auto-")) && !role.originalTitle && role.title !== draft.title) {
+    data.originalTitle = role.title
+  }
+  for (const field of ["company", "title", "source", "link", "next", "nextDate", "notes"] as const) {
+    if (create || draft[field] !== role[field]) data[field] = draft[field]
+  }
+  if (create || draft.stage !== role.stage) {
+    data.stage = draft.stage
+    data.stageAt = now
+  }
+  return create ? createDoc("roles", id, data) : patchDoc("roles", id, data)
+}
+
 export const deleteDoc = (collection: string, id: string) => write("DELETE", collection, id)
 
 export const useSetup = () => useRemote<SetupState | null>("/api/setup", null)
