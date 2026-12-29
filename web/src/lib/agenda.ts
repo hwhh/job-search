@@ -27,8 +27,9 @@ const who = (r: Role) => (r.title ? `${r.company}, ${r.title}` : r.company)
 const key = (s?: string | null) => (s ?? "").trim().toLowerCase()
 const emailWho = (e: Email) => e.company || e.fromName || e.from
 const live = (roles: Role[]) => roles.filter((r) => r.stage !== "closed")
+export const openRole = (roles: Role[], roleId?: string) => roles.find((r) => r.id === roleId && r.stage !== "closed")
 const roleFor = (e: Pick<Email, "company" | "roleId">, roles: Role[]) => {
-  const linked = roles.find((r) => r.id === e.roleId && r.stage !== "closed")
+  const linked = openRole(roles, e.roleId)
   if (linked || !key(e.company)) return linked
   const matches = live(roles).filter((r) => key(r.company) === key(e.company))
   return matches.length === 1 ? matches[0] : undefined
@@ -56,20 +57,22 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
   // A calendar event or confirmed booking covers the same card's next step for the day.
   // Keep separate confirmed times even when they share a company.
   const seen = new Set<string>()
+  // A booking without a roleId is deliberately unresolved, even if the company has one open card.
+  const bookings = new Map(graph?.meetings?.map((m) => [m.id, m]))
   const unnamedAt = new Set(events.filter((ev) => !ev.company && !ev.roleId).map((ev) => Date.parse(ev.start)).filter((t) => !Number.isNaN(t)))
   for (const ev of events) {
-    // Its card, or else the one open card at its company: an event read before its card was added ("Add card") is that card's.
+    const id = `event-${ev.id}`
+    const booking = bookings.get(id)
     const day = dayKey(new Date(ev.start))
-    const role = roleFor(ev, roles)
+    const role = booking ? openRole(roles, booking.roleId) : roleFor(ev, roles)
     const company = role?.company ?? ev.company?.trim()
     const title = ev.title?.trim() || "Meeting"
     if (company) seen.add(`${day}|${key(company)}`)
     if (role) seen.add(`${day}|${role.id}`)
-    out.push({ id: `event-${ev.id}`, day, kind: "interview", title: company && !key(title).includes(key(company)) ? `${company} · ${title}` : title, short: company || title, company, detail: `${eventTime(ev.start)} · ${ev.calendar || "Calendar"}`, roleId: role?.id, at: ev.start })
+    out.push({ id, day, kind: "interview", title: company && !key(title).includes(key(company)) ? `${company} · ${title}` : title, short: company || title, company, detail: `${eventTime(ev.start)} · ${ev.calendar || "Calendar"}`, roleId: role?.id, at: ev.start })
   }
-  const bookings = new Map(graph?.meetings?.filter((m) => m.source === "email").map((m) => [m.id, m]))
   for (const booking of bookings.values()) {
-    if (booking.roleId) seen.add(`${booking.start}|${booking.roleId}`)
+    if (booking.source === "email" && booking.roleId) seen.add(`${booking.start}|${booking.roleId}`)
   }
   for (const r of live(roles)) {
     if (r.nextDate && !seen.has(`${r.nextDate}|${r.id}`)) {
@@ -86,7 +89,7 @@ export function agendaItems(roles: Role[], emails: Email[], events: CalEvent[] =
     if (!date || !e.type || !DATED.includes(e.type) || e.foldedInto || e.cancelled || hidden.has(e.id)) continue
     const booking = bookings.get(`email-${e.id}`)
     const k = `${date}|${key(emailWho(e))}`
-    const card = roleFor(booking ?? e, roles)
+    const card = booking ? openRole(roles, booking.roleId) : roleFor(e, roles)
     // A booking with no company or card, at the very minute of a Calendar event with neither, is that event (as in jobs/graph.mjs).
     if (!booking && (seen.has(k) || (card && seen.has(`${date}|${card.id}`)) || (INTERVIEW.includes(e.type) && !e.company && !e.roleId && unnamedAt.has(Date.parse(e.at ?? ""))))) continue
     seen.add(k)

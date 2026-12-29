@@ -1,6 +1,6 @@
 import { AddCard } from "@/components/AddCard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { eventTime, type ItemDetails } from "@/lib/agenda"
+import { eventTime, openRole, type ItemDetails } from "@/lib/agenda"
 import { dayKey, daysUntil, parseDay } from "@/lib/dates"
 import type { Graph, UpcomingRow } from "@/lib/graph"
 import { companyKey, sameCompany } from "@/lib/mail"
@@ -24,12 +24,6 @@ export function ComingUp({ graph, roles, onOpenItem }: { graph: Graph; roles: Ro
     offered.add(b.key)
     return b
   }
-  // The one open card at the company, which may be newer than the event's link, else the linked one.
-  const cardOf = (u: UpcomingRow) => {
-    if (roles.some((r) => r.id === u.roleId && r.stage !== "closed")) return u.roleId
-    const open = roles.filter((r) => r.stage !== "closed" && sameCompany(r.company, u.company))
-    return open.length === 1 ? open[0].id : undefined
-  }
   return (
     <Card>
       <CardHeader><CardTitle>Coming up</CardTitle></CardHeader>
@@ -40,7 +34,8 @@ export function ComingUp({ graph, roles, onOpenItem }: { graph: Graph; roles: Ro
             <h3 className={`px-2 pb-1 text-xs font-semibold ${daysUntil(day) === 0 ? "text-primary" : "text-muted-foreground"}`}>{heading(day)}</h3>
             <ol className="grid">
               {graph.upcoming.filter((u) => dayOf(u) === day).map((u) => {
-                const [booking, roleId] = [bookingOf(u), cardOf(u)]
+                const booking = bookingOf(u)
+                const roleId = openRole(roles, u.roleId)?.id
                 const at = u.timed ? u.start : u.at
                 const item = { id: u.id, company: u.company, title: u.title || "Meeting", day, roleId, at, detail: u.detail ?? u.time ?? "" }
                 return (

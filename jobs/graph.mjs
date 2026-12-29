@@ -4,8 +4,8 @@
 //   node jobs/graph.mjs [--json | --counts] [--now <ISO>]   --counts prints numbers only, no names
 import { fileURLToPath } from "node:url"
 import * as db from "../server/db.mjs"
-import { CANCEL, INVITE, LINKEDIN, SERVICE, WEBMAIL, cancelTitle, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
-import { interview, meetingRules, practiceMail } from "./meetings.mjs"
+import { CANCEL, INVITE, LINKEDIN, SERVICE, WEBMAIL, companyKey, personKey, personName, personalNotice, sameCompany, sameFirm, topic } from "./keys.mjs"
+import { cancelledBookings, interview, inviteKey, meetingRules, practiceMail } from "./meetings.mjs"
 import { pipeline } from "./pipeline.mjs"
 
 const DAY = 864e5
@@ -289,16 +289,15 @@ function statuses(roles, emails, events) {
 // attendee's domain points elsewhere. A later move can leave the old slot in Apple Calendar.
 function reconcileEvents(events, emails, rules) {
   const invites = new Map()
-  const key = (s) => cancelTitle(s).split(" @ ")[0].replace(/\s+/g, " ").trim()
   for (const e of emails) {
     if (!["interview_booked", "interview_cancelled"].includes(e.type) || !Number.isFinite(time(e.at)) || practiceMail(e)) continue
-    const title = key(e.subject)
+    const title = inviteKey(e.subject)
     if (!title) continue
     if (!invites.has(title)) invites.set(title, [])
     invites.get(title).push(e)
   }
   return events.flatMap((ev) => {
-    const related = invites.get(key(ev.title)) ?? []
+    const related = invites.get(inviteKey(ev.title)) ?? []
     const at = time(ev.start)
     const same = related.filter((e) => time(e.at) === at && rules.compatible(ev, e)).sort((a, b) => time(b.received) - time(a.received))
     const latest = same[0]
@@ -310,7 +309,7 @@ function reconcileEvents(events, emails, rules) {
     if (related.some((e) => e.reschedule && time(e.received) > time(latest.received)
       && time(e.at) !== at && sameCompany(e.company, latest.company) && rules.compatible(e, latest) && rules.compatible(ev, e))) return conflict ? [ev] : []
     if (sameCompany(ev.company, latest.company) || (ev.roleId && ev.roleId === latest.roleId)) return [ev]
-    if (ev.company && key(ev.title).includes(ev.company.toLowerCase()) && !key(ev.title).includes(latest.company.toLowerCase())) return [ev]
+    if (ev.company && inviteKey(ev.title).includes(ev.company.toLowerCase()) && !inviteKey(ev.title).includes(latest.company.toLowerCase())) return [ev]
     return [{ ...ev, company: latest.company, roleId: latest.roleId }]
   })
 }
@@ -413,6 +412,8 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   // Mail with no readable received time is skipped everywhere.
   const mail = emails.map(clean).map(withLocalWhen).filter((e) => !Number.isNaN(time(e.received)))
   const saved = roles.map(clean)
+  const cancelled = cancelledBookings(saved, mail)
+  for (const e of mail) if (cancelled.has(e.id)) e.cancelled = true
   const rules = meetingRules(saved, mail)
   const dated = reconcileEvents(events.map(clean).filter((ev) => !ev.cancelled), mail, rules)
   const interviews = dated.filter((ev) => interview(ev) || rules.confirmation(ev))
@@ -425,6 +426,7 @@ export function buildGraph({ roles = [], emails = [], events = [] }, now = Date.
   const attach = (m, id = m.id) => {
     const assigned = meetingRoles.get(id)
     if (assigned) return { ...m, roleId: assigned.id, company: assigned.company }
+    if (meetingRoles.has(id)) return { ...m, roleId: undefined }
     const linked = cards.find((r) => r.id === m.roleId)
     const company = m.company || linked?.company
     if (!companyKey(company)) return m

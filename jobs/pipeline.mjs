@@ -43,7 +43,7 @@ function evidence(mail, events, meetings, now, rules) {
   for (const ev of events) {
     const at = Date.parse(ev.start)
     if (!(at <= now) || future.has(`event-${ev.id}`) || ev.cancelled || !interview(ev)) continue
-    items.push({ company: ev.company, roleId: ev.roleId, at, stage: interviewStage(ev.title), event: ev })
+    items.push({ company: ev.company, roleId: ev.roleId, title: rules.eventTitle(ev), at, stage: interviewStage(ev.title), event: ev })
   }
   for (const row of meetings) {
     const start = starts(row)
@@ -55,7 +55,8 @@ function evidence(mail, events, meetings, now, rules) {
     const confirmed = ev && rules.confirmation(ev)
     if (ev && !confirmed && !interview(ev)) continue
     const at = Date.parse(ev?.seenAt || e?.received || confirmed?.received)
-    items.push({ company: row.company, roleId: row.roleId || confirmed?.roleId, title: e?.role || confirmed?.role, event: ev, mail: e,
+    const title = e?.role || confirmed?.role || (ev && rules.eventTitle(ev))
+    items.push({ company: row.company, roleId: row.roleId || confirmed?.roleId, title, event: ev, mail: e,
       at: at <= now ? at : 0, stage: interviewStage(row.title), meeting: row, start })
   }
   return items
@@ -84,7 +85,7 @@ function employers(roles, items) {
 // distinguish two processes even when neither has a link yet.
 function match(cards, item) {
   const named = title(item)
-  const exact = cards.filter((r) => named && title(r) === named)
+  const exact = cards.filter((r) => named && (title(r) === named || titleKey(r.originalTitle) === named))
   const linked = cards.find((r) => r.id === item.roleId)
   const open = cards.filter((r) => r.stage !== "closed")
   if (exact.length) {
@@ -95,7 +96,7 @@ function match(cards, item) {
   if (named) {
     // A booking may use a team or round name in place of the job title. Prefer its existing
     // link unless there is an exact match above. An application can be for a different job.
-    if (linked && item.mail?.type !== "application" && item.mail?.type !== "rejection") return linked
+    if (linked && !item.event && item.mail?.type !== "application" && item.mail?.type !== "rejection") return linked
     const similar = cards.filter((r) => !title(r) || named.startsWith(title(r) + "-") || title(r).startsWith(named + "-"))
     if (similar.length) return similar.length === 1 ? similar[0] : null
     return undefined

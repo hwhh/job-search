@@ -618,6 +618,20 @@ test("graph: a cancellation or move at another company cannot erase a calendar m
   assert.ok(!cancelled.events.some((e) => e.id === "orbit"))
 })
 
+test("graph: a cancellation with a reformatted time clears the booking with or without a calendar entry", () => {
+  const start = ago(-3)
+  const emails = [
+    email("first", 2, "recruiter@orbit.example", "Recruiter", "Invitation: Interview @ Thu 10am", "interview_booked", "Orbit", { at: start }),
+    email("cancel", 1, "recruiter@orbit.example", "Recruiter", "Cancelled event: Interview @ Thu 10:00", "interview_cancelled", "Orbit", { at: start }),
+  ]
+  for (const events of [[], [{ id: "orbit", title: "Interview", start, company: "Orbit" }]]) {
+    const g = graphWith({ emails, events })
+    assert.ok(!g.meetings.some((m) => m.company === "Orbit"))
+    assert.ok(!g.upcoming.some((m) => m.company === "Orbit"))
+    assert.ok(!g.roles.some((r) => r.company === "Orbit"))
+  }
+})
+
 test("graph: each meeting opens its own role even when another role starts at the same time", async (t) => {
   const roles = ["Engineer", "Designer"].map((title) => ({ id: title, company: "Orbit", title, stage: "applied" }))
   const early = "2026-12-14T14:00:00.000Z", late = "2026-12-14T16:00:00.000Z"
@@ -649,6 +663,28 @@ test("graph: a same-time confirmation belongs only to the named position", () =>
     }
     assert.equal(g.hiddenEmailIds.includes("design"), slots.length === 2)
   }
+})
+
+test("graph: a rejected application cannot open a different role's card", () => {
+  const at = ago(-3)
+  const emails = ["Engineer", "Designer"].map((role) => email(role, 2, "recruiter@orbit.example", "Recruiter",
+    "Interview confirmed", "interview_booked", "Orbit", { at, role }))
+  emails.push(email("reject", 1, "recruiter@orbit.example", "Recruiter", "Update", "rejection", "Orbit", { role: "Engineer" }))
+  const g = graphWith({ emails })
+  for (const rows of [g.meetings, g.upcoming]) {
+    assert.equal(rows.find((m) => m.id === "email-Engineer").roleId, undefined)
+    assert.equal(rows.find((m) => m.id === "email-Designer").roleId, g.roles.find((r) => r.title === "Designer").id)
+  }
+})
+
+test("graph: a matching calendar invitation wins over conflicting descriptions of one slot", () => {
+  const start = ago(-3)
+  const events = [{ id: "orbit", title: "Interview with Orbit", company: "Orbit", start }]
+  const emails = ["Engineer", "Designer", null].map((role, i) => email(String(i), 1, "recruiter@orbit.example", "Recruiter",
+    role ? "Interview confirmed" : "Invitation: Interview with Orbit @ Thu 10am", "interview_booked", "Orbit", { at: start, role }))
+  const g = graphWith({ events, emails })
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Orbit").map((m) => m.id), ["event-orbit"])
+  assert.equal(g.roles.filter((r) => r.company === "Orbit").length, 1)
 })
 
 test("graph: an ambiguous calendar title cannot hide either of two simultaneous invitations", () => {

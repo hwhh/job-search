@@ -76,6 +76,24 @@ test("calendar-only meetings and mail bookings use the earliest future date, nev
   assert.equal(orbit.lastActivity, Date.parse(events[1].seenAt))
 })
 
+test("named interviews without saved links keep their own positions", () => {
+  const events = ["Engineer", "Designer"].map((name) => event(name, -2, `Orbit ${name} interview`))
+  for (const mail of [[], [email("application", 3)]]) {
+    const { cards, meetingRoles } = project([], mail, events, now, events.map(meeting))
+    assert.equal(cards.length, 2)
+    for (const ev of events) assert.equal(meetingRoles.get("event-" + ev.id).title, ev.id)
+  }
+})
+
+test("correcting a saved automatic title retains the original application and separates another job", () => {
+  const app = email("application", 5)
+  const [auto] = pipeline([], [app], [], now, [])
+  const saved = { ...role(auto.id, "Software Developer", "applied"), originalTitle: auto.title, stageAt: now }
+  const cards = pipeline([saved], [app, email("application", 1, { role: "Designer" })], [], now, [])
+  assert.deepEqual(cards.map((r) => r.title), ["Software Developer", "Designer"])
+  assert.equal(cards[0].activity[0].emailId, app.id)
+})
+
 test("multiple positions use exact titles before stale links, never an ambiguous rejection", () => {
   const roles = [role("a", "Engineer", "applied"), role("b", "Designer", "shortlist")]
   const mail = [

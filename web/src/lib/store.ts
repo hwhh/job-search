@@ -8,6 +8,7 @@ export type Role = {
   id: string
   company: string
   title?: string
+  originalTitle?: string
   stage: Stage
   source?: string
   link?: string
@@ -155,6 +156,9 @@ export function saveRole(role: Role | null, draft: Role) {
   const now = Date.now()
   const create = !role || role.automatic
   const data: Partial<Role> = { updated: now }
+  if (role && (role.automatic || role.id.startsWith("auto-")) && !role.originalTitle && role.title !== draft.title) {
+    data.originalTitle = role.title
+  }
   for (const field of ["company", "title", "source", "link", "next", "nextDate", "notes"] as const) {
     if (create || draft[field] !== role[field]) data[field] = draft[field]
   }

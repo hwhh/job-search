@@ -8,7 +8,7 @@ process.env.TZ = "America/New_York"
 const root = new URL("../web/", import.meta.url).pathname
 // React is the one copy Vite's server-side modules import, so hooks work across the two.
 const require = createRequire(`${root}package.json`)
-const { createElement } = require("react")
+const { Children, createElement } = require("react")
 const { renderToStaticMarkup } = require("react-dom/server")
 let vite
 before(async () => {
@@ -264,6 +264,35 @@ test("agenda: distinct confirmed email bookings on one day keep their times and 
   assert.equal(ambiguous.find((item) => item.id === "email-other").roleId, undefined)
 })
 
+test("bookings: the graph's assignment wins even when the company has just one open card", async () => {
+  const { agendaItems } = await load("/src/lib/agenda.ts")
+  const { ComingUp } = await load("/src/components/ComingUp.tsx")
+  const roles = [card("r-a", "Orbit", "screen"), card("r-b", "Orbit", "closed")]
+  const event = { id: "call", company: "Orbit", title: "Call", start: "2030-01-15T09:00:00", roleId: "r-a" }
+  const email = { id: "mail", company: "Orbit", type: "interview_booked", received: "2030-01-01", at: "2030-01-15T12:00:00", subject: "Call", roleId: "r-a" }
+  const meetings = [
+    { id: "event-call", company: "Orbit", source: "calendar", start: event.start, timed: true },
+    { id: "email-mail", company: "Orbit", source: "email", start: "2030-01-15", timed: false },
+  ]
+  for (const roleId of [undefined, "r-a", "r-b"]) {
+    const rows = roleId ? meetings.map((m) => ({ ...m, roleId })) : meetings
+    const graph = { ...EMPTY, upcoming: rows, meetings: rows }
+    const expected = roleId === "r-a" ? ["r-a", "r-a"] : [undefined, undefined]
+    assert.deepEqual(agendaItems(roles, [email], [event], graph).map((it) => it.roleId), expected)
+    const clicked = []
+    const list = ComingUp({ graph, roles, onOpenItem: (it) => clicked.push(it.roleId) })
+    const click = (element) => {
+      if (element?.type === "button") element.props.onClick()
+      else if (element?.props) Children.forEach(element.props.children, click)
+    }
+    click(list)
+    assert.deepEqual(clicked, expected)
+  }
+  const past = { ...event, id: "past", start: "2020-01-15T09:00:00", roleId: undefined }
+  const request = { ...email, id: "request", type: "interview_request", roleId: undefined }
+  assert.deepEqual(agendaItems(roles, [request], [past], { meetings }).map((it) => it.roleId), ["r-a", "r-a"])
+})
+
 test("meeting details: research is available without a card, a person's name alone needs a company", async () => {
   const { ItemBrief } = await load("/src/components/RoleDialog.tsx")
   const brief = (company) => plain(renderToStaticMarkup(createElement(ItemBrief, { item: { title: "Call with Pat", company }, research: [], suggestions: [] })))
@@ -297,4 +326,13 @@ test("pipeline writes: create-only for a projected card and only edited fields f
   const { updated: changedAt, ...patch } = JSON.parse(writes[2].body)
   assert.ok(Number.isFinite(changedAt))
   assert.deepEqual(patch, { notes: "Saved" })
+
+  for (const original of [role, existing, { ...existing, originalTitle: "Earlier" }, card("r-manual", "Orbit", "screen")]) {
+    await saveRole(original, { ...original, title: "Staff Engineer" })
+    const write = writes.at(-1)
+    assert.equal(write.method, original.automatic ? "PUT" : "PATCH")
+    const data = JSON.parse(write.body)
+    assert.equal(data.title, "Staff Engineer")
+    assert.equal(data.originalTitle, original === role || original === existing ? original.title : undefined)
+  }
 })

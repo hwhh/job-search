@@ -12,7 +12,8 @@
 // - A "Canceled: …" email marks earlier bookings of the same event cancelled.
 // - Records each linked email once on the role's activity list.
 import * as db from "../server/db.mjs"
-import { CANCEL, LINKEDIN, SERVICE, cancelTitle, companyKey, eventTitle, personKey, personName, sameCompany, sameFirm, sameParty, titleKey, topic } from "./keys.mjs"
+import { LINKEDIN, SERVICE, companyKey, personKey, personName, sameCompany, sameFirm, titleKey, topic } from "./keys.mjs"
+import { cancelledBookings } from "./meetings.mjs"
 
 const SKIP_TYPES = new Set(["job_alert", "not_job", "interview_cancelled"])
 // One conversation: LinkedIn's own thread id when the email links to it, else the person writing, by name, so a
@@ -80,22 +81,30 @@ db.transaction(() => {
     const last = list.findLast((e) => /^message replied:/i.test(e.subject ?? ""))
     for (const e of list) if (last && e.received < last.received && !e.replied) { patch(e, { replied: true }); replied++ }
   }
-  // A cancellation (an email typed interview_cancelled, often from a booking tool)
-  // cancels the latest earlier booking of its event from the same sender's domain, never one for another company
-  // when both name one (a scheduling service sends many companies' bookings from one domain).
-  for (const c of parsed.filter((e) => e.type === "interview_cancelled")) {
-    const booked = emails.filter((e) => e.type === "interview_booked" && e.received < c.received && sameParty(e.from, c.from) && eventTitle(e.subject) === cancelTitle(c.subject)
-      && !(companyKey(e.company) && companyKey(c.company) && !sameCompany(e.company, c.company)))
-    const latest = booked.sort((a, b) => b.received.localeCompare(a.received))[0]
-    if (!latest || latest.cancelled) continue
-    patch(latest, { cancelled: true })
+  const cancelledIds = cancelledBookings(roles, parsed)
+  for (const e of emails) {
+    if (!cancelledIds.has(e.id) || e.cancelled) continue
+    patch(e, { cancelled: true })
     cancelled++
   }
 
   // Only same-kind repeats on one topic about one company fold, so an interview request is never hidden behind a
   // later "still waiting" reminder (a recruiter's message and their pitch are one kind), nor one booking or agency pitch behind another. LinkedIn's notices all have
   // different subjects ("Priya is waiting for your response"), so there the topic is the conversation.
-  const foldKey = (e) => `${e.thread}|${e.type === "recruiter_message" ? "lead" : e.type}|${e.roleId ?? ""}|${companyKey(e.company)}|${LINKEDIN.test(e.from) ? "" : topic(e.subject)}`
+  const foldKey = (e) => {
+    const key = `${e.thread}|${e.type === "recruiter_message" ? "lead" : e.type}|${e.roleId ?? ""}|${companyKey(e.company)}|${LINKEDIN.test(e.from) ? "" : topic(e.subject)}`
+    if (e.type !== "interview_booked") return key
+    const at = Date.parse(e.at)
+    const slot = Number.isFinite(at) ? at : e.date || e.id
+    return `${key}|${titleKey(e.role)}|${slot}`
+  }
+  // Older runs folded unrelated bookings by subject. Restore them before picking the newest repeat.
+  const byId = new Map(emails.map((e) => [e.id, e]))
+  for (const e of emails) {
+    if (e.type !== "interview_booked" || !e.foldedInto) continue
+    const keep = byId.get(e.foldedInto)
+    if (keep && foldKey(keep) !== foldKey(e)) patch(e, { foldedInto: undefined, status: "new" })
+  }
   const newest = new Map()
   for (const e of emails) {
     if (e.type === "application" && e.status === "new" && e.roleId) { patch(e, { status: "done" }); filed++ }
