@@ -176,6 +176,13 @@ test("graph: an all-day event stays upcoming for its whole day", () => {
   assert.ok(g.upcoming.some((u) => u.id === "event-ev-allday"))
 })
 
+test("graph: today's all-day interview stays on the board and in the research list", () => {
+  const start = "2026-12-09T05:00:00.000Z"
+  const g = graphWith({ events: [{ id: "orbit", title: "Orbit interview", start, company: "Orbit" }] })
+  const meeting = g.meetings.find((m) => m.id === "event-orbit")
+  assert.equal(g.roles.find((r) => r.id === meeting.roleId).meetingAt, start)
+})
+
 test("graph: an in-house recruiter at a lookalike domain is not an agency; a real agency is", () => {
   const g = graphWith({ roles: [{ id: "r-marlow", company: "Marlow Systems", title: "Engineer", stage: "applied", stageAt: Date.parse(ago(20)) }], emails: [
     email("m-hq", 2, "talent@marlowhq.example", "Avery Lee", "Platform role", "lead", "Marlow"),

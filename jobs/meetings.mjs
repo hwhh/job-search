@@ -28,6 +28,7 @@ export function cancelledBookings(roles, emails) {
     const matches = bookings.filter((e) => Date.parse(e.received) < Date.parse(c.received)
       && sameParty(e.from, c.from) && sameEvent(e, c) && compatible(e, c)
       && !(companyKey(e.company) && companyKey(c.company) && !sameCompany(e.company, c.company)))
+    if (matches.some((a) => matches.some((b) => !compatible(a, b)))) continue
     const latest = matches.sort((a, b) => Date.parse(b.received) - Date.parse(a.received))[0]
     if (!latest) continue
     ids.add(latest.id)

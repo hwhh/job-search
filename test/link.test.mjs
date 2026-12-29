@@ -239,6 +239,28 @@ test("link restores distinct bookings and folds only repeats of the same positio
   assert.deepEqual(rows("emails"), Object.values(by))
 })
 
+test("a newly booked position does not advance the only saved card at the company", () => {
+  const { put, run } = workspace()
+  put("roles", "saved", { company: "Orbit", title: "Engineer", stage: "applied" })
+  orbitInvite(put)("design", 1, "Designer", first)
+  run("link")
+  const graph = JSON.parse(run("graph", "--now", "2026-12-09T12:00:00Z"))
+  assert.equal(graph.roles.find((r) => r.id === "saved").stage, "applied")
+  const meeting = graph.meetings.find((m) => m.id === "email-design")
+  assert.equal(graph.roles.find((r) => r.id === meeting.roleId).title, "Designer")
+})
+
+test("a cancellation without a position cannot choose between simultaneous bookings", () => {
+  for (const roles of [["Engineer", "Designer"], ["Designer", "Engineer"]]) {
+    const { put, rows, run } = workspace()
+    const invite = orbitInvite(put)
+    roles.forEach((role, i) => invite(role, i + 1, role, first))
+    invite("cancel", 3, null, first, { type: "interview_cancelled", subject: "Cancelled: Interview" })
+    run("link")
+    assert.ok(!rows("emails").some((e) => e.cancelled))
+  }
+})
+
 test("a cancellation with a different time format picks the matching position and instant", () => {
   const { put, rows, run } = workspace()
   const invite = orbitInvite(put)

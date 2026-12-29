@@ -47,8 +47,9 @@ function evidence(mail, events, meetings, now, rules) {
   }
   for (const row of meetings) {
     const start = starts(row)
+    // The graph already filters calendar events, keeping all-day events until local midnight.
     if (row.proposed || row.cancelled ||
-        !(start >= now || (!row.timed && !row.time && day(start) === day(now)))) continue
+        !(row.timed || start >= now || (!row.time && day(start) === day(now)))) continue
     const ev = row.source === "calendar" ? byEvent.get(row.id?.slice(6)) : undefined
     const e = row.source === "email" ? byMail.get(row.id?.slice(6)) : undefined
     if (ev?.cancelled || e?.cancelled || e?.dismissed || (e && practiceMail(e))) continue
@@ -94,9 +95,8 @@ function match(cards, item) {
     return live.length === 1 ? live[0] : exact.length === 1 ? exact[0] : null
   }
   if (named) {
-    // A booking may use a team or round name in place of the job title. Prefer its existing
-    // link unless there is an exact match above. An application can be for a different job.
-    if (linked && !item.event && item.mail?.type !== "application" && item.mail?.type !== "rejection") return linked
+    // A company-only link from the importer cannot override an explicit position.
+    if (linked && !item.meeting && !item.event && item.mail?.type !== "application" && item.mail?.type !== "rejection") return linked
     const similar = cards.filter((r) => !title(r) || named.startsWith(title(r) + "-") || title(r).startsWith(named + "-"))
     if (similar.length) return similar.length === 1 ? similar[0] : null
     return undefined
