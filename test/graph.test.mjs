@@ -568,6 +568,40 @@ test("graph: booked is future interviews at companies with no open card, one per
   assert.equal(JSON.stringify(g.booked).includes("roleId"), false)
 })
 
+test("graph: the board, calendar and research use the same confirmed slot even when Calendar still has the old one", () => {
+  const start = "2026-12-14T15:00:00.000Z"
+  const moved = "2026-12-14T18:00:00.000Z"
+  const title = "Interview with Birch"
+  const invite = (id, days, at, more = {}) => email(id, days, "no-reply@birch.example", "Birch", `Invitation: ${title} @ ${at}`, "interview_booked", "Birch", { at, ...more })
+  const g = graphWith({
+    events: [
+      { id: "old", title, company: "Birch", start },
+      { id: "new", title, company: "Fennel Works", roleId: "r-applied", start: moved },
+      { id: "other", title: "Interview with Cedar", company: "Cedar", start },
+    ],
+    emails: [invite("initial", 3, start), invite("moved", 1, moved, { reschedule: true }),
+      email("bad", 1, "x@example.org", "X", "Booked", "interview_booked", "Broken", { date: "2026-02-30" })],
+  })
+  const card = g.roles.find((r) => r.company === "Birch")
+  assert.equal(card.meetingAt, moved)
+  assert.deepEqual(g.events.filter((e) => ["old", "new", "other"].includes(e.id)).map((e) => [e.id, e.company]), [["new", "Birch"], ["other", "Cedar"]])
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Birch").map((m) => m.roleId), [card.id])
+  assert.deepEqual(g.upcoming.filter((m) => m.company === "Birch").map((m) => m.id), ["event-new"])
+  assert.ok(g.hiddenEmailIds.includes("initial"))
+  assert.ok(!g.meetings.some((m) => m.company === "Broken"))
+})
+
+test("graph: research includes future meetings beyond Home, excludes proposals and respects separate rounds", () => {
+  const booking = (id, at) => email(id, 1, "interviews@rotor.example", "Rotor", "Interview confirmed", "interview_booked", "Rotor", { at })
+  const g = graphWith({ emails: [
+    booking("first", "2027-01-12T15:00:00.000Z"), booking("second", "2027-01-12T17:00:00.000Z"),
+    email("proposed", 1, "contact@pine.example", "Pine", "Available?", "interview_request", "Pine", { date: "2026-12-12" }),
+  ] })
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Rotor").map((m) => m.id), ["email-first", "email-second"])
+  assert.ok(!g.meetings.some((m) => m.company === "Pine"))
+  assert.ok(!g.upcoming.some((m) => m.company === "Rotor"))
+})
+
 test("graph: counts.booked counts the booked rows", () => {
   const { put, run } = workspace()
   seed(put)

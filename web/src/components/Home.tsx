@@ -5,7 +5,7 @@ import { ComingUp } from "@/components/ComingUp"
 import { ConversationRow } from "@/components/ConversationRow"
 import { Count } from "@/components/Count"
 import { Notices, Pitches } from "@/components/Pitches"
-import { KIND, type AgendaItem } from "@/lib/agenda"
+import { KIND, type AgendaItem, type ItemDetails } from "@/lib/agenda"
 import { daysUntil, relDays } from "@/lib/dates"
 import type { Conversation, Graph } from "@/lib/graph"
 import { STAGES } from "@/lib/model"
@@ -16,7 +16,7 @@ import { todo } from "@/lib/todo"
 const TOP_REPLIES = 5
 
 // The Home tab, the one place for what needs you (left) and what's going on (right, and the stage counts on top).
-export function Home({ graph, state, roles, emails, events, mail, onOpenRole, onPipeline }: { graph: Graph; state: LoadState; roles: Role[]; emails: Email[]; events: CalEvent[]; mail: MailMeta | null; onOpenRole: (id: string) => void; onPipeline: () => void }) {
+export function Home({ graph, state, roles, emails, events, mail, onOpenRole, onOpenItem, onPipeline }: { graph: Graph; state: LoadState; roles: Role[]; emails: Email[]; events: CalEvent[]; mail: MailMeta | null; onOpenItem: (item: ItemDetails) => void; onOpenRole: (id: string) => void; onPipeline: () => void }) {
   const [error, setError] = useState("")
   // An empty graph after a failed load is no news: say so instead of "No one is waiting on you".
   if (state === "error") return (
@@ -38,7 +38,7 @@ export function Home({ graph, state, roles, emails, events, mail, onOpenRole, on
           <Pitches pitches={of("cold")} roles={roles} onOpenRole={onOpenRole} onError={setError} />
           <Notices notices={of("personal")} onError={setError} />
         </div>
-        <ComingUp graph={graph} roles={roles} onOpenRole={onOpenRole} />
+        <ComingUp graph={graph} roles={roles} onOpenItem={onOpenItem} />
       </div>
     </div>
   )

@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { daysSince } from "@/lib/dates"
 import { TOPICS } from "@/lib/readiness"
-import { runJob, type Research } from "@/lib/store"
+import { runJob, useDoc, type Research } from "@/lib/store"
 import { chip } from "@/lib/tone"
 
 export const slug = (company: string) => company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
@@ -12,16 +12,28 @@ export const findBrief = (research: Research[], company: string) => research.fin
 export const confidenceChip = (c: Research["confidence"]) => chip(c === "high" ? "emerald" : c === "medium" ? "sky" : "amber")
 const topicName = new Map(TOPICS.map((t) => [t.id, t.name]))
 
-// "Research now" / "Refresh": starts the research job for one company; the brief appears when it finishes (about a minute).
+// The server owns the queue, including work that started before the dialog opened.
 export function ResearchButton({ company, hasBrief }: { company: string; hasBrief: boolean }) {
-  const [state, setState] = useState<"idle" | "started" | "error">("idle")
+  const job = useDoc<{ status: "running" | "failed"; error?: string }>("researchStatus", slug(company))
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
-  const go = () => runJob("research", [company]).then(() => setState("started"), (e) => { setError(e.message); setState("error") })
+  const busy = sending || job?.status === "running"
+  async function go() {
+    setSending(true)
+    setError("")
+    try {
+      await runJob("research", [company])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start research.")
+    } finally {
+      setSending(false)
+    }
+  }
   return (
-    <span className="inline-flex items-center gap-2">
-      {state === "started" && <span className="text-xs text-muted-foreground">Researching, about a minute…</span>}
-      {state === "error" && <span className="text-xs text-destructive">{error}</span>}
-      <Button type="button" size="sm" variant="ghost" disabled={state === "started"} onClick={go}><RefreshCw className={state === "started" ? "animate-spin" : ""} />{hasBrief ? "Refresh" : "Research now"}</Button>
+    <span className="inline-flex flex-wrap items-center gap-2" aria-live="polite">
+      {busy && <span className="text-xs text-muted-foreground">Research queued or running…</span>}
+      {!busy && (error || job?.error) && <span className="text-xs text-destructive">{error || job?.error}</span>}
+      <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={go}><RefreshCw className={busy ? "animate-spin" : ""} />{hasBrief ? "Refresh" : "Research now"}</Button>
     </span>
   )
 }

@@ -4,6 +4,7 @@ import { appendFileSync } from "node:fs"
 
 let prompt = ""
 for await (const chunk of process.stdin) prompt += chunk
+if (process.argv[3]) appendFileSync(process.argv[3], prompt)
 const company = prompt.match(/interview process at (.*?) for a "/)[1]
 appendFileSync(process.argv[2], `${company}\n`)
 if (company === "Failing Co") process.exit(1)
