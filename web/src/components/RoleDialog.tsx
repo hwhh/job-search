@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { SOURCES, SPONSOR, STAGES, safeUrl } from "@/lib/model"
 import { eventTime, type ItemDetails } from "@/lib/agenda"
-import { parseDay } from "@/lib/dates"
+import { parseDay, today } from "@/lib/dates"
 import type { UpcomingRow } from "@/lib/graph"
 import { deleteDoc, saveRole, type CalEvent, type Research, type Role, type Suggestion } from "@/lib/store"
 import { EMAIL_TONE, chip } from "@/lib/tone"
@@ -155,18 +155,23 @@ function CompanyPanel({ company, research, suggestions }: { company: string; res
 function Meetings({ events, bookings }: { events: CalEvent[]; bookings: UpcomingRow[] }) {
   if (!events.length && !bookings.length) return null
   const now = Date.now()
+  const startOfDay = today().getTime()
   const rows = [
     ...events.map((e) => ({ id: `event-${e.id}`, title: e.title, date: new Date(e.start), time: eventTime(e.start) })),
-    ...bookings.map((b) => ({ id: b.id, title: b.title, date: b.at ? new Date(b.at) : parseDay(b.start), time: b.at ? eventTime(b.at) : b.time ?? "No time" })),
+    ...bookings.map((b) => {
+      const instant = b.at || (b.time && `${b.start}T${b.time}`)
+      return { id: b.id, title: b.title, date: instant ? new Date(instant) : parseDay(b.start), time: b.at ? eventTime(b.at) : b.time ?? "No time" }
+    }),
   ]
-  const upcoming = rows.filter((e) => e.date.getTime() >= now).sort((a, b) => a.date.getTime() - b.date.getTime())
-  const past = rows.filter((e) => e.date.getTime() < now).sort((a, b) => b.date.getTime() - a.date.getTime())
+  const isPast = (date: Date) => date.getTime() < (date.getHours() || date.getMinutes() ? now : startOfDay)
+  const upcoming = rows.filter((e) => !isPast(e.date)).sort((a, b) => a.date.getTime() - b.date.getTime())
+  const past = rows.filter((e) => isPast(e.date)).sort((a, b) => b.date.getTime() - a.date.getTime())
   return (
     <section aria-label="Calendar" className="grid gap-2 rounded-xl border p-4">
       <h3 className="font-semibold">Calendar</h3>
       <ol className="grid gap-2">
         {[...upcoming, ...past].map((e) => (
-          <li key={e.id} className={`flex flex-wrap items-baseline gap-x-2 text-sm ${e.date.getTime() < now ? "text-muted-foreground" : ""}`}>
+          <li key={e.id} className={`flex flex-wrap items-baseline gap-x-2 text-sm ${isPast(e.date) ? "text-muted-foreground" : ""}`}>
             <span className="tabular-nums text-xs text-muted-foreground">{e.date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {e.time}</span>
             <span>{e.title}</span>
           </li>
