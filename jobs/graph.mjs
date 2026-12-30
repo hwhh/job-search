@@ -358,8 +358,10 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
   const rebooked = new Set()
   for (const request of live) {
     if (request.type !== "interview_request" || request.cancelled) continue
-    const text = `${request.subject ?? ""} ${request.summary ?? ""}`
-    if (!/\b(?:please|(?:asks?|requests?)\s+(?:\w+\s+)?to|would you mind|can you|could you)\s+rebook(?:ing)?\b/i.test(text)) continue
+    const clauses = [request.subject, request.summary].flatMap((text) => (text ?? "").split(/[.!?;,]/))
+    const affirmative = clauses.some((clause) => !/\b(?:no|not|never|cannot|\w+n['’]t|without)\b/i.test(clause)
+      && /\b(?:please|(?:asks?|requests?)\s+(?:\w+\s+)?to|would you mind|can you|could you)\s+rebook(?:ing)?\b/i.test(clause))
+    if (!affirmative) continue
     const received = time(request.received)
     const prior = live.filter((e) => e.type === "interview_booked" && !e.cancelled && related(e, request)
       && (e.at ? time(e.at) >= received : dayTime(e.date) >= dayTime(dayKey(received))))
