@@ -360,9 +360,12 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
     if (request.type !== "interview_request" || request.cancelled) continue
     const text = `${request.subject ?? ""} ${request.summary ?? ""}`
     if (!/\b(?:please|(?:asks?|requests?)\s+(?:\w+\s+)?to|would you mind|can you|could you)\s+rebook(?:ing)?\b/i.test(text)) continue
-    const prior = live.filter((e) => e.type === "interview_booked" && !e.cancelled
-      && dayTime(e.date) >= dayTime(dayKey(time(request.received))) && related(e, request))
-    if (new Set(prior.map(when)).size === 1) for (const e of prior) rebooked.add(e.id)
+    const received = time(request.received)
+    const prior = live.filter((e) => e.type === "interview_booked" && !e.cancelled && related(e, request)
+      && (e.at ? time(e.at) >= received : dayTime(e.date) >= dayTime(dayKey(received))))
+    const rounds = new Set(prior.map(round).filter(Boolean))
+    if (rounds.size > 1 || new Set(prior.map(when)).size > 1) continue
+    for (const e of prior) rebooked.add(e.id)
   }
   const superseded = new Set()
   for (const e of live.filter((x) => !x.cancelled)) {

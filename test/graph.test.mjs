@@ -304,7 +304,8 @@ test("graph: a dated rebooking request replaces the old reminder across calendar
   const invite = email("invite", 0.5, "calendar@example.org", "Calendar", "Updated invitation: Orbit interview",
     "interview_booked", "Orbit", { ...role, at: start, reschedule: true })
   const roles = [{ id: "orbit", title: "Engineer", company: "Orbit", stage: "loop" }]
-  const g = graphWith({ roles, events, emails: [old, request, next, invite] })
+  const past = reminder("past", 3, "2026-12-07T11:00:00Z")
+  const g = graphWith({ roles, events, emails: [past, old, request, next, invite] })
   for (const rows of [g.upcoming, g.meetings]) {
     assert.deepEqual(rows.filter((m) => m.company === "Orbit").map((m) => m.id), ["event-slot"])
   }
@@ -334,8 +335,10 @@ test("graph: an unlabelled rebooking cannot erase two distinct rounds", () => {
     date: "2026-12-15", role: "Engineer", summary: "Please rebook the technical interview for Friday."
   })
   const update = book("update", 1, "Updated invitation: Technical @ Friday", "2026-12-15")
-  const g = graphWith({ emails: [screen, technical, request, update] })
-  assert.deepEqual(g.meetings.filter((m) => m.company === "Orbit").map((m) => m.id), ["email-screen", "email-update"])
+  for (const date of ["2026-12-13", screen.date]) {
+    const g = graphWith({ emails: [screen, { ...technical, date }, request, update] })
+    assert.deepEqual(g.meetings.filter((m) => m.company === "Orbit").map((m) => m.id), ["email-screen", "email-update"])
+  }
 })
 
 test("graph: an undated reschedule request erases no booking", () => {
