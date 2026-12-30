@@ -292,6 +292,66 @@ test("graph: a lone first name in a booking tool's subject does not tie it to a 
 const rowsOf = (prefix, ...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).upcoming.filter((u) => u.id.startsWith(`email-${prefix}-`)).map((u) => [u.id, u.start])
 const dana = ["dana@brightpath.example", "Dana Fox"]
 
+test("graph: a dated rebooking request replaces the old reminder across calendar senders", () => {
+  const role = { roleId: "orbit", role: "Engineer" }
+  const reminder = (id, days, at) => email(id, days, ...dana, "Upcoming interview", "interview_booked", "Orbit", { ...role, at })
+  const start = "2026-12-17T17:00:00Z"
+  const old = reminder("old", 4, "2026-12-12T15:00:00Z")
+  const request = email("move", 2, ...dana, "No availability this week", "interview_request", "Orbit",
+    { ...role, date: "2026-12-14", summary: "No problem, please rebook for the week of December 14." })
+  const next = reminder("next", 1, start)
+  const events = [{ id: "slot", title: "Orbit interview", start, company: "Orbit", roleId: "orbit" }]
+  const invite = email("invite", 0.5, "calendar@example.org", "Calendar", "Updated invitation: Orbit interview",
+    "interview_booked", "Orbit", { ...role, at: start, reschedule: true })
+  const roles = [{ id: "orbit", title: "Engineer", company: "Orbit", stage: "loop" }]
+  const past = reminder("past", 3, "2026-12-07T11:00:00Z")
+  const g = graphWith({ roles, events, emails: [past, old, request, next, invite] })
+  for (const rows of [g.upcoming, g.meetings]) {
+    assert.deepEqual(rows.filter((m) => m.company === "Orbit").map((m) => m.id), ["event-slot"])
+  }
+  assert.ok(g.hiddenEmailIds.includes("old"))
+  assert.equal(g.roles.find((r) => r.id === "orbit").meetingAt, "2026-12-17T17:00:00.000Z")
+  const other = graphWith({ roles, emails: [old, { ...request, role: "Designer" }, next] })
+  assert.ok(other.meetings.some((m) => m.id === "email-old"))
+})
+
+test("graph: a request to book another round explicitly keeping the first is not a rebooking", () => {
+  const old = email("screen", 3, ...dana, "Screen booked", "interview_booked", "Orbit", { date: "2026-12-14", role: "Engineer" })
+  for (const phrase of ["No need to rebook", "We can't rebook", "We cannot rebook", "No need to ask Alex to rebook"]) {
+    const request = email("technical", 1, ...dana, "Technical round", "interview_request", "Orbit", {
+      date: "2026-12-17", role: "Engineer", summary: `${phrase} the screen. Please book the technical interview.`
+    })
+    const g = graphWith({ emails: [old, request] })
+    assert.ok(g.meetings.some((m) => m.id === "email-screen"), phrase)
+    assert.ok(!g.hiddenEmailIds.includes("screen"))
+  }
+})
+
+test("graph: an unlabelled rebooking cannot erase two distinct rounds", () => {
+  const book = (id, days, subject, date) => email(id, days, ...dana, subject, "interview_booked", "Orbit", { date, role: "Engineer" })
+  const screen = book("screen", 4, "Invitation: Screen @ Tuesday", "2026-12-12")
+  const technical = book("technical", 3, "Invitation: Technical @ Wednesday", "2026-12-13")
+  const request = email("request", 2, ...dana, "Technical interview", "interview_request", "Orbit", {
+    date: "2026-12-15", role: "Engineer", summary: "Please rebook the technical interview for Friday."
+  })
+  const update = book("update", 1, "Updated invitation: Technical @ Friday", "2026-12-15")
+  for (const date of ["2026-12-13", screen.date]) {
+    const g = graphWith({ emails: [screen, { ...technical, date }, request, update] })
+    assert.deepEqual(g.meetings.filter((m) => m.company === "Orbit").map((m) => m.id), ["email-screen", "email-update"])
+  }
+})
+
+test("graph: a previous move does not leave a second candidate for rebooking", () => {
+  const book = (id, days, subject, date) => email(id, days, ...dana, subject, "interview_booked", "Orbit", { date })
+  const old = book("first", 3, "Invitation: Screen @ Tuesday", "2026-12-10")
+  const moved = book("second", 2, "Updated invitation: Screen @ Friday", "2026-12-11")
+  const request = email("request", 1, ...dana, "Next steps", "interview_request", "Orbit",
+    { date: "2026-12-12", summary: "Please rebook for Saturday." })
+  const g = graphWith({ emails: [request, old, moved] })
+  assert.ok(!g.meetings.some((m) => m.company === "Orbit"))
+  assert.ok(g.hiddenEmailIds.includes("second"))
+})
+
 test("graph: an undated reschedule request erases no booking", () => {
   assert.deepEqual(rowsOf("ud", ["ud-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["ud-b", 1, ...dana, "Can we reschedule?", "interview_request", "Alder"]), [["email-ud-a", "2026-12-14"]])
 })
