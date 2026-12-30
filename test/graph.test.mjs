@@ -326,6 +326,18 @@ test("graph: a request to book another round explicitly keeping the first is not
   }
 })
 
+test("graph: an unlabelled rebooking cannot erase two distinct rounds", () => {
+  const book = (id, days, subject, date) => email(id, days, ...dana, subject, "interview_booked", "Orbit", { date, role: "Engineer" })
+  const screen = book("screen", 4, "Invitation: Screen @ Tuesday", "2026-12-12")
+  const technical = book("technical", 3, "Invitation: Technical @ Wednesday", "2026-12-13")
+  const request = email("request", 2, ...dana, "Technical interview", "interview_request", "Orbit", {
+    date: "2026-12-15", role: "Engineer", summary: "Please rebook the technical interview for Friday."
+  })
+  const update = book("update", 1, "Updated invitation: Technical @ Friday", "2026-12-15")
+  const g = graphWith({ emails: [screen, technical, request, update] })
+  assert.deepEqual(g.meetings.filter((m) => m.company === "Orbit").map((m) => m.id), ["email-screen", "email-update"])
+})
+
 test("graph: an undated reschedule request erases no booking", () => {
   assert.deepEqual(rowsOf("ud", ["ud-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["ud-b", 1, ...dana, "Can we reschedule?", "interview_request", "Alder"]), [["email-ud-a", "2026-12-14"]])
 })

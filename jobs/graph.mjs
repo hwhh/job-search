@@ -338,13 +338,7 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
   // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
   // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
   const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.foldedInto && e.from && !Number.isNaN(dayTime(e.date)))
-  const moved = (e) => {
-    const text = `${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`
-    if (e.reschedule || RESCHEDULE.test(text)) return true
-    if (e.type !== "interview_request") return false
-    // Look for an affirmative request rather than treating any mention of rebooking as a move.
-    return /\b(?:please|(?:asks?|requests?)\s+(?:\w+\s+)?to|would you mind|can you|could you)\s+rebook(?:ing)?\b/i.test(text)
-  }
+  const moved = (e) => e.reschedule || RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
   // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
   // ("Meeting scheduled for Alex <> Sam Lane").
   const names = (e, p) => mentions(`${e.subject ?? ""} ${e.summary ?? ""}`, p)
@@ -357,17 +351,28 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
     return t.replace(CANCEL, "").trim().replace(INVITE, "").split(" @ ")[0].trim()
   }
   const otherRound = (e, l) => !!round(e) && !!round(l) && round(e) !== round(l)
+  const related = (e, l) => time(l.received) > time(e.received) && sameCounterparty(e, l)
+    && !(companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company))
+    && !otherRound(e, l) && rules.compatible(e, l) && practiceMail(e) === practiceMail(l)
+  // An informal request can replace a reminder only when it identifies a single outstanding slot.
+  const rebooked = new Set()
+  for (const request of live) {
+    if (request.type !== "interview_request" || request.cancelled) continue
+    const text = `${request.subject ?? ""} ${request.summary ?? ""}`
+    if (!/\b(?:please|(?:asks?|requests?)\s+(?:\w+\s+)?to|would you mind|can you|could you)\s+rebook(?:ing)?\b/i.test(text)) continue
+    const prior = live.filter((e) => e.type === "interview_booked" && !e.cancelled
+      && dayTime(e.date) >= dayTime(dayKey(time(request.received))) && related(e, request))
+    if (new Set(prior.map(when)).size === 1) for (const e of prior) rebooked.add(e.id)
+  }
   const superseded = new Set()
   for (const e of live.filter((x) => !x.cancelled)) {
     const replaced = (l) => {
-      if (!(time(l.received) > time(e.received) && sameCounterparty(e, l))) return false
-      if (companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company)) return false
-      if (otherRound(e, l) || !rules.compatible(e, l) || practiceMail(e) !== practiceMail(l)) return false
+      if (!related(e, l)) return false
       const booking = l.type === "interview_booked" && !l.cancelled
       const differentTimes = e.at && l.at && time(e.at) !== time(l.at)
       return e.type === "interview_booked" ? moved(l) || (booking && l.date === e.date && !differentTimes) : booking
     }
-    if (live.some(replaced)) superseded.add(e.id)
+    if (rebooked.has(e.id) || live.some(replaced)) superseded.add(e.id)
   }
   const confirmed = (e) => Number(e.type === "interview_booked")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
