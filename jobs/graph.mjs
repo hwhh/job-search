@@ -354,30 +354,27 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
   const related = (e, l) => time(l.received) > time(e.received) && sameCounterparty(e, l)
     && !(companyKey(l.company) && companyKey(e.company) && !sameCompany(l.company, e.company))
     && !otherRound(e, l) && rules.compatible(e, l) && practiceMail(e) === practiceMail(l)
-  // An informal request can replace a reminder only when it identifies a single outstanding slot.
-  const rebooked = new Set()
-  for (const request of live) {
+  const superseded = new Set()
+  for (const request of live.sort((a, b) => time(a.received) - time(b.received))) {
+    const candidates = live.filter((e) => !e.cancelled && !superseded.has(e.id) && related(e, request))
+    const booking = request.type === "interview_booked" && !request.cancelled
+    for (const e of candidates) {
+      const differentTimes = e.at && request.at && time(e.at) !== time(request.at)
+      const sameSlot = booking && request.date === e.date && !differentTimes
+      if (e.type === "interview_booked" ? moved(request) || sameSlot : booking) superseded.add(e.id)
+    }
+    // An informal request can replace a reminder only when it identifies a single outstanding slot.
     if (request.type !== "interview_request" || request.cancelled) continue
     const clauses = [request.subject, request.summary].flatMap((text) => (text ?? "").split(/[.!?;,]/))
     const affirmative = clauses.some((clause) => !/\b(?:no|not|never|cannot|\w+n['’]t|without)\b/i.test(clause)
       && /\b(?:please|(?:asks?|requests?)\s+(?:\w+\s+)?to|would you mind|can you|could you)\s+rebook(?:ing)?\b/i.test(clause))
     if (!affirmative) continue
     const received = time(request.received)
-    const prior = live.filter((e) => e.type === "interview_booked" && !e.cancelled && related(e, request)
+    const prior = candidates.filter((e) => e.type === "interview_booked" && !superseded.has(e.id)
       && (e.at ? time(e.at) >= received : dayTime(e.date) >= dayTime(dayKey(received))))
     const rounds = new Set(prior.map(round).filter(Boolean))
     if (rounds.size > 1 || new Set(prior.map(when)).size > 1) continue
-    for (const e of prior) rebooked.add(e.id)
-  }
-  const superseded = new Set()
-  for (const e of live.filter((x) => !x.cancelled)) {
-    const replaced = (l) => {
-      if (!related(e, l)) return false
-      const booking = l.type === "interview_booked" && !l.cancelled
-      const differentTimes = e.at && l.at && time(e.at) !== time(l.at)
-      return e.type === "interview_booked" ? moved(l) || (booking && l.date === e.date && !differentTimes) : booking
-    }
-    if (rebooked.has(e.id) || live.some(replaced)) superseded.add(e.id)
+    for (const e of prior) superseded.add(e.id)
   }
   const confirmed = (e) => Number(e.type === "interview_booked")
   for (const e of mail.filter((e) => !superseded.has(e.id)).sort((a, b) => confirmed(b) - confirmed(a) || time(b.received) - time(a.received))) {
