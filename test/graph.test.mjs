@@ -292,6 +292,28 @@ test("graph: a lone first name in a booking tool's subject does not tie it to a 
 const rowsOf = (prefix, ...extra) => graphWith({ emails: extra.map((x) => email(...x)) }).upcoming.filter((u) => u.id.startsWith(`email-${prefix}-`)).map((u) => [u.id, u.start])
 const dana = ["dana@brightpath.example", "Dana Fox"]
 
+test("graph: a dated rebooking request replaces the old reminder across calendar senders", () => {
+  const role = { roleId: "orbit", role: "Engineer" }
+  const reminder = (id, days, at) => email(id, days, ...dana, "Upcoming interview", "interview_booked", "Orbit", { ...role, at })
+  const start = "2026-12-17T17:00:00Z"
+  const old = reminder("old", 4, "2026-12-12T15:00:00Z")
+  const request = email("move", 2, ...dana, "Next steps", "interview_request", "Orbit",
+    { ...role, date: "2026-12-14", summary: "Please rebook for the week of December 14." })
+  const next = reminder("next", 1, start)
+  const events = [{ id: "slot", title: "Orbit interview", start, company: "Orbit", roleId: "orbit" }]
+  const invite = email("invite", 0.5, "calendar@example.org", "Calendar", "Updated invitation: Orbit interview",
+    "interview_booked", "Orbit", { ...role, at: start, reschedule: true })
+  const roles = [{ id: "orbit", title: "Engineer", company: "Orbit", stage: "loop" }]
+  const g = graphWith({ roles, events, emails: [old, request, next, invite] })
+  for (const rows of [g.upcoming, g.meetings]) {
+    assert.deepEqual(rows.filter((m) => m.company === "Orbit").map((m) => m.id), ["event-slot"])
+  }
+  assert.ok(g.hiddenEmailIds.includes("old"))
+  assert.equal(g.roles.find((r) => r.id === "orbit").meetingAt, "2026-12-17T17:00:00.000Z")
+  const other = graphWith({ roles, emails: [old, { ...request, role: "Designer" }, next] })
+  assert.ok(other.meetings.some((m) => m.id === "email-old"))
+})
+
 test("graph: an undated reschedule request erases no booking", () => {
   assert.deepEqual(rowsOf("ud", ["ud-a", 3, ...dana, "Call booked", "interview_booked", "Alder", { date: "2026-12-14" }], ["ud-b", 1, ...dana, "Can we reschedule?", "interview_request", "Alder"]), [["email-ud-a", "2026-12-14"]])
 })

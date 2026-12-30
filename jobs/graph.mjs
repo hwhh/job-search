@@ -338,7 +338,10 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
   // booking on the same day or when it reads as a reschedule, even a cancelled one: the old date is gone either way.
   // A later booking also replaces an earlier proposal. A plain new booking replaces no other booking.
   const live = emails.filter((e) => INTERVIEW_TYPES.has(e.type) && !e.foldedInto && e.from && !Number.isNaN(dayTime(e.date)))
-  const moved = (e) => e.reschedule || RESCHEDULE.test(`${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`)
+  const moved = (e) => {
+    const text = `${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`
+    return e.reschedule || RESCHEDULE.test(text) || (e.type === "interview_request" && /\brebook(?:ing|ed)?\b/i.test(text))
+  }
   // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
   // ("Meeting scheduled for Alex <> Sam Lane").
   const names = (e, p) => mentions(`${e.subject ?? ""} ${e.summary ?? ""}`, p)
