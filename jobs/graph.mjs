@@ -342,7 +342,7 @@ function upcoming(roles, emails, events, now, rules, days = 14, eligible = () =>
     const text = `${e.subject ?? ""} ${e.summary ?? ""} ${e.title ?? ""}`
     if (e.reschedule || RESCHEDULE.test(text)) return true
     if (e.type !== "interview_request" || !/\brebook(?:ing|ed)?\b/i.test(text)) return false
-    return !/\b(?:no|not|never|don['’]t|do not|without)\b[^.!?;]*\brebook(?:ing|ed)?\b/i.test(text)
+    return !/\b(?:no (?:need to )?|not (?:need to )?|never |don['’]t (?:need to )?|without )rebook(?:ing|ed)?\b/i.test(text)
   }
   // A booking tool's own confirmation comes from its address, so it counts as the person's when it names them
   // ("Meeting scheduled for Alex <> Sam Lane").

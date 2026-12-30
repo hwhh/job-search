@@ -297,8 +297,8 @@ test("graph: a dated rebooking request replaces the old reminder across calendar
   const reminder = (id, days, at) => email(id, days, ...dana, "Upcoming interview", "interview_booked", "Orbit", { ...role, at })
   const start = "2026-12-17T17:00:00Z"
   const old = reminder("old", 4, "2026-12-12T15:00:00Z")
-  const request = email("move", 2, ...dana, "Next steps", "interview_request", "Orbit",
-    { ...role, date: "2026-12-14", summary: "Please rebook for the week of December 14." })
+  const request = email("move", 2, ...dana, "No availability this week", "interview_request", "Orbit",
+    { ...role, date: "2026-12-14", summary: "No problem, please rebook for the week of December 14." })
   const next = reminder("next", 1, start)
   const events = [{ id: "slot", title: "Orbit interview", start, company: "Orbit", roleId: "orbit" }]
   const invite = email("invite", 0.5, "calendar@example.org", "Calendar", "Updated invitation: Orbit interview",
