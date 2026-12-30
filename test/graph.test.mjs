@@ -316,12 +316,14 @@ test("graph: a dated rebooking request replaces the old reminder across calendar
 
 test("graph: a request to book another round explicitly keeping the first is not a rebooking", () => {
   const old = email("screen", 3, ...dana, "Screen booked", "interview_booked", "Orbit", { date: "2026-12-14", role: "Engineer" })
-  const request = email("technical", 1, ...dana, "Technical round", "interview_request", "Orbit", {
-    date: "2026-12-17", role: "Engineer", summary: "No need to rebook the screen. Please book the technical interview."
-  })
-  const g = graphWith({ emails: [old, request] })
-  assert.ok(g.meetings.some((m) => m.id === "email-screen"))
-  assert.ok(!g.hiddenEmailIds.includes("screen"))
+  for (const phrase of ["No need to rebook", "We can't rebook", "We cannot rebook"]) {
+    const request = email("technical", 1, ...dana, "Technical round", "interview_request", "Orbit", {
+      date: "2026-12-17", role: "Engineer", summary: `${phrase} the screen. Please book the technical interview.`
+    })
+    const g = graphWith({ emails: [old, request] })
+    assert.ok(g.meetings.some((m) => m.id === "email-screen"), phrase)
+    assert.ok(!g.hiddenEmailIds.includes("screen"))
+  }
 })
 
 test("graph: an undated reschedule request erases no booking", () => {
